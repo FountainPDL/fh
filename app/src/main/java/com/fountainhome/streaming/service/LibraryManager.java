@@ -11,7 +11,7 @@ public class LibraryManager {
     public static final String FAVORITES="favorites",WATCHLIST="watchlist",CONTINUE="continue";
     private static final Gson gson=new Gson();
     private static SharedPreferences p(Context c){return c.getSharedPreferences("fh_library",0);}
-    public static void add(Context c,ContentItem item,String list){if(PrivateLibrary.contains(c,item.id,item.mediaType))return;List<ContentItem>items=get(c,list);items.removeIf(i->i.id==item.id&&eq(i.mediaType,item.mediaType));items.add(0,item);if(CONTINUE.equals(list)&&items.size()>100)items=items.subList(0,100);p(c).edit().putString(list,gson.toJson(items)).apply();}
+    public static void add(Context c,ContentItem item,String list){if("local".equals(item.mediaType)||PrivateLibrary.contains(c,item.id,item.mediaType))return;List<ContentItem>items=get(c,list);items.removeIf(i->i.id==item.id&&eq(i.mediaType,item.mediaType));items.add(0,item);if(CONTINUE.equals(list)&&items.size()>100)items=items.subList(0,100);p(c).edit().putString(list,gson.toJson(items)).apply();}
     public static void remove(Context c,int id,String mt,String list){List<ContentItem>items=get(c,list);items.removeIf(i->i.id==id&&eq(i.mediaType,mt));p(c).edit().putString(list,gson.toJson(items)).apply();}
     public static boolean isIn(Context c,int id,String mt,String list){for(ContentItem i:get(c,list))if(i.id==id&&eq(i.mediaType,mt))return true;return false;}
     public static List<ContentItem>get(Context c,String list){String json=p(c).getString(list,"[]");Type type=new TypeToken<List<ContentItem>>(){}.getType();try{List<ContentItem>items=gson.fromJson(json,type);return items!=null?items:new ArrayList<>();}catch(Exception e){return new ArrayList<>();}}

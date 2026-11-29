@@ -82,6 +82,14 @@ public class LibraryFragment extends Fragment {
         title.setTextColor(col(R.attr.fhText));
         title.setOnLongClickListener(v -> { openPrivate(); return true; });
         bar.addView(title, new LinearLayout.LayoutParams(0, px(56), 1f));
+        TextView local = new TextView(ctx);
+        local.setText("Local");
+        local.setTextSize(13);
+        local.setTypeface(null, android.graphics.Typeface.BOLD);
+        local.setGravity(Gravity.CENTER);
+        local.setTextColor(col(R.attr.fhAccent));
+        local.setOnClickListener(v -> startActivity(new Intent(requireContext(), com.fountainhome.streaming.ui.LocalActivity.class)));
+        bar.addView(local, new LinearLayout.LayoutParams(px(64), px(56)));
         TextView refresh = new TextView(ctx);
         refresh.setText("↻");
         refresh.setTextSize(22);
@@ -199,7 +207,11 @@ public class LibraryFragment extends Fragment {
 
     private void open(int id, String type, String title, String poster, String backdrop, double rating) {
         Context ctx = requireContext();
-        if ("anime".equals(type)) {
+        if ("local".equals(type)) {
+            Intent i = new Intent(ctx, com.fountainhome.streaming.ui.LocalActivity.class);
+            i.putExtra(com.fountainhome.streaming.ui.LocalActivity.EXTRA_ID, id);
+            startActivity(i);
+        } else if ("anime".equals(type)) {
             Intent i = new Intent(ctx, AnimeDetailActivity.class);
             i.putExtra("anime_id", id); i.putExtra("title", title);
             i.putExtra("cover", poster); i.putExtra("banner", backdrop); i.putExtra("rating", rating);
@@ -231,7 +243,7 @@ public class LibraryFragment extends Fragment {
         return new SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(new Date(t)).toUpperCase(Locale.getDefault());
     }
 
-    private static String typeName(String t) { return "anime".equals(t) ? "Anime" : "movie".equals(t) ? "Movie" : "TV"; }
+    private static String typeName(String t) { return "anime".equals(t) ? "Anime" : "movie".equals(t) ? "Movie" : "local".equals(t) ? "Local" : "TV"; }
 
     // ---------------------------------------------------------------- rendering
 

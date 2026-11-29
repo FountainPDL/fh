@@ -113,6 +113,24 @@ public class WatchActivity extends BaseActivity {
         if(ci==null)return;
         com.fountainhome.streaming.download.QualityPicker.choose(this,q->{DownloadManager2.enqueue(this,ci,season,episode,q);Toast.makeText(this,"Download queued \u2014 see More > Offline",Toast.LENGTH_LONG).show();});
     }
-    private void openPlayer(ContentItem ci){Intent i=new Intent(this,EmbedPlayerActivity.class);i.putExtra("type",type);i.putExtra("id",tmdbId);i.putExtra("imdbId",ci.imdbId!=null?ci.imdbId:"");i.putExtra("title",ci.displayTitle());i.putExtra("posterPath",ci.posterPath!=null?ci.posterPath:"");i.putExtra("backdropPath",ci.backdropPath!=null?ci.backdropPath:"");i.putExtra("rating",ci.rating);i.putExtra("season",selSeason);i.putExtra("episode",selEpisode);i.putExtra("total_episodes",eps.size());i.putExtra("total_seasons",WatchViewModel.releasedSeasons(ci).get(WatchViewModel.releasedSeasons(ci).size()-1));startActivity(i);LibraryManager.updateProgress(this,ci,selSeason,selEpisode,WatchProgress.get(this,tmdbId,type,selSeason,selEpisode));if(AppPreferences.STATUS_NONE.equals(AppPreferences.getItemStatus(this,ci.id,ci.mediaType)))AppPreferences.setItemStatus(this,ci.id,ci.mediaType,AppPreferences.STATUS_WATCH);}
+    private void openPlayer(ContentItem ci){
+        Intent i=new Intent(this,EmbedPlayerActivity.class);i.putExtra("type",type);i.putExtra("id",tmdbId);i.putExtra("imdbId",ci.imdbId!=null?ci.imdbId:"");i.putExtra("title",ci.displayTitle());i.putExtra("posterPath",ci.posterPath!=null?ci.posterPath:"");i.putExtra("backdropPath",ci.backdropPath!=null?ci.backdropPath:"");i.putExtra("rating",ci.rating);i.putExtra("season",selSeason);i.putExtra("episode",selEpisode);i.putExtra("total_episodes",eps.size());i.putExtra("total_seasons",WatchViewModel.releasedSeasons(ci).get(WatchViewModel.releasedSeasons(ci).size()-1));
+        if(AppPreferences.getBuiltinWebPlayer(this)){
+            Intent p=new Intent(this,com.fountainhome.streaming.player.OfflinePlayerActivity.class);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_KIND,"web");
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_TYPE,type);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_ANIME_ID,tmdbId);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_IMDB,ci.imdbId!=null?ci.imdbId:"");
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_TITLE,ci.displayTitle());
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_POSTER,ci.posterPath);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_BACKDROP,ci.backdropPath);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_RATING,ci.rating);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_SEASON,selSeason);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_EPISODE,"movie".equals(type)?1:selEpisode);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_TOTAL,"movie".equals(type)?1:eps.size());
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_FALLBACK,i);
+            startActivity(p);
+        }else startActivity(i);
+        LibraryManager.updateProgress(this,ci,selSeason,selEpisode,WatchProgress.get(this,tmdbId,type,selSeason,selEpisode));if(AppPreferences.STATUS_NONE.equals(AppPreferences.getItemStatus(this,ci.id,ci.mediaType)))AppPreferences.setItemStatus(this,ci.id,ci.mediaType,AppPreferences.STATUS_WATCH);}
     private void refreshBtns(ContentItem ci){boolean fav=LibraryManager.isIn(this,ci.id,ci.mediaType,LibraryManager.FAVORITES);boolean wl=LibraryManager.isIn(this,ci.id,ci.mediaType,LibraryManager.WATCHLIST);b.favoriteBtn.setAlpha(fav?1f:0.4f);b.watchlistBtn.setAlpha(wl?1f:0.4f);}
 }

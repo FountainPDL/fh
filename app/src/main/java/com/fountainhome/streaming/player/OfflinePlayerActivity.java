@@ -46,6 +46,7 @@ import com.fountainhome.streaming.download.ShareHelper;
 import com.fountainhome.streaming.service.AppPreferences;
 import com.fountainhome.streaming.service.LibraryManager;
 import com.fountainhome.streaming.service.WatchProgress;
+import com.fountainhome.streaming.service.SourceGenerator;
 import com.fountainhome.streaming.ui.BaseActivity;
 import com.fountainhome.streaming.ui.viewmodel.ContentItem;
 
@@ -68,6 +69,15 @@ public class OfflinePlayerActivity extends BaseActivity {
     public static final String EXTRA_STREAM_POSTER = "stream_poster";
     public static final String EXTRA_STREAM_BACKDROP = "stream_backdrop";
     public static final String EXTRA_STREAM_RATING = "stream_rating";
+    /** "anime" (default), "web" (movies and TV found through the embed servers) or "local" (the user's own files). */
+    public static final String EXTRA_STREAM_KIND = "stream_kind";
+    public static final String EXTRA_STREAM_TYPE = "stream_type";        // web: "movie" | "tv"
+    public static final String EXTRA_STREAM_SEASON = "stream_season";
+    public static final String EXTRA_STREAM_IMDB = "stream_imdb";
+    public static final String EXTRA_LOCAL_URIS = "local_uris";          // one per episode, in order
+    public static final String EXTRA_LOCAL_NAMES = "local_names";
+    /** Intent of the web player to fall back to when no stream can be found. */
+    public static final String EXTRA_FALLBACK = "fallback_intent";
 
     private static final int MODE_NONE = 0, MODE_BRIGHTNESS = 1, MODE_VOLUME = 2, MODE_SEEK = 3, MODE_IGNORE = 4;
     private static final float[] SPEEDS = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f};
@@ -103,6 +113,9 @@ public class OfflinePlayerActivity extends BaseActivity {
     private com.fountainhome.streaming.anime.source.AnimeLookup.Ref streamRef;
     private com.fountainhome.streaming.anime.source.AnimeSource.Stream streamData;
     private int streamDataEp = -1, streamToken = 0;
+    private String streamKind = "anime", streamImdb = "";
+    private String[] localUris, localNames;
+    private Intent fallbackIntent;
     private final ActivityResultLauncher<String[]> subtitlePicker =
         registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> { if (uri != null) attachSubtitle(uri); });
 
@@ -139,18 +152,29 @@ public class OfflinePlayerActivity extends BaseActivity {
         if (streamMode) {
             Intent in = getIntent();
             DownloadItem si = new DownloadItem();
-            si.type = "anime";
+            streamKind = in.getStringExtra(EXTRA_STREAM_KIND) != null ? in.getStringExtra(EXTRA_STREAM_KIND) : "anime";
+            si.type = "web".equals(streamKind) ? (in.getStringExtra(EXTRA_STREAM_TYPE) != null ? in.getStringExtra(EXTRA_STREAM_TYPE) : "movie")
+                : "local".equals(streamKind) ? "local" : "anime";
             si.tmdbId = in.getIntExtra(EXTRA_STREAM_ANIME_ID, 0);
-            si.season = 1;
+            si.season = Math.max(1, in.getIntExtra(EXTRA_STREAM_SEASON, 1));
+            si.imdbId = in.getStringExtra(EXTRA_STREAM_IMDB);
+            streamImdb = si.imdbId != null ? si.imdbId : "";
+            localUris = in.getStringArrayExtra(EXTRA_LOCAL_URIS);
+            localNames = in.getStringArrayExtra(EXTRA_LOCAL_NAMES);
+            try { fallbackIntent = in.getParcelableExtra(EXTRA_FALLBACK); } catch (Throwable ignored) { }
             si.episode = Math.max(1, in.getIntExtra(EXTRA_STREAM_EPISODE, 1));
             si.title = in.getStringExtra(EXTRA_STREAM_TITLE) != null ? in.getStringExtra(EXTRA_STREAM_TITLE) : "Anime";
             si.posterPath = in.getStringExtra(EXTRA_STREAM_POSTER);
             si.backdropPath = in.getStringExtra(EXTRA_STREAM_BACKDROP);
             si.rating = in.getDoubleExtra(EXTRA_STREAM_RATING, 0);
             streamTotal = in.getIntExtra(EXTRA_STREAM_TOTAL, 0);
-            streamRef = com.fountainhome.streaming.anime.source.AnimeLookup.recall(this, si.tmdbId, si.title);
-            if (streamRef.romaji == null && in.getStringExtra(EXTRA_STREAM_ROMAJI) != null)
-                streamRef.romaji = in.getStringExtra(EXTRA_STREAM_ROMAJI);
+            if ("movie".equals(si.type)) { streamTotal = 1; si.episode = 1; }
+            if ("local".equals(streamKind) && localUris != null) streamTotal = localUris.length;
+            if ("anime".equals(streamKind)) {
+                streamRef = com.fountainhome.streaming.anime.source.AnimeLookup.recall(this, si.tmdbId, si.title);
+                if (streamRef.romaji == null && in.getStringExtra(EXTRA_STREAM_ROMAJI) != null)
+                    streamRef.romaji = in.getStringExtra(EXTRA_STREAM_ROMAJI);
+            }
             item = si;
             return;
         }
@@ -261,10 +285,20 @@ public class OfflinePlayerActivity extends BaseActivity {
         final int token = ++streamToken;
         releasePlayer();
         b.titleText.setText(label(item));
-        b.prevEpBtn.setVisibility(ep > 1 ? View.VISIBLE : View.GONE);
-        b.nextEpBtn.setVisibility(streamTotal <= 0 || ep < streamTotal ? View.VISIBLE : View.GONE);
+        boolean single = "movie".equals(item.type) || ("local".equals(streamKind) && streamTotal <= 1);
+        b.prevEpBtn.setVisibility(!single && ep > 1 ? View.VISIBLE : View.GONE);
+        b.nextEpBtn.setVisibility(!single && (streamTotal <= 0 || ep < streamTotal) ? View.VISIBLE : View.GONE);
+        if ("local".equals(streamKind)) {
+            if (localUris == null || ep < 1 || ep > localUris.length) { finish(); return; }
+            streamData = new com.fountainhome.streaming.anime.source.AnimeSource.Stream(localUris[ep - 1], new java.util.HashMap<String, String>());
+            streamDataEp = ep;
+            b.preparePanel.setVisibility(View.GONE);
+            play();
+            return;
+        }
         b.preparePanel.setVisibility(View.VISIBLE);
         b.prepareBar.setIndeterminate(true);
+        if ("web".equals(streamKind)) { openWebStream(ep, token); return; }
         b.prepareText.setText("Finding a stream for episode " + ep + "\u2026");
         final boolean dub = "dub".equals(AppPreferences.getAnimeDubSub(this));
         final android.content.Context app = getApplicationContext();
@@ -286,13 +320,62 @@ public class OfflinePlayerActivity extends BaseActivity {
         }, "fh-stream").start();
     }
 
+    /** Movies and TV: try the embed servers one after another (preferred first) until one gives a direct stream. */
+    private void openWebStream(final int ep, final int token) {
+        final android.content.Context app = getApplicationContext();
+        final java.util.List<SourceGenerator.Source> list = "movie".equals(item.type)
+            ? SourceGenerator.getMovieSources(streamImdb, item.tmdbId)
+            : SourceGenerator.getTVSources(streamImdb, item.tmdbId, item.season, ep);
+        final String pref = AppPreferences.getSource(this);
+        final java.util.List<SourceGenerator.Source> order = new java.util.ArrayList<>();
+        for (SourceGenerator.Source x : list) if (x.label.startsWith(pref)) order.add(x);
+        for (SourceGenerator.Source x : list) if (!x.label.startsWith(pref)) order.add(x);
+        new Thread(() -> {
+            com.fountainhome.streaming.anime.source.AnimeSource.Stream found = null;
+            String err = "None of the servers gave a direct stream";
+            int tried = 0;
+            for (final SourceGenerator.Source src : order) {
+                if (token != streamToken || isDestroyed()) return;
+                if (tried++ >= 6) break;
+                final int n = tried, tot = Math.min(6, order.size());
+                ui.post(() -> { if (token == streamToken) b.prepareText.setText("Finding a stream\u2026 server " + n + " of " + tot + " (" + src.label + ")"); });
+                final com.fountainhome.streaming.anime.source.AnimeSource.Stream[] box = new com.fountainhome.streaming.anime.source.AnimeSource.Stream[1];
+                Thread t = new Thread(() -> {
+                    try { box[0] = com.fountainhome.streaming.anime.source.AnimeNet.toStream(src.url, src.url); } catch (Throwable ignored) { }
+                }, "fh-embed");
+                t.start();
+                try { t.join(35000); } catch (InterruptedException e) { return; }
+                if (box[0] != null && box[0].url != null) { found = box[0]; break; }
+            }
+            final com.fountainhome.streaming.anime.source.AnimeSource.Stream fs = found;
+            final String fail = err;
+            ui.post(() -> {
+                if (isDestroyed() || isFinishing() || token != streamToken) return;
+                b.preparePanel.setVisibility(View.GONE);
+                if (fs == null) { streamFailed(fail); return; }
+                streamData = fs;
+                streamDataEp = ep;
+                play();
+            });
+        }, "fh-web-stream").start();
+    }
+
     private void streamFailed(String why) {
         if (isFinishing() || isDestroyed()) return;
-        new AlertDialog.Builder(this).setTitle("Couldn't get a stream")
-            .setMessage((why != null ? why + "\n\n" : "") + "You can try again, or pick another site in the anime's page.")
+        final boolean web = "web".equals(streamKind) && fallbackIntent != null;
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Couldn't get a stream")
+            .setMessage((why != null ? why + "\n\n" : "") + ("local".equals(streamKind) ? "This file could not be played." : web
+                ? "You can try again or use the web player, which always works but has fewer controls."
+                : "You can try again, or pick another site in the anime's page."))
             .setPositiveButton("Try again", (x, w) -> openStream(item.episode))
-            .setNegativeButton("Close", (x, w) -> finish())
-            .show();
+            .setNegativeButton("Close", (x, w) -> finish());
+        if (web) d.setNeutralButton("Web player", (x, w) -> {
+            Intent f = new Intent(fallbackIntent);
+            f.putExtra("episode", item.episode);
+            startActivity(f);
+            finish();
+        });
+        d.show();
     }
 
     private androidx.media3.datasource.DataSource.Factory streamFactory() {
@@ -1048,7 +1131,12 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     // ------------------------------------------------------------------ helpers
 
-    private static String label(DownloadItem d) {
+    private String label(DownloadItem d) {
+        if ("local".equals(d.type)) {
+            String n = localNames != null && d.episode >= 1 && d.episode <= localNames.length ? localNames[d.episode - 1] : null;
+            if (n == null || n.isEmpty()) return d.title;
+            return n.equals(d.title) ? d.title : d.title + "  \u00B7  " + n;
+        }
         return "movie".equals(d.type) ? d.title : d.title + "  ·  S" + d.season + " E" + d.episode;
     }
 

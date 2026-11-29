@@ -27,6 +27,7 @@
         <activity android:name=".ui.AnimeListActivity" android:exported="false"/>
         <activity android:name=".ui.AnimeDetailActivity" android:exported="false"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false"/>
+        <activity android:name=".ui.LocalActivity" android:exported="false"/>
         <activity android:name=".player.EmbedPlayerActivity" android:exported="false"
             android:screenOrientation="unspecified" android:supportsPictureInPicture="true"
             android:launchMode="singleTop"

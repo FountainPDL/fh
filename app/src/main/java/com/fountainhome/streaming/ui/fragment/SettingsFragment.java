@@ -97,6 +97,8 @@ public class SettingsFragment extends Fragment {
         toggle("My List row", null, AppPreferences.getShowMyList(c), v -> AppPreferences.setShowMyList(ctx(), v));
 
         section("STREAMING");
+        toggle("Play movies and TV in the Fountain player", "Same player as anime (seek, speed, skip intro, subtitles, quality). If no stream is found you can switch to the web player",
+            AppPreferences.getBuiltinWebPlayer(c), v -> AppPreferences.setBuiltinWebPlayer(ctx(), v));
         choice("Default server (movies and TV)", "The server that is tried first", SourceGenerator.SERVER_NAMES,
             indexOf(SourceGenerator.SERVER_NAMES, AppPreferences.getSource(c)), i -> AppPreferences.setSource(ctx(), SourceGenerator.SERVER_NAMES[i]));
         choice("Anime language", "Subtitled or dubbed, where the server offers both", new String[]{"Subbed", "Dubbed"},
