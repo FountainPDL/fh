@@ -94,6 +94,10 @@ public class AppPreferences {
     public static void    setGestureControls(Context c, boolean v){ p(c).edit().putBoolean("gestures", v).apply(); }
     public static int     getDoubleTapSeek(Context c)         { return p(c).getInt("dt_seek", 10); }
     public static void    setDoubleTapSeek(Context c, int v)  { p(c).edit().putInt("dt_seek", v).apply(); }
+    public static int  getSkipIntroSec(Context c)             { return p(c).getInt("skip_intro_sec", 85); }
+    public static void setSkipIntroSec(Context c, int v)      { p(c).edit().putInt("skip_intro_sec", Math.max(5, Math.min(600, v))).apply(); }
+    public static int  getSkipOutroSec(Context c)             { return p(c).getInt("skip_outro_sec", 85); }
+    public static void setSkipOutroSec(Context c, int v)      { p(c).edit().putInt("skip_outro_sec", Math.max(5, Math.min(600, v))).apply(); }
     public static boolean getShowSkipIntro(Context c)         { return p(c).getBoolean("show_skip_intro", true); }
     public static void    setShowSkipIntro(Context c, boolean v){ p(c).edit().putBoolean("show_skip_intro", v).apply(); }
     public static boolean getBackgroundPlayback(Context c)    { return p(c).getBoolean("bg_playback", false); }

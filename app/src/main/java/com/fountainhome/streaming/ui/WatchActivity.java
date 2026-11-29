@@ -60,6 +60,7 @@ public class WatchActivity extends BaseActivity {
         b.titleText.setText(ci.displayTitle());
         populateMeta(ci);
         if(ci.overview!=null){b.overviewText.setText(ci.overview);b.overviewText.setVisibility(View.VISIBLE);}
+        if("tv".equals(type))loadNextEpisode();
         if("tv".equals(type)){b.tvSection.setVisibility(View.VISIBLE);setupSeasons(WatchViewModel.releasedSeasons(ci));vm.loadSeason(tmdbId,selSeason);b.epSearchBar.setVisibility(View.VISIBLE);b.epSearchBar.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int t){}public void onTextChanged(CharSequence s,int a,int b,int c){filterEps(s.toString());}public void afterTextChanged(Editable s){}});}else b.tvSection.setVisibility(View.GONE);
         String[]srcs={"VidSrc","VidLink","VidRock","VIDEASY","VidFast","VidKing","111Movies","Peachify","SuperFlix","VidNest","2Embed","AutoEmbed","SuperEmbed VIP","SuperEmbed"};
         ArrayAdapter<String>sa=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,srcs);sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);b.sourceSpinner.setAdapter(sa);
@@ -82,8 +83,32 @@ public class WatchActivity extends BaseActivity {
     private void updateStatusBadge(ContentItem ci){String status=AppPreferences.getItemStatus(this,ci.id,ci.mediaType);b.statusBtn.setText(ThemeManager.statusLabel(status));b.statusBtn.setTextColor(ThemeManager.statusColor(this,status));}
     private void setupSeasons(final List<Integer> nums){b.seasonButtonsContainer.removeAllViews();int ac=AppPreferences.getAccentColor(this);if(!nums.contains(selSeason))selSeason=nums.get(0);for(final int sn:nums){TextView btn=new TextView(this);btn.setText("S"+sn);btn.setPadding(28,14,28,14);btn.setTextColor(sn==selSeason?ac:ThemeManager.color(this, R.attr.fhTextDim));btn.setTextSize(13);btn.setOnClickListener(v->{selSeason=sn;selEpisode=1;vm.loadSeason(tmdbId,sn);setupSeasons(nums);});b.seasonButtonsContainer.addView(btn);}
         b.seasonButtonsContainer.addView(com.fountainhome.streaming.download.DownloadAll.button(this,ac,v->{List<Integer> all=new ArrayList<>();for(Models.Episode e:eps)all.add(e.episode_number);if(all.isEmpty()){Toast.makeText(this,"Episodes are still loading",Toast.LENGTH_SHORT).show();return;}com.fountainhome.streaming.download.DownloadAll.ask(this,item,selSeason,all);}));}
-    private void populateEps(List<Models.Episode>list){EpisodeAdapter a=new EpisodeAdapter(list,(ep,num)->{selEpisode=num;openPlayer(item);},(ep,num)->startDownload(item,selSeason,num),tmdbId,type,selSeason,this);b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));b.episodeListRv.setAdapter(a);}
-    private void showMenu(ContentItem ci){Dialog d=new Dialog(this,R.style.Theme_FountainHome);d.requestWindowFeature(Window.FEATURE_NO_TITLE);d.setContentView(R.layout.dialog_episode_menu);if(d.getWindow()!=null)d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);RecyclerView rv=d.findViewById(R.id.episodes_rv);rv.setLayoutManager(new LinearLayoutManager(this));EpisodeAdapter a=new EpisodeAdapter(eps,(ep,num)->{selEpisode=num;openPlayer(ci);d.dismiss();},(ep,num)->startDownload(ci,selSeason,num),tmdbId,type,selSeason,this);rv.setAdapter(a);((TextView)d.findViewById(R.id.dialog_title)).setText(ci.displayTitle()+" — S"+selSeason);d.show();}
+    private void populateEps(List<Models.Episode>list){EpisodeAdapter a=new EpisodeAdapter(list,(ep,num)->{selEpisode=num;openPlayer(item);},(ep,num)->startDownload(item,selSeason,num),tmdbId,type,selSeason,this).setOnChanged(this::refreshTracking);b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));b.episodeListRv.setAdapter(a);refreshTracking();}
+    private final com.fountainhome.streaming.ui.Countdown countdown=new com.fountainhome.streaming.ui.Countdown();
+    @Override protected void onResume(){super.onResume();refreshTracking();if(b.episodeListRv.getAdapter()!=null)b.episodeListRv.getAdapter().notifyDataSetChanged();}
+    @Override protected void onDestroy(){countdown.stop();super.onDestroy();}
+    /** Watched / watching / not watched for the season on screen. */
+    private void refreshTracking(){
+        if(!"tv".equals(type)||eps==null||eps.isEmpty()){b.trackText.setVisibility(View.GONE);return;}
+        java.util.Set<String> prog=WatchProgress.inProgress(this,tmdbId,type);
+        int w=0,g=0,n=0;
+        for(Models.Episode e:eps){int num=e.episode_number;
+            if(com.fountainhome.streaming.service.EpisodeTracker.isWatched(this,tmdbId,type,selSeason,num))w++;
+            else if(prog.contains(selSeason+":"+num))g++;else n++;}
+        b.trackText.setText("Season "+selSeason+":  Watched "+w+"  \u00B7  Watching "+g+"  \u00B7  Not watched "+n);
+        b.trackText.setVisibility(View.VISIBLE);
+    }
+    private void loadNextEpisode(){
+        new Thread(()->{try{
+            Models.TVDetail d=com.fountainhome.streaming.api.TMDBClient.get().getTVDetail(tmdbId,"").execute().body();
+            if(d==null||d.next_episode_to_air==null||d.next_episode_to_air.air_date==null)return;
+            java.text.SimpleDateFormat df=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US);df.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            final long at=df.parse(d.next_episode_to_air.air_date).getTime()/1000;
+            final String label="S"+d.next_episode_to_air.season_number+"E"+d.next_episode_to_air.episode_number;
+            runOnUiThread(()->{if(!isDestroyed())countdown.start(b.countdownText,label,at);});
+        }catch(Throwable ignored){}},"fh-next").start();
+    }
+    private void showMenu(ContentItem ci){Dialog d=new Dialog(this,R.style.Theme_FountainHome);d.requestWindowFeature(Window.FEATURE_NO_TITLE);d.setContentView(R.layout.dialog_episode_menu);if(d.getWindow()!=null)d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);RecyclerView rv=d.findViewById(R.id.episodes_rv);rv.setLayoutManager(new LinearLayoutManager(this));EpisodeAdapter a=new EpisodeAdapter(eps,(ep,num)->{selEpisode=num;openPlayer(ci);d.dismiss();},(ep,num)->startDownload(ci,selSeason,num),tmdbId,type,selSeason,this).setOnChanged(this::refreshTracking);rv.setAdapter(a);((TextView)d.findViewById(R.id.dialog_title)).setText(ci.displayTitle()+" — S"+selSeason);d.show();}
     private void startDownload(ContentItem ci,int season,int episode){
         if(ci==null)return;
         com.fountainhome.streaming.download.QualityPicker.choose(this,q->{DownloadManager2.enqueue(this,ci,season,episode,q);Toast.makeText(this,"Download queued \u2014 see More > Offline",Toast.LENGTH_LONG).show();});

@@ -275,4 +275,48 @@ public final class AnimeLookup {
         }
         throw last != null ? last : new IOException("No playable stream found");
     }
+
+    // ---- how many episodes exist subbed / dubbed on the site in use
+
+    public interface CountCallback { void onCount(int sub, int dub, int checked, int total, boolean done); }
+
+    /** Cached result of an earlier count (6 hours), or null. {sub, dub, total}. */
+    public static int[] cachedCount(Context c, int id) {
+        String v = c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).getString("c" + id, null);
+        if (v == null) return null;
+        try {
+            String[] a = v.split(",");
+            if (System.currentTimeMillis() - Long.parseLong(a[3]) > 6L * 3600 * 1000) return null;
+            return new int[]{Integer.parseInt(a[0]), Integer.parseInt(a[1]), Integer.parseInt(a[2])};
+        } catch (Exception e) { return null; }
+    }
+
+    /** Asks the site which languages each episode has. Blocking; reports progress as it goes. */
+    public static void countLanguages(Context c, Ref ref, int id, final CountCallback cb) throws IOException {
+        Series sr = series(c, ref);
+        final AnimeSource src = byId(sr.sourceId);
+        if (src == null) throw new IOException("no source");
+        final List<AnimeSource.Ep> eps = new ArrayList<>(sr.episodes);
+        final int total = eps.size();
+        final java.util.concurrent.atomic.AtomicInteger sub = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger dub = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        for (final AnimeSource.Ep e : eps) {
+            pool.execute(() -> {
+                try {
+                    boolean hs = false, hd = false;
+                    for (AnimeSource.Option o : src.options(e)) { if (o.dub) hd = true; else hs = true; }
+                    if (hs) sub.incrementAndGet();
+                    if (hd) dub.incrementAndGet();
+                } catch (Throwable ignored) { }
+                int d = done.incrementAndGet();
+                if (d % 3 == 0 || d == total) cb.onCount(sub.get(), dub.get(), d, total, d == total);
+            });
+        }
+        pool.shutdown();
+        try { pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) { }
+        c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).edit()
+            .putString("c" + id, sub.get() + "," + dub.get() + "," + total + "," + System.currentTimeMillis()).apply();
+    }
 }

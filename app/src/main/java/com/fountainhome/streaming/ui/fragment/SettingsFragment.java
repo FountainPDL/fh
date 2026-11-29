@@ -120,6 +120,11 @@ public class SettingsFragment extends Fragment {
             });
         extInfo = action("External player app", externalSummary(), false, this::pickExternalApp);
         toggle("Auto picture-in-picture", "Keep the built-in player floating when you leave the app", AppPreferences.getAutoPip(c), v -> AppPreferences.setAutoPip(ctx(), v));
+        final TextView[] introSum = new TextView[1], outroSum = new TextView[1];
+        introSum[0] = action("Skip intro button", "Skips " + AppPreferences.getSkipIntroSec(c) + " seconds", false,
+            () -> askSeconds("Skip intro length", AppPreferences.getSkipIntroSec(ctx()), v -> AppPreferences.setSkipIntroSec(ctx(), v), introSum[0]));
+        outroSum[0] = action("Skip outro button", "Skips " + AppPreferences.getSkipOutroSec(c) + " seconds", false,
+            () -> askSeconds("Skip outro length", AppPreferences.getSkipOutroSec(ctx()), v -> AppPreferences.setSkipOutroSec(ctx(), v), outroSum[0]));
         int[] skips = {5, 10, 15, 30};
         choice("Double-tap skip", "Seconds to jump when you double-tap or press skip", new String[]{"5 seconds", "10 seconds", "15 seconds", "30 seconds"},
             indexOf(skips, AppPreferences.getDoubleTapSeek(c)), i -> AppPreferences.setDoubleTapSeek(ctx(), skips[i]));
@@ -269,6 +274,22 @@ public class SettingsFragment extends Fragment {
             })
             .setNegativeButton("Cancel", null).show());
         box.addView(r);
+    }
+
+    /** Asks for a number of seconds. */
+    private void askSeconds(String title, int current, final java.util.function.IntConsumer save, final TextView summary) {
+        final android.widget.EditText et = new android.widget.EditText(ctx());
+        et.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        et.setText(String.valueOf(current));
+        et.setSelection(et.getText().length());
+        new AlertDialog.Builder(ctx()).setTitle(title).setMessage("Seconds (5 to 600)").setView(et)
+            .setPositiveButton("Save", (d, w) -> {
+                try {
+                    int v = Math.max(5, Math.min(600, Integer.parseInt(et.getText().toString().trim())));
+                    save.accept(v);
+                    if (summary != null) summary.setText("Skips " + v + " seconds");
+                } catch (NumberFormatException ignored) { }
+            }).setNegativeButton("Cancel", null).show();
     }
 
     /** A tappable row. Returns the summary TextView so callers can update it. */

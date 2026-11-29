@@ -20,6 +20,8 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
     private final String type;
     private final int season;
     private final Context ctx;
+    private Runnable onChanged;
+    public EpisodeAdapter setOnChanged(Runnable r) { this.onChanged = r; return this; }
 
     public EpisodeAdapter(List<Models.Episode> eps, OnEpClick l, int tmdbId, String type, int season, Context ctx) {
         this(eps, l, null, tmdbId, type, season, ctx);
@@ -49,7 +51,12 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         long prog = WatchProgress.get(ctx, tmdbId, type, season, num);
         h.progress.setVisibility(prog > 0 ? View.VISIBLE : View.GONE);
         // FIXED: click on row plays, click on download icon downloads — no conflict
+        boolean seen = EpisodeTracker.isWatched(ctx, tmdbId, type, season, num);
+        boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
+        h.title.setAlpha(seen ? 0.45f : 1f);
+        h.num.setText((mark ? "\u2605 E" : seen ? "\u2713 E" : "E") + num);
         h.playArea.setOnClickListener(v -> l.onClick(ep, num));
+        h.playArea.setOnLongClickListener(v -> { showOptions(ep, num); return true; });
         h.dlIcon.setVisibility(dl != null ? View.VISIBLE : View.GONE);
         h.dlIcon.setOnClickListener(v -> {
             if (dl == null) return;
@@ -61,6 +68,19 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
             h.dlIcon.setImageResource(R.drawable.ic_download);
             h.dlIcon.setAlpha(0.3f);
         });
+    }
+    private void showOptions(final Models.Episode ep, final int num) {
+        final boolean seen = EpisodeTracker.isWatched(ctx, tmdbId, type, season, num);
+        final boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
+        String[] o = {seen ? "Mark as not watched" : "Mark as watched",
+            "Mark previous episodes as watched", mark ? "Remove bookmark" : "Bookmark episode"};
+        new androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle("Episode " + num).setItems(o, (d, w) -> {
+            if (w == 0) EpisodeTracker.setWatched(ctx, tmdbId, type, season, num, !seen);
+            else if (w == 1) EpisodeTracker.setWatchedUpTo(ctx, tmdbId, type, season, num - 1);
+            else EpisodeTracker.toggleBookmark(ctx, tmdbId, type, season, num);
+            notifyDataSetChanged();
+            if (onChanged != null) onChanged.run();
+        }).show();
     }
     @Override public int getItemCount() { return eps.size(); }
     static class VH extends RecyclerView.ViewHolder {

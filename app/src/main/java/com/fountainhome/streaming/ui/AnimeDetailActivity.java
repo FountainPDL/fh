@@ -134,6 +134,54 @@ public class AnimeDetailActivity extends BaseActivity {
         loadRealEpisodes();
         loadEpisodeArt();
         if (ref.pinSource != null) b.sourceSpinner.setVisibility(View.GONE);
+        loadAiring();
+        loadLanguageCounts();
+        refreshTracking();
+    }
+
+    private final com.fountainhome.streaming.ui.Countdown countdown = new com.fountainhome.streaming.ui.Countdown();
+
+    @Override protected void onResume() { super.onResume(); refreshTracking(); if (adapter != null) adapter.notifyDataSetChanged(); }
+    @Override protected void onDestroy() { countdown.stop(); super.onDestroy(); }
+
+    private void refreshTracking() {
+        com.fountainhome.streaming.service.EpisodeTracker.Summary sm =
+            com.fountainhome.streaming.service.EpisodeTracker.summary(this, anilistId, "anime", totalEpisodes);
+        String t = sm.text();
+        b.trackText.setText(t);
+        b.trackText.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** "Episode 12 in 2d 4h 13m 05s" for airing shows. */
+    private void loadAiring() {
+        if (anilistId <= 0 || getIntent().getBooleanExtra("offline", false)) return;
+        AniListClient.getById(anilistId, new AniListClient.Callback<AniListClient.AnimeItem>() {
+            @Override public void onSuccess(AniListClient.AnimeItem a) {
+                if (isDestroyed() || a.nextAiringAt <= 0 || a.nextEp <= 0) return;
+                countdown.start(b.countdownText, "Episode " + a.nextEp, a.nextAiringAt);
+            }
+            @Override public void onError(String e) {}
+        });
+    }
+
+    /** How many episodes have a subbed / dubbed version on the site in use (checked in the background, cached). */
+    private void loadLanguageCounts() {
+        if (anilistId <= 0 || getIntent().getBooleanExtra("offline", false)) return;
+        final android.content.Context app = getApplicationContext();
+        int[] c = AnimeLookup.cachedCount(app, anilistId);
+        if (c != null) { showCounts(c[0], c[1], c[2], c[2], true); return; }
+        final AnimeLookup.Ref r = ref;
+        new Thread(() -> {
+            try {
+                AnimeLookup.countLanguages(app, r, anilistId, (sub, dub, chk, tot, done) ->
+                    runOnUiThread(() -> { if (!isDestroyed()) showCounts(sub, dub, chk, tot, done); }));
+            } catch (Throwable ignored) {}
+        }, "fh-subdub").start();
+    }
+
+    private void showCounts(int sub, int dub, int checked, int total, boolean done) {
+        b.subdubText.setText("Subbed " + sub + "  \u00B7  Dubbed " + dub + (done ? "  (of " + total + ")" : "  \u2014 checking " + checked + "/" + total));
+        b.subdubText.setVisibility(View.VISIBLE);
     }
 
     /** Opened from a list that only knows the cover (home, history, search): fetch the rest from AniList. */
@@ -325,7 +373,7 @@ public class AnimeDetailActivity extends BaseActivity {
             @Override public void afterTextChanged(Editable s) {}
         });
         adapter = new EpisodeAdapter(shown, (ep, num) -> { selectedEp = num; openPlayer(num); },
-            (ep, num) -> startDownload(num), anilistId, "anime", 1, this);
+            (ep, num) -> startDownload(num), anilistId, "anime", 1, this).setOnChanged(this::refreshTracking);
         b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));
         b.episodeListRv.setNestedScrollingEnabled(false);
         b.episodeListRv.setAdapter(adapter);

@@ -468,6 +468,7 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     private void onEnded() {
         ended = true;
+        markWatched();
         saveProgressAs(0);
         if (streamMode) {
             if (AppPreferences.getAutoPlayNext(this) && (streamTotal <= 0 || item.episode < streamTotal)) openStream(item.episode + 1);
@@ -488,8 +489,13 @@ public class OfflinePlayerActivity extends BaseActivity {
     private void saveProgress() {
         if (player == null || item == null || ended) return;
         long pos = player.getCurrentPosition(), dur = player.getDuration();
-        if (dur > 0 && pos > dur - 15000) pos = 0;   // finished: start again next time
+        if (dur > 0 && pos > dur - 15000) { markWatched(); pos = 0; }   // finished: start again next time
         saveProgressAs(pos);
+    }
+
+    private void markWatched() {
+        if (item == null) return;
+        com.fountainhome.streaming.service.EpisodeTracker.setWatched(this, item.tmdbId, item.type, item.season, item.episode, true);
     }
 
     private void saveProgressAs(long pos) {
@@ -876,6 +882,24 @@ public class OfflinePlayerActivity extends BaseActivity {
         b.seek.setSecondaryProgress((int) Math.min(player.getBufferedPosition(), Integer.MAX_VALUE));
         b.posText.setText(fmt(pos));
         b.durText.setText(fmt(dur));
+        updateSkipButton(pos, dur);
+    }
+
+    /** "Skip intro" near the start and "Skip outro" near the end; each jumps the length set in Settings. */
+    private void updateSkipButton(final long pos, final long dur) {
+        if (!AppPreferences.getShowSkipIntro(this) || dur <= 0 || dur > 6L * 3600 * 1000) { b.skipBtn.setVisibility(View.GONE); return; }
+        final long window = 4L * 60 * 1000;
+        if (pos >= 3000 && pos < window && dur > 8L * 60 * 1000) {
+            final int sec = AppPreferences.getSkipIntroSec(this);
+            b.skipBtn.setText("Skip intro");
+            b.skipBtn.setOnClickListener(v -> { player.seekTo(Math.min(dur - 1000, pos + sec * 1000L)); b.skipBtn.setVisibility(View.GONE); });
+            b.skipBtn.setVisibility(View.VISIBLE);
+        } else if (dur - pos <= window && dur - pos > 4000 && dur > 8L * 60 * 1000) {
+            final int sec = AppPreferences.getSkipOutroSec(this);
+            b.skipBtn.setText("Skip outro");
+            b.skipBtn.setOnClickListener(v -> { player.seekTo(Math.min(dur - 500, player.getCurrentPosition() + sec * 1000L)); b.skipBtn.setVisibility(View.GONE); });
+            b.skipBtn.setVisibility(View.VISIBLE);
+        } else b.skipBtn.setVisibility(View.GONE);
     }
 
     // ------------------------------------------------------------------ gestures
