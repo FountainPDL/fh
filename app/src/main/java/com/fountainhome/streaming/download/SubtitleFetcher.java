@@ -118,6 +118,55 @@ public final class SubtitleFetcher {
         } catch (Throwable t) { return null; }
     }
 
+    // ------------------------------------------------------------------ manual (from the details page)
+
+    /** Human name of the language of the subtitle next to a video, "Added from file", or null when there is none. */
+    public static String describe(File video) {
+        File f = find(video);
+        if (f == null) return null;
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        if (n.contains(".user.")) return "Your file (" + f.getName() + ")";
+        return f.getName().substring(Math.min(f.getName().length(), stemOf(video).length()));
+    }
+
+    /** Looks a subtitle up online in the chosen language and saves it next to the video. Blocking. Returns the file or null. */
+    public static File saveManual(OkHttpClient http, String type, int tmdbId, int season, int episode, File video, String lang) {
+        try {
+            if (!("movie".equals(type) || "tv".equals(type)) || tmdbId <= 0) return null;
+            String text = fromLookup(http, type, tmdbId, season, episode, lang);
+            if (text == null) return null;
+            String srt = toSrt(text);
+            if (srt == null) return null;
+            replaceWith(video, srt);
+            return new File(video.getParentFile(), stemOf(video) + ".srt");
+        } catch (Throwable t) { return null; }
+    }
+
+    /** Uses a subtitle file the user picked (srt, vtt, ass). Returns true when it was readable. */
+    public static boolean importFile(android.content.ContentResolver cr, android.net.Uri uri, File video) {
+        try (java.io.InputStream in = cr.openInputStream(uri)) {
+            if (in == null) return false;
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n, total = 0;
+            while ((n = in.read(buf)) > 0) { bo.write(buf, 0, n); total += n; if (total > 6 * 1024 * 1024) return false; }
+            String srt = toSrt(decode(bo.toByteArray()));
+            if (srt == null) return false;
+            replaceWith(video, srt);
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
+    private static void replaceWith(File video, String srt) throws Exception {
+        File dir = video.getParentFile();
+        String stem = stemOf(video);
+        for (String e : EXTS) //noinspection ResultOfMethodCallIgnored
+            new File(dir, stem + e).delete();
+        for (String[] l : LANGS) for (String e : new String[]{".srt", ".vtt"}) //noinspection ResultOfMethodCallIgnored
+            new File(dir, stem + "." + l[0] + e).delete();
+        write(new File(dir, stem + ".srt"), srt.getBytes(StandardCharsets.UTF_8));
+    }
+
     // ------------------------------------------------------------------ language matching
 
     public static boolean matchesLang(String haystack, String code) {

@@ -34,6 +34,12 @@ public class DownloadManager2 {
         return d != null && DownloadItem.COMPLETED.equals(d.status) && d.localPath != null && new File(d.localPath).isFile();
     }
 
+    /** The finished download of this movie or episode, or null. */
+    public static DownloadItem completed(Context c, int tmdbId, String type, int season, int episode) {
+        DownloadItem d = AppDatabase.get(c).downloadDao().find(tmdbId, type, norm(type, season), norm(type, episode));
+        return d != null && DownloadItem.COMPLETED.equals(d.status) && d.localPath != null && new File(d.localPath).isFile() ? d : null;
+    }
+
     /** Queue a movie (season/episode ignored) or one episode for download. */
     public static void enqueue(Context ctx, ContentItem item, int season, int episode) {
         enqueue(ctx, item, season, episode, null);

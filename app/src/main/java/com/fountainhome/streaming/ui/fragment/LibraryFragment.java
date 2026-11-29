@@ -53,7 +53,15 @@ public class LibraryFragment extends Fragment {
     private static final String[] TABS = {"Library", "Updates", "History", "Upcoming"};
     private int tab = 0;
     private String filter = "All";
-    private boolean privateMode = false;
+    /** Unlocked state survives leaving the page (opening a title, switching tabs); it locks after 3 minutes away. */
+    private static boolean privateMode = false;
+    private static long leftAt = 0;
+    /** Set by other screens (download notification, Home) to open the Library on a filter. */
+    public static String pendingFilter = null;
+
+    private void applyPending() {
+        if (pendingFilter != null) { filter = pendingFilter; pendingFilter = null; tab = 0; privateMode = false; }
+    }
     private int selDay = -1;            // upcoming: selected day of year, -1 = whole agenda
     private final Calendar month = Calendar.getInstance();
 
@@ -61,6 +69,13 @@ public class LibraryFragment extends Fragment {
     private LinearLayout body;
     private ScrollView scroll;
     private boolean refreshing;
+    /** Scroll position of each view (library, updates, history, upcoming, private) so nothing jumps back to the top. */
+    private static final int[] SCROLL = new int[5];
+    private int shownKey = -1;
+
+    private int viewKey() { return privateMode ? 4 : tab; }
+
+    private void keepScroll() { if (scroll != null && shownKey >= 0) SCROLL[shownKey] = scroll.getScrollY(); }
 
     private float dp;
 
@@ -78,6 +93,7 @@ public class LibraryFragment extends Fragment {
         bar.setPadding(px(16), 0, px(8), 0);
         title = new TextView(ctx);
         title.setTextSize(20);
+        title.setGravity(Gravity.CENTER_VERTICAL);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setTextColor(col(R.attr.fhText));
         title.setOnLongClickListener(v -> { openPrivate(); return true; });
@@ -132,6 +148,8 @@ public class LibraryFragment extends Fragment {
 
     @Override public void onResume() {
         super.onResume();
+        relockIfAway();
+        applyPending();
         render();
         long last = ReleaseTracker.lastChecked(requireContext());
         if (System.currentTimeMillis() - last > 3L * 3600 * 1000) refreshReleases(false);
@@ -139,12 +157,17 @@ public class LibraryFragment extends Fragment {
 
     @Override public void onPause() {
         super.onPause();
-        if (privateMode) { privateMode = false; }   // locks again whenever you leave
+        leftAt = System.currentTimeMillis();
+        keepScroll();
     }
 
     @Override public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if (hidden) privateMode = false; else render();
+        if (hidden) { leftAt = System.currentTimeMillis(); keepScroll(); } else { relockIfAway(); applyPending(); render(); }
+    }
+
+    private void relockIfAway() {
+        if (privateMode && System.currentTimeMillis() - leftAt > 3 * 60 * 1000L) privateMode = false;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -260,7 +283,17 @@ public class LibraryFragment extends Fragment {
             note.setText(refreshing ? "Checking for new episodes…" : last == 0 ? "Not checked yet" : "Checked " + ago(last));
             note.setVisibility(View.VISIBLE);
         } else note.setVisibility(View.GONE);
+        keepScroll();
         body.removeAllViews();
+        shownKey = viewKey();
+        final int y = SCROLL[shownKey];
+        scroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                scroll.scrollTo(0, y);
+                return true;
+            }
+        });
         if (privateMode) renderPrivate();
         else if (tab == 0) renderLibrary();
         else if (tab == 1) renderUpdates();
@@ -276,7 +309,7 @@ public class LibraryFragment extends Fragment {
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = new LinearLayout(c);
         chips.setPadding(px(12), px(8), px(12), px(4));
-        for (final String f : new String[]{"All", "Watch list", "Favorites", "Saved", "Anime", "Movies", "TV"}) {
+        for (final String f : new String[]{"All", "Watch list", "Favorites", "Downloaded", "Saved", "Anime", "Movies", "TV"}) {
             TextView t = text(f, 13, f.equals(filter) ? col(R.attr.fhOnAccent) : col(R.attr.fhText), false);
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(px(18));
@@ -291,6 +324,7 @@ public class LibraryFragment extends Fragment {
         hs.addView(chips);
         body.addView(hs);
 
+        if ("Downloaded".equals(filter)) { renderDownloaded(c); return; }
         List<ContentItem> all = ReleaseTracker.libraryItems(c);
         List<ContentItem> shown = new ArrayList<>();
         for (ContentItem it : all) {
@@ -300,7 +334,7 @@ public class LibraryFragment extends Fragment {
             switch (filter) {
                 case "Watch list": keep = wl; break;
                 case "Favorites": keep = fav; break;
-                case "Saved": keep = !wl && !fav; break;
+                case "Saved": keep = !wl && !fav && OfflineStore.isSaved(c, it.mediaType, it.id); break;
                 case "Anime": keep = "anime".equals(it.mediaType); break;
                 case "Movies": keep = "movie".equals(it.mediaType); break;
                 case "TV": keep = "tv".equals(it.mediaType); break;
@@ -322,12 +356,56 @@ public class LibraryFragment extends Fragment {
         }
     }
 
+    /** Videos saved on the phone, one row per movie or show. Tap a movie to play it; shows open their page, where each downloaded episode plays directly. */
+    private void renderDownloaded(final Context c) {
+        List<com.fountainhome.streaming.download.DownloadItem> done;
+        try { done = com.fountainhome.streaming.download.AppDatabase.get(c).downloadDao().getCompletedNow(); }
+        catch (Throwable t) { done = new ArrayList<>(); }
+        java.util.LinkedHashMap<String, List<com.fountainhome.streaming.download.DownloadItem>> groups = new java.util.LinkedHashMap<>();
+        for (com.fountainhome.streaming.download.DownloadItem d : done) {
+            if (PrivateLibrary.isHidden(d.tmdbId, d.type)) continue;
+            if (d.localPath == null || !new java.io.File(d.localPath).isFile()) continue;
+            String k = d.type + ":" + d.tmdbId;
+            List<com.fountainhome.streaming.download.DownloadItem> g = groups.get(k);
+            if (g == null) { g = new ArrayList<>(); groups.put(k, g); }
+            g.add(d);
+        }
+        if (groups.isEmpty()) { empty("No downloads yet.\nDownload movies and episodes from their pages and they play here without internet."); return; }
+        for (final List<com.fountainhome.streaming.download.DownloadItem> g : groups.values()) {
+            final com.fountainhome.streaming.download.DownloadItem f = g.get(0);
+            long bytes = 0;
+            for (com.fountainhome.streaming.download.DownloadItem d : g) bytes += d.totalBytes;
+            final boolean movie = "movie".equals(f.type);
+            String info = (movie ? "Movie" : g.size() + (g.size() == 1 ? " episode" : " episodes")) + (bytes > 0 ? "  \u00B7  " + (bytes >> 20) + " MB" : "");
+            body.addView(row(f.posterPath, f.title, info,
+                v -> { if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(requireContext(), f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); },
+                v -> { downloadedMenu(g); return true; }));
+        }
+    }
+
+    private void downloadedMenu(final List<com.fountainhome.streaming.download.DownloadItem> g) {
+        final Context c = requireContext();
+        final com.fountainhome.streaming.download.DownloadItem f = g.get(0);
+        final boolean movie = "movie".equals(f.type);
+        String[] o = {movie ? "Play" : "Open page", movie ? "Subtitles\u2026" : "Share first episode", "Delete download" + (g.size() > 1 ? "s" : "")};
+        new AlertDialog.Builder(c).setTitle(f.title).setItems(o, (d, w) -> {
+            if (w == 0) { if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(c, f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); }
+            else if (w == 1) { if (movie) com.fountainhome.streaming.ui.SubtitleDialog.show(c, f); else com.fountainhome.streaming.download.ShareHelper.shareVideo(c, f); }
+            else new AlertDialog.Builder(c).setMessage("Delete " + g.size() + (g.size() == 1 ? " video" : " videos") + " of \"" + f.title + "\" from this phone?")
+                .setPositiveButton("Delete", (x, y) -> { for (com.fountainhome.streaming.download.DownloadItem it : g) com.fountainhome.streaming.download.DownloadManager2.delete(c.getApplicationContext(), it); render(); })
+                .setNegativeButton("Cancel", null).show();
+        }).show();
+    }
+
     private void libraryMenu(final ContentItem it) {
         final Context c = requireContext();
         final boolean wl = LibraryManager.isIn(c, it.id, it.mediaType, LibraryManager.WATCHLIST);
         final boolean fav = LibraryManager.isIn(c, it.id, it.mediaType, LibraryManager.FAVORITES);
-        String[] o = {"Open", wl ? "Remove from watch list" : "Add to watch list", fav ? "Remove from favorites" : "Add to favorites", "Move to private library"};
-        new AlertDialog.Builder(c).setTitle(it.displayTitle()).setItems(o, (d, w) -> {
+        final boolean saved = OfflineStore.isSaved(c, it.mediaType, it.id);
+        java.util.List<String> ol = new ArrayList<>(java.util.Arrays.asList("Open", wl ? "Remove from watch list" : "Add to watch list", fav ? "Remove from favorites" : "Add to favorites", "Move to private library"));
+        if (saved) ol.add("Delete saved page");
+        new AlertDialog.Builder(c).setTitle(it.displayTitle()).setItems(ol.toArray(new String[0]), (d, w) -> {
+            if (w == 4) { OfflineStore.remove(c, it.mediaType, it.id); render(); return; }
             if (w == 0) open(it);
             else if (w == 1) { if (wl) LibraryManager.remove(c, it.id, it.mediaType, LibraryManager.WATCHLIST); else LibraryManager.add(c, it, LibraryManager.WATCHLIST); render(); }
             else if (w == 2) { if (fav) LibraryManager.remove(c, it.id, it.mediaType, LibraryManager.FAVORITES); else LibraryManager.add(c, it, LibraryManager.FAVORITES); render(); }
@@ -398,7 +476,7 @@ public class LibraryFragment extends Fragment {
         final boolean[] has = new boolean[32];
         for (ReleaseTracker.Upcoming u : all) {
             Calendar x = Calendar.getInstance();
-            x.setTimeInMillis(u.airAt * 1000L);
+            x.setTimeInMillis(u.airAt);
             if (x.get(Calendar.YEAR) == month.get(Calendar.YEAR) && x.get(Calendar.MONTH) == month.get(Calendar.MONTH)) has[x.get(Calendar.DAY_OF_MONTH)] = true;
         }
 
@@ -440,24 +518,24 @@ public class LibraryFragment extends Fragment {
 
         // agenda
         List<ReleaseTracker.Upcoming> list = new ArrayList<>();
-        long now = System.currentTimeMillis() / 1000;
+        long now = System.currentTimeMillis();
         for (ReleaseTracker.Upcoming u : all) {
             Calendar x = Calendar.getInstance();
-            x.setTimeInMillis(u.airAt * 1000L);
+            x.setTimeInMillis(u.airAt);
             if (selDay > 0) {
                 if (x.get(Calendar.YEAR) == month.get(Calendar.YEAR) && x.get(Calendar.MONTH) == month.get(Calendar.MONTH) && x.get(Calendar.DAY_OF_MONTH) == selDay) list.add(u);
-            } else if (u.airAt >= now - 86400) list.add(u);
+            } else if (u.airAt >= now - 86400000L) list.add(u);
         }
         java.util.Collections.sort(list, (a, b2) -> Long.compare(a.airAt, b2.airAt));
         if (list.isEmpty()) { empty(all.isEmpty() ? "Nothing scheduled.\nAiring shows in your library appear here once they have a release date." : "No releases on this day."); return; }
         String lastDay = "";
         SimpleDateFormat tf = new SimpleDateFormat("h:mm a", Locale.getDefault());
         for (final ReleaseTracker.Upcoming u : list) {
-            long ms = u.airAt * 1000L;
+            long ms = u.airAt;
             String d = dayLabel(ms);
             if (!d.equals(lastDay)) { header(d); lastDay = d; }
             String ep = "anime".equals(u.type) ? "Episode " + u.episode : "S" + u.season + " E" + u.episode;
-            long left = u.airAt - now;
+            long left = (u.airAt - now) / 1000;
             String when = left > 0 ? "in " + Countdown.format(left).replaceAll(" \\d\\ds$", "") : "out now";
             body.addView(row(u.poster, u.title, ep + "  ·  " + tf.format(new Date(ms)) + "  ·  " + when, v -> open(u.id, u.type, u.title, u.poster, null, 0), null));
         }
@@ -488,14 +566,16 @@ public class LibraryFragment extends Fragment {
     private void openPrivate() {
         final Context c = requireContext();
         if (!PrivateLibrary.hasPin(c)) {
-            askPin("Create a PIN for your private library", "Choose at least 4 digits. Nothing in the app lists this library.", pin -> {
+            com.fountainhome.streaming.ui.PinDialog.create(c, "Create a PIN", pin -> {
                 PrivateLibrary.setPin(c, pin);
                 privateMode = true; render();
+                return true;
             });
         } else {
-            askPin("Private library", "Enter your PIN", pin -> {
-                if (PrivateLibrary.checkPin(c, pin)) { privateMode = true; render(); }
-                else Toast.makeText(c, "Wrong PIN", Toast.LENGTH_SHORT).show();
+            com.fountainhome.streaming.ui.PinDialog.ask(c, "Private library", "Enter your PIN", pin -> {
+                if (!PrivateLibrary.checkPin(c, pin)) return false;
+                privateMode = true; render();
+                return true;
             });
         }
     }
@@ -504,20 +584,7 @@ public class LibraryFragment extends Fragment {
     private void ensurePin(final Runnable then) {
         final Context c = requireContext();
         if (PrivateLibrary.hasPin(c)) { then.run(); return; }
-        askPin("Create a PIN for your private library", "Choose at least 4 digits.", pin -> { PrivateLibrary.setPin(c, pin); then.run(); });
-    }
-
-    private interface PinResult { void ok(String pin); }
-
-    private void askPin(String title, String msg, final PinResult r) {
-        final EditText et = new EditText(requireContext());
-        et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new AlertDialog.Builder(requireContext()).setTitle(title).setMessage(msg).setView(et)
-            .setPositiveButton("OK", (d, w) -> {
-                String p = et.getText().toString().trim();
-                if (p.length() < 4) { Toast.makeText(requireContext(), "PIN must be at least 4 digits", Toast.LENGTH_SHORT).show(); return; }
-                r.ok(p);
-            }).setNegativeButton("Cancel", null).show();
+        com.fountainhome.streaming.ui.PinDialog.create(c, "Create a PIN", pin -> { PrivateLibrary.setPin(c, pin); then.run(); return true; });
     }
 
     private void renderPrivate() {

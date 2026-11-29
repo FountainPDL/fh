@@ -287,27 +287,23 @@ public class SettingsFragment extends Fragment {
             Toast.makeText(c, "No PIN yet. Long-press the Library title to create one.", Toast.LENGTH_LONG).show();
             return;
         }
-        final android.widget.EditText cur = new android.widget.EditText(c);
-        cur.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new AlertDialog.Builder(c).setTitle("Current PIN").setView(cur).setPositiveButton("Next", (d, w) -> {
-            if (!com.fountainhome.streaming.service.PrivateLibrary.checkPin(c, cur.getText().toString().trim())) {
-                Toast.makeText(c, "Wrong PIN", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            new AlertDialog.Builder(c).setTitle("Private library PIN").setItems(new String[]{"Change PIN", "Remove PIN"}, (d2, k) -> {
-                if (k == 1) {
-                    com.fountainhome.streaming.service.PrivateLibrary.removePin(c);
-                    Toast.makeText(c, "PIN removed. Hidden titles stay hidden; set a new PIN by long-pressing the Library title.", Toast.LENGTH_LONG).show();
-                } else {
-                    final android.widget.EditText nw = new android.widget.EditText(c);
-                    nw.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-                    new AlertDialog.Builder(c).setTitle("New PIN (4+ digits)").setView(nw).setPositiveButton("Save", (d3, x) -> {
-                        String v = nw.getText().toString().trim();
-                        if (v.length() >= 4) { com.fountainhome.streaming.service.PrivateLibrary.setPin(c, v); Toast.makeText(c, "PIN changed", Toast.LENGTH_SHORT).show(); }
-                    }).setNegativeButton("Cancel", null).show();
-                }
-            }).show();
-        }).setNegativeButton("Cancel", null).show();
+        com.fountainhome.streaming.ui.PinDialog.ask(c, "Current PIN", "Enter it to change or remove it", cur -> {
+            if (!com.fountainhome.streaming.service.PrivateLibrary.checkPin(c, cur)) return false;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                new AlertDialog.Builder(c).setTitle("Private library PIN").setItems(new String[]{"Change PIN", "Remove PIN"}, (d2, k) -> {
+                    if (k == 1) {
+                        com.fountainhome.streaming.service.PrivateLibrary.removePin(c);
+                        Toast.makeText(c, "PIN removed. Hidden titles stay hidden; long-press the Library title to set a new PIN.", Toast.LENGTH_LONG).show();
+                    } else {
+                        com.fountainhome.streaming.ui.PinDialog.create(c, "New PIN", pin -> {
+                            com.fountainhome.streaming.service.PrivateLibrary.setPin(c, pin);
+                            Toast.makeText(c, "PIN changed", Toast.LENGTH_SHORT).show();
+                            return true;
+                        });
+                    }
+                }).show());
+            return true;
+        });
     }
 
     /** Asks for a number of seconds. */

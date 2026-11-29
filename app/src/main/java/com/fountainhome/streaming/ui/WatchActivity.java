@@ -114,6 +114,8 @@ public class WatchActivity extends BaseActivity {
         com.fountainhome.streaming.download.QualityPicker.choose(this,q->{DownloadManager2.enqueue(this,ci,season,episode,q);Toast.makeText(this,"Download queued \u2014 see More > Offline",Toast.LENGTH_LONG).show();});
     }
     private void openPlayer(ContentItem ci){
+        com.fountainhome.streaming.download.DownloadItem got=com.fountainhome.streaming.download.DownloadManager2.completed(this,tmdbId,type,"movie".equals(type)?0:selSeason,"movie".equals(type)?0:selEpisode);
+        if(got!=null){com.fountainhome.streaming.download.ExternalPlayers.play(this,got);return;}
         Intent i=new Intent(this,EmbedPlayerActivity.class);i.putExtra("type",type);i.putExtra("id",tmdbId);i.putExtra("imdbId",ci.imdbId!=null?ci.imdbId:"");i.putExtra("title",ci.displayTitle());i.putExtra("posterPath",ci.posterPath!=null?ci.posterPath:"");i.putExtra("backdropPath",ci.backdropPath!=null?ci.backdropPath:"");i.putExtra("rating",ci.rating);i.putExtra("season",selSeason);i.putExtra("episode",selEpisode);i.putExtra("total_episodes",eps.size());i.putExtra("total_seasons",WatchViewModel.releasedSeasons(ci).get(WatchViewModel.releasedSeasons(ci).size()-1));
         if(AppPreferences.getBuiltinWebPlayer(this)){
             Intent p=new Intent(this,com.fountainhome.streaming.player.OfflinePlayerActivity.class);

@@ -53,7 +53,28 @@ public final class PrivateLibrary {
         } catch (Exception e) { return new ArrayList<>(); }
     }
 
-    private static void put(Context c, List<ContentItem> l) { p(c).edit().putString("items", GSON.toJson(l)).apply(); }
+    private static volatile java.util.Set<String> KEYS = new java.util.HashSet<>();
+
+    /** Loads which titles are hidden so every list can leave them out without touching storage. Called once at start-up. */
+    public static void init(Context c) { reload(c); }
+
+    private static void reload(Context c) {
+        java.util.Set<String> k = new java.util.HashSet<>();
+        for (ContentItem i : items(c)) k.add(i.mediaType + ":" + i.id);
+        KEYS = k;
+    }
+
+    public static boolean isHidden(int id, String type) { return KEYS.contains(type + ":" + id); }
+
+    /** The list without the hidden titles. */
+    public static List<ContentItem> filter(List<ContentItem> l) {
+        if (l == null || KEYS.isEmpty()) return l;
+        List<ContentItem> out = new ArrayList<>(l.size());
+        for (ContentItem i : l) if (!isHidden(i.id, i.mediaType)) out.add(i);
+        return out;
+    }
+
+    private static void put(Context c, List<ContentItem> l) { p(c).edit().putString("items", GSON.toJson(l)).apply(); reload(c); }
 
     public static boolean contains(Context c, int id, String type) {
         for (ContentItem i : items(c)) if (i.id == id && eq(i.mediaType, type)) return true;

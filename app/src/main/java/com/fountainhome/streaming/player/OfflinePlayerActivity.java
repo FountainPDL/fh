@@ -207,6 +207,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     }
 
     @Override protected void onDestroy() {
+        if (webResolver != null) webResolver.cancel();
         ui.removeCallbacksAndMessages(null);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
@@ -320,9 +321,13 @@ public class OfflinePlayerActivity extends BaseActivity {
         }, "fh-stream").start();
     }
 
-    /** Movies and TV: try the embed servers one after another (preferred first) until one gives a direct stream. */
+    private com.fountainhome.streaming.download.StreamResolver webResolver;
+
+    /**
+     * Movies and TV: the same finder the downloads use. It opens each server's page invisibly, waits for the real
+     * stream address and hands it to the player. Servers are tried one after another, preferred one first.
+     */
     private void openWebStream(final int ep, final int token) {
-        final android.content.Context app = getApplicationContext();
         final java.util.List<SourceGenerator.Source> list = "movie".equals(item.type)
             ? SourceGenerator.getMovieSources(streamImdb, item.tmdbId)
             : SourceGenerator.getTVSources(streamImdb, item.tmdbId, item.season, ep);
@@ -330,34 +335,36 @@ public class OfflinePlayerActivity extends BaseActivity {
         final java.util.List<SourceGenerator.Source> order = new java.util.ArrayList<>();
         for (SourceGenerator.Source x : list) if (x.label.startsWith(pref)) order.add(x);
         for (SourceGenerator.Source x : list) if (!x.label.startsWith(pref)) order.add(x);
-        new Thread(() -> {
-            com.fountainhome.streaming.anime.source.AnimeSource.Stream found = null;
-            String err = "None of the servers gave a direct stream";
-            int tried = 0;
-            for (final SourceGenerator.Source src : order) {
-                if (token != streamToken || isDestroyed()) return;
-                if (tried++ >= 6) break;
-                final int n = tried, tot = Math.min(6, order.size());
-                ui.post(() -> { if (token == streamToken) b.prepareText.setText("Finding a stream\u2026 server " + n + " of " + tot + " (" + src.label + ")"); });
-                final com.fountainhome.streaming.anime.source.AnimeSource.Stream[] box = new com.fountainhome.streaming.anime.source.AnimeSource.Stream[1];
-                Thread t = new Thread(() -> {
-                    try { box[0] = com.fountainhome.streaming.anime.source.AnimeNet.toStream(src.url, src.url); } catch (Throwable ignored) { }
-                }, "fh-embed");
-                t.start();
-                try { t.join(35000); } catch (InterruptedException e) { return; }
-                if (box[0] != null && box[0].url != null) { found = box[0]; break; }
-            }
-            final com.fountainhome.streaming.anime.source.AnimeSource.Stream fs = found;
-            final String fail = err;
-            ui.post(() -> {
+        tryWebServer(order, 0, ep, token);
+    }
+
+    private void tryWebServer(final java.util.List<SourceGenerator.Source> order, final int i, final int ep, final int token) {
+        if (isDestroyed() || isFinishing() || token != streamToken) return;
+        final int max = Math.min(6, order.size());
+        if (i >= max) {
+            b.preparePanel.setVisibility(View.GONE);
+            streamFailed(max == 0 ? "No servers are available for this title." : "None of the " + max + " servers gave a stream.");
+            return;
+        }
+        final SourceGenerator.Source src = order.get(i);
+        b.prepareText.setText("Finding a stream\u2026 server " + (i + 1) + " of " + max + " (" + src.label + ")");
+        if (webResolver != null) webResolver.cancel();
+        webResolver = new com.fountainhome.streaming.download.StreamResolver();
+        try {
+            webResolver.resolve(this, src.url, 20000, found -> runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing() || token != streamToken) return;
-                b.preparePanel.setVisibility(View.GONE);
-                if (fs == null) { streamFailed(fail); return; }
-                streamData = fs;
+                if (found == null || found.url == null) { tryWebServer(order, i + 1, ep, token); return; }
+                com.fountainhome.streaming.anime.source.AnimeSource.Stream st =
+                    new com.fountainhome.streaming.anime.source.AnimeSource.Stream(found.url, new java.util.HashMap<String, String>(found.headers));
+                try { st.subs.addAll(found.subs); } catch (Throwable ignored) { }
+                streamData = st;
                 streamDataEp = ep;
+                b.preparePanel.setVisibility(View.GONE);
                 play();
-            });
-        }, "fh-web-stream").start();
+            }));
+        } catch (Throwable t) {
+            tryWebServer(order, i + 1, ep, token);
+        }
     }
 
     private void streamFailed(String why) {
@@ -950,7 +957,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             if (player == null) return;
             if (controlsVisible && !scrubbing) updateTimeUi();
             long now = System.currentTimeMillis();
-            if (player.isPlaying() && now - lastSaved > 5000) { lastSaved = now; saveProgress(); }
+            if (player.isPlaying() && now - lastSaved > 5000) { long gap = now - lastSaved; lastSaved = now; if (item != null && gap < 8000) com.fountainhome.streaming.service.WatchTime.add(OfflinePlayerActivity.this, item.type, gap); saveProgress(); }
             if (player.isPlaying() || controlsVisible) ui.postDelayed(this, 500);
         }
     };

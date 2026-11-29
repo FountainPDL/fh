@@ -47,7 +47,8 @@ public class DownloadsFragment extends Fragment {
         b.downloadsRv.setAdapter(adapter);
         AppDatabase.get(requireContext()).downloadDao().getUnfinished()
             .observe(getViewLifecycleOwner(), items -> {
-                List<DownloadItem> list = items != null ? items : new ArrayList<>();
+                List<DownloadItem> list = new ArrayList<>();
+                if (items != null) for (DownloadItem it : items) if (!com.fountainhome.streaming.service.PrivateLibrary.isHidden(it.tmdbId, it.type)) list.add(it);
                 adapter.set(list);
                 b.emptyText.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
             });

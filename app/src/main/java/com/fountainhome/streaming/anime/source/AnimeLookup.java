@@ -292,7 +292,7 @@ public final class AnimeLookup {
     }
 
     /** Asks the site which languages each episode has. Blocking; reports progress as it goes. */
-    public static void countLanguages(Context c, Ref ref, int id, final CountCallback cb) throws IOException {
+    public static void countLanguages(Context c, Ref ref, int id, final java.util.concurrent.atomic.AtomicBoolean stop, final CountCallback cb) throws IOException {
         Series sr = series(c, ref);
         final AnimeSource src = byId(sr.sourceId);
         if (src == null) throw new IOException("no source");
@@ -301,9 +301,10 @@ public final class AnimeLookup {
         final java.util.concurrent.atomic.AtomicInteger sub = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.atomic.AtomicInteger dub = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         for (final AnimeSource.Ep e : eps) {
             pool.execute(() -> {
+                if (stop.get()) return;
                 try {
                     boolean hs = false, hd = false;
                     for (AnimeSource.Option o : src.options(e)) { if (o.dub) hd = true; else hs = true; }
@@ -316,6 +317,7 @@ public final class AnimeLookup {
         }
         pool.shutdown();
         try { pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) { }
+        if (stop.get()) return;
         c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).edit()
             .putString("c" + id, sub.get() + "," + dub.get() + "," + total + "," + System.currentTimeMillis()).apply();
     }

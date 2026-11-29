@@ -67,10 +67,17 @@ public final class DownloadAll {
     /** A small text button for the season row. */
     public static TextView button(Context ctx, int accent, View.OnClickListener l) {
         TextView t = new TextView(ctx);
-        t.setText("\u2B07 Download");
-        t.setPadding(28, 14, 28, 14);
-        t.setTextColor(accent);
+        t.setText("\u2B07  Download");
+        float d = ctx.getResources().getDisplayMetrics().density;
+        t.setPadding((int) (18 * d), (int) (9 * d), (int) (18 * d), (int) (9 * d));
+        t.setTextColor(com.fountainhome.streaming.ui.theme.ThemeManager.color(ctx, com.fountainhome.streaming.R.attr.fhOnAccent));
         t.setTextSize(13);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setBackgroundResource(com.fountainhome.streaming.R.drawable.bg_pill_button);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins((int) (4 * d), (int) (2 * d), (int) (8 * d), (int) (2 * d));
+        t.setLayoutParams(lp);
         t.setOnClickListener(l);
         return t;
     }

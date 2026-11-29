@@ -88,7 +88,8 @@ public class AniListClient {
         if (age < STALE_MS) { String c = readFile(cf); if (c != null) return c; }
         return "{}";
     }
-    private static List<AnimeItem> parse(JsonArray arr) {
+    private static List<AnimeItem> parse(JsonArray arr) { return parse(arr, true); }
+    private static List<AnimeItem> parse(JsonArray arr, boolean hidePrivate) {
         List<AnimeItem> items = new ArrayList<>();
         for (JsonElement el : arr) {
             try {
@@ -129,7 +130,7 @@ public class AniListClient {
                         a.episodeTitles.put(n, gs(se, "title"));
                     }
                 }
-                items.add(a);
+                if (!(hidePrivate && com.fountainhome.streaming.service.PrivateLibrary.isHidden(a.id, "anime"))) items.add(a);
             } catch (Exception ignored) {}
         }
         return items;
@@ -137,13 +138,14 @@ public class AniListClient {
     private static String gs(JsonObject o, String k) { return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : ""; }
     private static int gi(JsonObject o, String k, int d) { try { return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsInt() : d; } catch (Exception e) { return d; } }
     private static double gd(JsonObject o, String k) { try { return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsDouble() : 0; } catch (Exception e) { return 0; } }
-    private static void run(String gql, String vars, Callback<List<AnimeItem>> cb) {
+    private static void run(String gql, String vars, Callback<List<AnimeItem>> cb) { run(gql, vars, cb, true); }
+    private static void run(String gql, String vars, Callback<List<AnimeItem>> cb, final boolean hidePrivate) {
         exec.execute(() -> {
             try {
                 String res = query(gql, vars);
                 JsonArray arr = JsonParser.parseString(res).getAsJsonObject()
                     .getAsJsonObject("data").getAsJsonObject("Page").getAsJsonArray("media");
-                mh.post(() -> cb.onSuccess(parse(arr)));
+                mh.post(() -> cb.onSuccess(parse(arr, hidePrivate)));
             } catch (Exception e) { mh.post(() -> cb.onError(e.getMessage())); }
         });
     }
@@ -153,7 +155,7 @@ public class AniListClient {
             new Callback<List<AnimeItem>>() {
                 @Override public void onSuccess(List<AnimeItem> r) { if (r.isEmpty()) cb.onError("Not found"); else cb.onSuccess(r.get(0)); }
                 @Override public void onError(String e) { cb.onError(e); }
-            });
+            }, false);
     }
     /** Several titles at once (blocking, for background checks). Airing shows report only the episodes already out. */
     public static List<AnimeItem> getByIdsSync(List<Integer> ids) {

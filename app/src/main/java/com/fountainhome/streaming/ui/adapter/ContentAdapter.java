@@ -14,6 +14,8 @@ import com.fountainhome.streaming.ui.viewmodel.ContentItem;
 public class ContentAdapter extends ListAdapter<ContentItem,ContentAdapter.VH> {
     public interface OnClick{void onClick(ContentItem item);}
     private final OnClick l;
+    @Override public void submitList(java.util.List<ContentItem> list){super.submitList(com.fountainhome.streaming.service.PrivateLibrary.filter(list));}
+    @Override public void submitList(java.util.List<ContentItem> list,Runnable r){super.submitList(com.fountainhome.streaming.service.PrivateLibrary.filter(list),r);}
     public ContentAdapter(@NonNull OnClick l){super(new DiffUtil.ItemCallback<ContentItem>(){public boolean areItemsTheSame(@NonNull ContentItem a,@NonNull ContentItem b){return a.id==b.id;}public boolean areContentsTheSame(@NonNull ContentItem a,@NonNull ContentItem b){return a.id==b.id;}});this.l=l;}
     @NonNull public VH onCreateViewHolder(@NonNull ViewGroup p,int t){return new VH(ItemPosterBinding.inflate(LayoutInflater.from(p.getContext()),p,false));}
     public void onBindViewHolder(@NonNull VH h,int pos){

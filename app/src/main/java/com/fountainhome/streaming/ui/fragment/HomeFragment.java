@@ -263,8 +263,8 @@ public class HomeFragment extends Fragment {
     }
 
     private void openOffline() {
-        requireActivity().getSupportFragmentManager().beginTransaction()
-            .replace(R.id.fragment_container, new OfflineFragment()).addToBackStack(null).commit();
+        LibraryFragment.pendingFilter = "Downloaded";
+        tab(5);
     }
 
     private boolean online() {

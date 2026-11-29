@@ -142,7 +142,7 @@ public class AnimeDetailActivity extends BaseActivity {
     private final com.fountainhome.streaming.ui.Countdown countdown = new com.fountainhome.streaming.ui.Countdown();
 
     @Override protected void onResume() { super.onResume(); refreshTracking(); if (adapter != null) adapter.notifyDataSetChanged(); }
-    @Override protected void onDestroy() { countdown.stop(); super.onDestroy(); }
+    @Override protected void onDestroy() { countdown.stop(); stopCount.set(true); super.onDestroy(); }
 
     private void refreshTracking() {
         com.fountainhome.streaming.service.EpisodeTracker.Summary sm =
@@ -164,18 +164,33 @@ public class AnimeDetailActivity extends BaseActivity {
         });
     }
 
-    /** How many episodes have a subbed / dubbed version on the site in use (checked in the background, cached). */
+    private final java.util.concurrent.atomic.AtomicBoolean stopCount = new java.util.concurrent.atomic.AtomicBoolean();
+    private boolean counting;
+
+    /** Shows the cached count, or a line you tap to check (checking asks the site about every episode, so it never runs by itself). */
     private void loadLanguageCounts() {
         if (anilistId <= 0 || getIntent().getBooleanExtra("offline", false)) return;
-        final android.content.Context app = getApplicationContext();
-        int[] c = AnimeLookup.cachedCount(app, anilistId);
+        int[] c = AnimeLookup.cachedCount(getApplicationContext(), anilistId);
         if (c != null) { showCounts(c[0], c[1], c[2], c[2], true); return; }
+        b.subdubText.setText("Subbed / dubbed episodes \u2014 tap to check");
+        b.subdubText.setVisibility(View.VISIBLE);
+        b.subdubText.setOnClickListener(v -> startCount());
+    }
+
+    private void startCount() {
+        if (counting) return;
+        counting = true;
+        final android.content.Context app = getApplicationContext();
         final AnimeLookup.Ref r = ref;
+        b.subdubText.setText("Checking\u2026");
         new Thread(() -> {
             try {
-                AnimeLookup.countLanguages(app, r, anilistId, (sub, dub, chk, tot, done) ->
+                AnimeLookup.countLanguages(app, r, anilistId, stopCount, (sub, dub, chk, tot, done) ->
                     runOnUiThread(() -> { if (!isDestroyed()) showCounts(sub, dub, chk, tot, done); }));
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                runOnUiThread(() -> { if (!isDestroyed()) b.subdubText.setText("Couldn't check \u2014 tap to retry"); });
+            }
+            counting = false;
         }, "fh-subdub").start();
     }
 

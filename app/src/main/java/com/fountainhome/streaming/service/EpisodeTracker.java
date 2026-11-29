@@ -17,20 +17,40 @@ public final class EpisodeTracker {
     private static String key(String pre, String type, int id) { return pre + "_" + type + "_" + id; }
     private static String ep(int season, int episode) { return season + ":" + episode; }
 
-    private static Set<String> read(Context c, String key) {
-        return new HashSet<>(p(c).getStringSet(key, new HashSet<String>()));
+    /** Sets are read from disk once and kept in memory; lists with hundreds of episodes ask for them on every row. */
+    private static final java.util.Map<String, Set<String>> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Read-only view (do not modify). */
+    private static Set<String> view(Context c, String key) {
+        Set<String> s = CACHE.get(key);
+        if (s == null) {
+            s = new HashSet<>(p(c).getStringSet(key, new HashSet<String>()));
+            CACHE.put(key, s);
+        }
+        return s;
     }
+
+    /** A copy that may be changed; store it with save(). */
+    private static Set<String> read(Context c, String key) { return new HashSet<>(view(c, key)); }
+
+    private static void save(Context c, String key, Set<String> s) {
+        CACHE.put(key, s);
+        p(c).edit().putStringSet(key, new HashSet<>(s)).apply();
+    }
+
+    /** Called after a restore so the cache forgets what it held. */
+    public static void dropCache() { CACHE.clear(); }
 
     // ---- watched
 
     public static boolean isWatched(Context c, int id, String type, int season, int episode) {
-        return read(c, key("w", type, id)).contains(ep(season, episode));
+        return view(c, key("w", type, id)).contains(ep(season, episode));
     }
 
     public static void setWatched(Context c, int id, String type, int season, int episode, boolean watched) {
         Set<String> s = read(c, key("w", type, id));
         if (watched) s.add(ep(season, episode)); else s.remove(ep(season, episode));
-        p(c).edit().putStringSet(key("w", type, id), s).apply();
+        save(c, key("w", type, id), s);
         if (watched) WatchProgress.clear(c, id, type, season, episode);
     }
 
@@ -38,18 +58,18 @@ public final class EpisodeTracker {
     public static void setWatchedUpTo(Context c, int id, String type, int season, int upTo) {
         Set<String> s = read(c, key("w", type, id));
         for (int e = 1; e <= upTo; e++) s.add(ep(season, e));
-        p(c).edit().putStringSet(key("w", type, id), s).apply();
+        save(c, key("w", type, id), s);
     }
 
     public static int watchedCount(Context c, int id, String type) {
-        return read(c, key("w", type, id)).size();
+        return view(c, key("w", type, id)).size();
     }
 
     /** Highest watched episode number in a season, or 0. */
     public static int lastWatched(Context c, int id, String type, int season) {
         int max = 0;
         String pre = season + ":";
-        for (String s : read(c, key("w", type, id))) {
+        for (String s : view(c, key("w", type, id))) {
             if (!s.startsWith(pre)) continue;
             try { max = Math.max(max, Integer.parseInt(s.substring(pre.length()))); } catch (NumberFormatException ignored) { }
         }
@@ -59,7 +79,7 @@ public final class EpisodeTracker {
     // ---- bookmarks
 
     public static boolean isBookmarked(Context c, int id, String type, int season, int episode) {
-        return read(c, key("b", type, id)).contains(ep(season, episode));
+        return view(c, key("b", type, id)).contains(ep(season, episode));
     }
 
     public static boolean toggleBookmark(Context c, int id, String type, int season, int episode) {
@@ -67,14 +87,14 @@ public final class EpisodeTracker {
         String k = ep(season, episode);
         boolean now = !s.contains(k);
         if (now) s.add(k); else s.remove(k);
-        p(c).edit().putStringSet(key("b", type, id), s).apply();
+        save(c, key("b", type, id), s);
         return now;
     }
 
     public static List<Integer> bookmarked(Context c, int id, String type, int season) {
         List<Integer> out = new ArrayList<>();
         String pre = season + ":";
-        for (String s : read(c, key("b", type, id))) {
+        for (String s : view(c, key("b", type, id))) {
             if (!s.startsWith(pre)) continue;
             try { out.add(Integer.parseInt(s.substring(pre.length()))); } catch (NumberFormatException ignored) { }
         }

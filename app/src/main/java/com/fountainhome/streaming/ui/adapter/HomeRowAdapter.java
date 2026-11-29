@@ -31,7 +31,7 @@ public class HomeRowAdapter extends RecyclerView.Adapter<HomeRowAdapter.VH> {
     public HomeRowAdapter(int style, OnClick click) { this.style = style; this.click = click; }
 
     public void submit(List<ContentItem> l) {
-        items = l != null ? l : new ArrayList<>();
+        items = l != null ? com.fountainhome.streaming.service.PrivateLibrary.filter(l) : new ArrayList<>();
         notifyDataSetChanged();
     }
 

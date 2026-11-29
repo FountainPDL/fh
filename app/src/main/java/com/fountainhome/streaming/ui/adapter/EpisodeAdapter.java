@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.*;
 import com.bumptech.glide.Glide;
 import com.fountainhome.streaming.R;
 import com.fountainhome.streaming.api.Models;
+import com.fountainhome.streaming.download.DownloadItem;
 import com.fountainhome.streaming.download.DownloadManager2;
 import com.fountainhome.streaming.service.*;
 import java.util.List;
@@ -47,7 +48,9 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
             .placeholder(android.R.color.darker_gray).into(h.thumb);
         boolean downloaded = DownloadManager2.isDownloaded(ctx, tmdbId, type, season, num);
         h.dlIcon.setImageResource(downloaded ? R.drawable.ic_check : R.drawable.ic_download);
-        h.dlIcon.setAlpha(downloaded ? 1f : 0.6f);
+        h.dlIcon.setBackgroundResource(downloaded ? R.drawable.bg_dl_done : R.drawable.bg_dl_idle);
+        h.dlIcon.setColorFilter(com.fountainhome.streaming.ui.theme.ThemeManager.color(ctx, downloaded ? R.attr.fhOnAccent : R.attr.fhAccent));
+        h.dlIcon.setAlpha(1f);
         long prog = WatchProgress.get(ctx, tmdbId, type, season, num);
         h.progress.setVisibility(prog > 0 ? View.VISIBLE : View.GONE);
         // FIXED: click on row plays, click on download icon downloads — no conflict
@@ -55,13 +58,19 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
         h.title.setAlpha(seen ? 0.45f : 1f);
         h.num.setText((mark ? "\u2605 E" : seen ? "\u2713 E" : "E") + num);
-        h.playArea.setOnClickListener(v -> l.onClick(ep, num));
+        h.playArea.setOnClickListener(v -> {
+            // already downloaded: play the file right here, no internet needed
+            DownloadItem done = downloaded ? DownloadManager2.completed(ctx, tmdbId, type, season, num) : null;
+            if (done != null) com.fountainhome.streaming.download.ExternalPlayers.play(ctx, done);
+            else l.onClick(ep, num);
+        });
         h.playArea.setOnLongClickListener(v -> { showOptions(ep, num); return true; });
         h.dlIcon.setVisibility(dl != null ? View.VISIBLE : View.GONE);
         h.dlIcon.setOnClickListener(v -> {
             if (dl == null) return;
             if (DownloadManager2.isDownloaded(ctx, tmdbId, type, season, num)) {
-                Toast.makeText(ctx, "Already downloaded \u2014 find it under More > Offline", Toast.LENGTH_SHORT).show();
+                DownloadItem got = DownloadManager2.completed(ctx, tmdbId, type, season, num);
+                if (got != null) com.fountainhome.streaming.download.ExternalPlayers.play(ctx, got);
                 return;
             }
             dl.onDownload(ep, num);
@@ -72,9 +81,20 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
     private void showOptions(final Models.Episode ep, final int num) {
         final boolean seen = EpisodeTracker.isWatched(ctx, tmdbId, type, season, num);
         final boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
-        String[] o = {seen ? "Mark as not watched" : "Mark as watched",
-            "Mark previous episodes as watched", mark ? "Remove bookmark" : "Bookmark episode"};
-        new androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle("Episode " + num).setItems(o, (d, w) -> {
+        final DownloadItem dl = DownloadManager2.completed(ctx, tmdbId, type, season, num);
+        java.util.List<String> o = new java.util.ArrayList<>();
+        o.add(seen ? "Mark as not watched" : "Mark as watched");
+        o.add("Mark previous episodes as watched");
+        o.add(mark ? "Remove bookmark" : "Bookmark episode");
+        if (dl != null) { o.add("Subtitles\u2026"); o.add("Delete download"); }
+        new androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle("Episode " + num).setItems(o.toArray(new String[0]), (d, w) -> {
+            if (w == 3) { com.fountainhome.streaming.ui.SubtitleDialog.show(ctx, dl); return; }
+            if (w == 4) {
+                new androidx.appcompat.app.AlertDialog.Builder(ctx).setMessage("Delete the downloaded file?")
+                    .setPositiveButton("Delete", (x, y) -> { DownloadManager2.delete(ctx.getApplicationContext(), dl); notifyDataSetChanged(); })
+                    .setNegativeButton("Cancel", null).show();
+                return;
+            }
             if (w == 0) EpisodeTracker.setWatched(ctx, tmdbId, type, season, num, !seen);
             else if (w == 1) EpisodeTracker.setWatchedUpTo(ctx, tmdbId, type, season, num - 1);
             else EpisodeTracker.toggleBookmark(ctx, tmdbId, type, season, num);

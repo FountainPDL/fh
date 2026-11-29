@@ -46,8 +46,8 @@ public class MainActivity extends BaseActivity {
     private void handleIntent(android.content.Intent intent){
         if(intent!=null&&intent.getBooleanExtra("open_offline",false)){
             intent.removeExtra("open_offline");
-            selectTab(4);
-            try{getSupportFragmentManager().beginTransaction().replace(R.id.fragment_container,new OfflineFragment()).addToBackStack(null).commitAllowingStateLoss();}catch(Throwable ignored){}
+            com.fountainhome.streaming.ui.fragment.LibraryFragment.pendingFilter="Downloaded";
+            selectTab(5);
         }
     }
     /** Android 13+: without this the download notifications are never shown. */

@@ -25,29 +25,29 @@
                 </LinearLayout>
             </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="LIBRARY" android:textColor="?attr/fhAccent" android:textSize="11sp"
+                android:text="YOU" android:textColor="?attr/fhAccent" android:textSize="11sp"
                 android:paddingStart="16dp" android:paddingTop="8dp" android:paddingBottom="4dp"/>
-            <LinearLayout android:id="@+id/nav_watchlist_page"
+            <LinearLayout android:id="@+id/nav_stats_page"
                 android:layout_width="match_parent" android:layout_height="56dp"
                 android:gravity="center_vertical" android:background="?attr/fhSurface"
                 android:paddingStart="16dp" android:paddingEnd="16dp">
                 <ImageView android:layout_width="24dp" android:layout_height="24dp"
-                    android:src="@drawable/ic_watch_later" android:tint="?attr/fhAccent" android:layout_marginEnd="16dp"/>
+                    android:src="@drawable/ic_speed" android:tint="?attr/fhAccent" android:layout_marginEnd="16dp"/>
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="Watch List" android:textColor="?attr/fhText" android:textSize="15sp"/>
+                    android:text="Stats" android:textColor="?attr/fhText" android:textSize="15sp"/>
                 <ImageView android:layout_width="20dp" android:layout_height="20dp"
                     android:src="@drawable/ic_arrow_right" android:tint="?attr/fhTextFaint"/>
             </LinearLayout>
             <View android:layout_width="match_parent" android:layout_height="0.5dp"
                 android:background="?attr/fhDivider" android:layout_marginStart="56dp"/>
-            <LinearLayout android:id="@+id/nav_offline_page"
+            <LinearLayout android:id="@+id/nav_backup_page"
                 android:layout_width="match_parent" android:layout_height="56dp"
                 android:gravity="center_vertical" android:background="?attr/fhSurface"
                 android:paddingStart="16dp" android:paddingEnd="16dp">
                 <ImageView android:layout_width="24dp" android:layout_height="24dp"
-                    android:src="@drawable/ic_offline" android:tint="?attr/fhAccent" android:layout_marginEnd="16dp"/>
+                    android:src="@drawable/ic_refresh" android:tint="?attr/fhAccent" android:layout_marginEnd="16dp"/>
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="Offline" android:textColor="?attr/fhText" android:textSize="15sp"/>
+                    android:text="Backup &amp; restore" android:textColor="?attr/fhText" android:textSize="15sp"/>
                 <ImageView android:layout_width="20dp" android:layout_height="20dp"
                     android:src="@drawable/ic_arrow_right" android:tint="?attr/fhTextFaint"/>
             </LinearLayout>
