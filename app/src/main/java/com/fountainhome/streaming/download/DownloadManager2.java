@@ -142,6 +142,8 @@ public class DownloadManager2 {
         if (d.localPath != null) {
             File f = new File(d.localPath);
             SubtitleFetcher.deleteFor(f);
+            File aud = audioSidecar(f);
+            if (aud != null) aud.delete();
             f.delete();
             File dir = f.getParentFile();
             if (dir != null && !dir.equals(offlineRoot(app))) {
@@ -162,5 +164,18 @@ public class DownloadManager2 {
     /** Movies have no season/episode; TV and anime do. */
     private static int norm(String type, int v) {
         return "movie".equals(type) ? 0 : v;
+    }
+
+    /** A separate sound file stored next to a video ("name.audio.ts"), or null. */
+    public static File audioSidecar(File video) {
+        if (video == null || video.getParentFile() == null) return null;
+        String n = video.getName();
+        int dot = n.lastIndexOf('.');
+        String stem = dot > 0 ? n.substring(0, dot) : n;
+        for (String e : new String[]{"ts", "mp4", "aac", "m4a"}) {
+            File f = new File(video.getParentFile(), stem + ".audio." + e);
+            if (f.isFile() && f.length() > 0) return f;
+        }
+        return null;
     }
 }

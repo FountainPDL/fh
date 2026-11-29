@@ -400,13 +400,33 @@ public class OfflinePlayerActivity extends BaseActivity {
             }
         }
         if (!subs.isEmpty()) mi.setSubtitleConfigurations(subs);
-        player.setMediaItem(mi.build());
+        applySource(mi.build(), -1);
         player.prepare();
         long resume = AppPreferences.getResumePlayback(this)
             ? WatchProgress.get(this, item.tmdbId, item.type, item.season, item.episode) : 0;
         if (resume > 5000) player.seekTo(resume);
         player.setPlayWhenReady(true);
         showControls(true);
+    }
+
+    /** Sets what the player plays; when picture and sound were saved apart they are played together. */
+    private void applySource(MediaItem mi, long startPos) {
+        File sound = streamMode || item == null || item.localPath == null ? null
+            : com.fountainhome.streaming.download.DownloadManager2.audioSidecar(new File(item.localPath));
+        if (sound == null) {
+            if (startPos >= 0) player.setMediaItem(mi, startPos); else player.setMediaItem(mi);
+            return;
+        }
+        androidx.media3.extractor.DefaultExtractorsFactory ex2 = new androidx.media3.extractor.DefaultExtractorsFactory()
+            .setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+                | androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+            .setConstantBitrateSeekingEnabled(true);
+        androidx.media3.datasource.DefaultDataSource.Factory dsf = new androidx.media3.datasource.DefaultDataSource.Factory(this);
+        androidx.media3.exoplayer.source.MediaSource v = new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsf, ex2).createMediaSource(mi);
+        androidx.media3.exoplayer.source.MediaSource a = new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsf, ex2)
+            .createMediaSource(MediaItem.fromUri(Uri.fromFile(sound)));
+        androidx.media3.exoplayer.source.MergingMediaSource ms = new androidx.media3.exoplayer.source.MergingMediaSource(v, a);
+        if (startPos >= 0) player.setMediaSource(ms, startPos); else player.setMediaSource(ms);
     }
 
     /** A local file that sits on "loading" is not going to start by itself: offer a way out. */
@@ -651,7 +671,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(AppPreferences.getSubLang(this)).build());
         MediaItem next = new MediaItem.Builder().setUri(baseUri())
             .setSubtitleConfigurations(java.util.Collections.singletonList(subtitleConfig(Uri.fromFile(dest), dest.getName(), true))).build();
-        player.setMediaItem(next, pos);
+        applySource(next, pos);
         player.prepare();
         player.setPlayWhenReady(wasPlaying);
         Toast.makeText(this, "Subtitles loaded", Toast.LENGTH_SHORT).show();

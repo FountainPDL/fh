@@ -144,12 +144,23 @@ public final class HlsDownloader {
         File audio = downloadMedia(http, audioUrl, atext, headers, dir, baseName + ".a", true, new Slice(cb, 88, 99));
         File joined = new File(dir, baseName + ".mp4");
         String err = Remuxer.merge(video, audio, joined, null, null);
-        if (err != null) throw new IOException("Could not join sound with the picture: " + err);
-        //noinspection ResultOfMethodCallIgnored
-        video.delete();
-        //noinspection ResultOfMethodCallIgnored
-        audio.delete();
-        return joined;
+        if (err == null) {
+            //noinspection ResultOfMethodCallIgnored
+            video.delete();
+            //noinspection ResultOfMethodCallIgnored
+            audio.delete();
+            return joined;
+        }
+        // The phone could not weave the two into one file. Keep them side by side instead: the player
+        // plays "<name>.<ext>" together with "<name>.audio.<ext>" as one video with sound.
+        String vext = video.getName().endsWith(".mp4") ? "mp4" : "ts";
+        String aext = audio.getName().endsWith(".mp4") ? "mp4" : audio.getName().endsWith(".ts") ? "ts" : "aac";
+        File keepVideo = new File(dir, baseName + "." + vext);
+        File keepAudio = new File(dir, baseName + ".audio." + aext);
+        if (keepVideo.exists()) keepVideo.delete();
+        if (keepAudio.exists()) keepAudio.delete();
+        if (!video.renameTo(keepVideo) || !audio.renameTo(keepAudio)) throw new IOException("Could not store the sound track: " + err);
+        return keepVideo;
     }
 
     /** The URI of the sound playlist for an AUDIO group (default track preferred), or null if the sound is in the video. */
