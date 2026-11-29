@@ -102,6 +102,16 @@ public final class HlsDownloader {
         String keyUrl;     // null = not encrypted
         byte[] iv;         // explicit IV, or null = derive from sequence number
         long sequence;
+        double duration;   // seconds, from #EXTINF
+    }
+
+    /** Maps a part of the download (e.g. the picture file) onto a slice of the overall progress. */
+    private static final class Slice implements Progress {
+        final Progress cb; final int lo, hi;
+        Slice(Progress cb, int lo, int hi) { this.cb = cb; this.lo = lo; this.hi = hi; }
+        @Override public void onProgress(int p) { cb.onProgress(lo + (hi - lo) * p / 100); }
+        @Override public boolean isCancelled() { return cb.isCancelled(); }
+        @Override public void onInfo(String info) { cb.onInfo(info); }
     }
 
     private static File downloadHls(OkHttpClient http, String playlistUrl, Map<String, String> headers,
@@ -111,22 +121,71 @@ public final class HlsDownloader {
 
         // Master playlist -> choose one variant, then fetch its media playlist.
         boolean master = false;
+        String audioUrl = null;
         for (int hop = 0; hop < 3 && text.contains("#EXT-X-STREAM-INF"); hop++) {
             master = true;
-            String[] info = new String[1];
+            String[] info = new String[2];
+            String masterText = text, masterUrl = url;
             url = pickVariant(url, text, quality, info);
             if (info[0] != null && cb != null) cb.onInfo(info[0]);
+            audioUrl = info[1] != null ? audioRendition(masterUrl, masterText, info[1]) : null;
             text = new String(getBytes(http, url, headers), "UTF-8");
         }
         if (!text.contains("#EXTM3U")) throw new IOException("Not a valid playlist");
         if (cb != null && !text.contains("#EXT-X-STREAM-INF") && !master) cb.onInfo("this server offers one quality only");
         if (!text.contains("#EXT-X-ENDLIST")) throw new IOException("Live streams cannot be downloaded");
 
+        if (audioUrl == null) return downloadMedia(http, url, text, headers, dir, baseName, false, cb);
+
+        // The sound is a separate stream: download both and join them, otherwise the video has no sound.
+        File video = downloadMedia(http, url, text, headers, dir, baseName + ".v", true, new Slice(cb, 0, 88));
+        String atext = new String(getBytes(http, audioUrl, headers), "UTF-8");
+        if (!atext.contains("#EXTM3U")) throw new IOException("Sound playlist is not valid");
+        File audio = downloadMedia(http, audioUrl, atext, headers, dir, baseName + ".a", true, new Slice(cb, 88, 99));
+        File joined = new File(dir, baseName + ".mp4");
+        String err = Remuxer.merge(video, audio, joined, null, null);
+        if (err != null) throw new IOException("Could not join sound with the picture: " + err);
+        //noinspection ResultOfMethodCallIgnored
+        video.delete();
+        //noinspection ResultOfMethodCallIgnored
+        audio.delete();
+        return joined;
+    }
+
+    /** The URI of the sound playlist for an AUDIO group (default track preferred), or null if the sound is in the video. */
+    private static String audioRendition(String masterUrl, String master, String group) throws IOException {
+        String first = null, def = null;
+        for (String raw : master.split("\n")) {
+            String l = raw.trim();
+            if (!l.startsWith("#EXT-X-MEDIA:")) continue;
+            if (!"AUDIO".equalsIgnoreCase(attr(l, "TYPE"))) continue;
+            if (!group.equals(attr(l, "GROUP-ID"))) continue;
+            String uri = attr(l, "URI");
+            if (uri == null || uri.isEmpty()) continue;
+            String abs = resolve(masterUrl, uri);
+            if (first == null) first = abs;
+            if (def == null && "YES".equalsIgnoreCase(attr(l, "DEFAULT"))) def = abs;
+        }
+        return def != null ? def : first;
+    }
+
+    /** Downloads one media playlist into baseName.ts / baseName.mp4, resuming a partial file when there is one. */
+    private static File downloadMedia(OkHttpClient http, String url, String text, Map<String, String> headers,
+                                      File dir, String baseName, boolean skipExisting, Progress cb) throws IOException {
+        if (!text.contains("#EXT-X-ENDLIST")) throw new IOException("Live streams cannot be downloaded");
+        if (skipExisting) {   // an earlier try already finished this part
+            for (String e : new String[]{"ts", "mp4"}) {
+                File done = new File(dir, baseName + "." + e);
+                if (done.isFile() && done.length() > 0 && !new File(done.getPath() + ".part").exists()) { cb.onProgress(100); return done; }
+            }
+        }
+
         List<Segment> segments = new ArrayList<>();
         String initUrl = null;
         String keyUrl = null;
         byte[] keyIv = null;
         long seq = 0;
+        double pendingDur = 0;
         boolean pendingSegment = false;
 
         for (String raw : text.split("\n")) {
@@ -151,45 +210,67 @@ public final class HlsDownloader {
                 throw new IOException("Byte-range streams are not supported");
             } else if (line.startsWith("#EXTINF")) {
                 pendingSegment = true;
+                try { pendingDur = Double.parseDouble(line.substring(8).split(",")[0].trim()); } catch (Exception e) { pendingDur = 0; }
             } else if (!line.startsWith("#") && pendingSegment) {
                 Segment s = new Segment();
                 s.url = resolve(url, line);
                 s.keyUrl = keyUrl;
                 s.iv = keyIv;
                 s.sequence = seq++;
+                s.duration = pendingDur;
                 segments.add(s);
                 pendingSegment = false;
             }
         }
         if (segments.isEmpty()) throw new IOException("Playlist has no video segments");
 
-        String ext = initUrl != null ? "mp4" : "ts";
+        final boolean fmp4 = initUrl != null;
+        String ext = fmp4 ? "mp4" : "ts";
         File out = new File(dir, baseName + "." + ext);
         File part = new File(out.getPath() + ".part");
         File stateFile = new File(out.getPath() + ".part.state");
+        File idxFile = new File(out.getPath() + ".part.idx");
         Map<String, byte[]> keys = new HashMap<>();
         ExecutorService pool = Executors.newFixedThreadPool(PARALLEL);
         final int total = segments.size();
         // Resume: the partial file holds the first N segments in order; the state file says how many and how long.
+        // The playlist may be re-issued with new tokens, so the last written segment is recognised by its path.
         int resumeAt = 0;
         long bytes = 0;
-        if (part.isFile() && stateFile.isFile()) {
+        List<Long> lens = new ArrayList<>();       // [0] = init + index placeholder, then one entry per segment
+        if (part.isFile() && stateFile.isFile() && (!fmp4 || idxFile.isFile())) {
             try {
-                String[] st = readSmall(stateFile).trim().split("\\n");
-                if (st.length >= 3 && Integer.parseInt(st[0]) == total) {
-                    int w = Integer.parseInt(st[1]);
-                    long len = Long.parseLong(st[2]);
-                    if (w > 0 && w <= total && part.length() >= len) {
-                        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(part, "rw")) { raf.setLength(len); }
-                        resumeAt = w; bytes = len;
-                    }
+                String[] st = readSmall(stateFile).trim().split("\n");
+                int w = Integer.parseInt(st[1]);
+                long len = Long.parseLong(st[2]);
+                String lastPath = st.length > 3 ? st[3] : "";
+                boolean same = w > 0 && w <= total && part.length() >= len
+                    && (lastPath.isEmpty() ? Integer.parseInt(st[0]) == total : lastPath.equals(pathOf(segments.get(w - 1).url)))
+                    && (!fmp4 || Integer.parseInt(st[0]) == total);
+                if (same && fmp4) {
+                    String[] il = readSmall(idxFile).trim().split("\n");
+                    if (il.length >= w + 1) for (int i = 0; i <= w; i++) lens.add(Long.parseLong(il[i].trim())); else same = false;
                 }
-            } catch (Exception ignored) { resumeAt = 0; bytes = 0; }
+                if (same) {
+                    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(part, "rw")) { raf.setLength(len); }
+                    resumeAt = w; bytes = len;
+                }
+            } catch (Exception ignored) { resumeAt = 0; bytes = 0; lens.clear(); }
         }
         boolean fresh = resumeAt == 0;
-        try (OutputStream os = new FileOutputStream(part, !fresh)) {
-            if (fresh) {
-                if (initUrl != null) { byte[] init = getBytes(http, initUrl, headers); os.write(init); bytes += init.length; }
+        if (fresh) idxFile.delete();
+        try (OutputStream os = new FileOutputStream(part, !fresh);
+             OutputStream idx = fmp4 ? new FileOutputStream(idxFile, !fresh) : null) {
+            if (fresh && fmp4) {
+                byte[] init = getBytes(http, initUrl, headers);
+                os.write(init);
+                // Room for a seek index (filled in when the download is complete); players skip a "free" box.
+                int room = Fmp4Index.sidxSize(total);
+                os.write(Fmp4Index.freeBox(room));
+                bytes += init.length + room;
+                lens.add((long) (init.length + room));
+                idx.write(((init.length + room) + "\n").getBytes("UTF-8"));
+                idx.flush();
             }
             List<Future<byte[]>> window = new ArrayList<>();
             int next = resumeAt, written = resumeAt, lastPct = -1;
@@ -213,8 +294,9 @@ public final class HlsDownloader {
                 }
                 os.write(data);
                 bytes += data.length;
+                if (idx != null) { idx.write((data.length + "\n").getBytes("UTF-8")); idx.flush(); lens.add((long) data.length); }
                 written++;
-                writeState(stateFile, total, written, bytes);
+                writeState(stateFile, total, written, bytes, pathOf(segments.get(written - 1).url));
                 int pct = written * 100 / total;
                 if (pct != lastPct) { lastPct = pct; cb.onProgress(pct); }
             }
@@ -223,24 +305,40 @@ public final class HlsDownloader {
             throw e instanceof IOException ? (IOException) e : new IOException(e);
         }
         pool.shutdownNow();
+        if (fmp4) {
+            // Seek index so the file can be scrubbed without converting it. Failure only means no scrubbing.
+            try {
+                double[] durs = new double[total];
+                for (int i = 0; i < total; i++) durs[i] = segments.get(i).duration;
+                long[] sizes = new long[total];
+                for (int i = 0; i < total; i++) sizes[i] = lens.get(i + 1);
+                Fmp4Index.fill(part, lens.get(0), sizes, durs);
+            } catch (Throwable ignored) { }
+        }
         if (out.exists()) out.delete();
         if (!part.renameTo(out)) throw new IOException("Could not finish file");
         stateFile.delete();
+        idxFile.delete();
         return out;
+    }
+
+    private static String pathOf(String url) {
+        HttpUrl u = HttpUrl.parse(url);
+        return u != null ? u.encodedPath() : url;
     }
 
     private static String readSmall(File f) throws IOException {
         try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            byte[] b = new byte[512]; int n;
-            while ((n = in.read(b)) > 0 && bo.size() < 4096) bo.write(b, 0, n);
+            byte[] b = new byte[4096]; int n;
+            while ((n = in.read(b)) > 0 && bo.size() < (1 << 20)) bo.write(b, 0, n);
             return bo.toString("UTF-8");
         }
     }
 
-    private static void writeState(File f, int total, int written, long bytes) {
+    private static void writeState(File f, int total, int written, long bytes, String lastPath) {
         try (FileOutputStream o = new FileOutputStream(f)) {
-            o.write((total + "\n" + written + "\n" + bytes + "\n").getBytes("UTF-8"));
+            o.write((total + "\n" + written + "\n" + bytes + "\n" + lastPath + "\n").getBytes("UTF-8"));
         } catch (Exception ignored) { }
     }
 
@@ -297,7 +395,7 @@ public final class HlsDownloader {
         else try { want = Integer.parseInt(quality.replaceAll("[^0-9]", "")); } catch (Exception ignored) {}
         long wantBw = want >= 100000 ? Long.MAX_VALUE : want <= 360 ? 1_000_000L : want <= 480 ? 1_800_000L : want <= 720 ? 3_500_000L : Long.MAX_VALUE;
         String[] lines = master.split("\n");
-        String bestUrl = null, lowestUrl = null;
+        String bestUrl = null, lowestUrl = null, bestAudio = null, lowestAudio = null;
         int bestH = 0, lowestH = 0, maxH = 0;
         java.util.TreeSet<Integer> offered = new java.util.TreeSet<>();
         long bestKey = -1, lowestKey = Long.MAX_VALUE;
@@ -331,11 +429,13 @@ public final class HlsDownloader {
             }
             String abs = resolve(base, uri);
             int effH = hasRes ? Math.max(Integer.parseInt(m.group(2)), Math.round(Integer.parseInt(m.group(1)) * 9f / 16f)) : 0;
-            if (fits && key > bestKey) { bestKey = key; bestUrl = abs; bestH = effH; }
-            if (key < lowestKey) { lowestKey = key; lowestUrl = abs; lowestH = effH; }
+            String ag = attr(l, "AUDIO");
+            if (fits && key > bestKey) { bestKey = key; bestUrl = abs; bestH = effH; bestAudio = ag; }
+            if (key < lowestKey) { lowestKey = key; lowestUrl = abs; lowestH = effH; lowestAudio = ag; }
         }
         String pick = bestUrl != null ? bestUrl : lowestUrl;
         if (pick == null) throw new IOException("No video variants in playlist");
+        if (info.length > 1) info[1] = bestUrl != null ? bestAudio : lowestAudio;
         int gotH = bestUrl != null ? bestH : lowestH;
         if (gotH > 0) {
             StringBuilder sb = new StringBuilder().append(gotH).append("p");

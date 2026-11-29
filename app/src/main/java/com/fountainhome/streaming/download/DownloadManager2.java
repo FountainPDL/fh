@@ -41,6 +41,19 @@ public class DownloadManager2 {
 
     /** quality: "best", "1080p"... or null to use the setting. */
     public static void enqueue(Context ctx, ContentItem item, int season, int episode, String quality) {
+        enqueueOne(ctx, item, season, episode, quality, false);
+    }
+
+    /** Queues many episodes at once (one message at the end). Returns how many were newly queued. */
+    public static int enqueueMany(Context ctx, ContentItem item, int season, java.util.List<Integer> episodes, String quality) {
+        int n = 0;
+        for (int ep : episodes) if (enqueueOne(ctx, item, season, ep, quality, true)) n++;
+        Context app = ctx.getApplicationContext();
+        Toast.makeText(app, n > 0 ? n + " episodes queued \u2014 see More \u203a Downloads" : "Nothing new to download", Toast.LENGTH_LONG).show();
+        return n;
+    }
+
+    private static boolean enqueueOne(Context ctx, ContentItem item, int season, int episode, String quality, boolean quiet) {
         Context app = ctx.getApplicationContext();
         DownloadDao dao = AppDatabase.get(app).downloadDao();
         int s = norm(item.mediaType, season), e = norm(item.mediaType, episode);
@@ -48,12 +61,12 @@ public class DownloadManager2 {
         DownloadItem d = dao.find(item.id, item.mediaType, s, e);
         if (d != null) {
             if (d.isActive()) {
-                Toast.makeText(app, "Already downloading", Toast.LENGTH_SHORT).show();
-                return;
+                if (!quiet) Toast.makeText(app, "Already downloading", Toast.LENGTH_SHORT).show();
+                return false;
             }
             if (DownloadItem.COMPLETED.equals(d.status) && d.localPath != null && new File(d.localPath).isFile()) {
-                Toast.makeText(app, "Already downloaded — find it under More › Offline", Toast.LENGTH_LONG).show();
-                return;
+                if (!quiet) Toast.makeText(app, "Already downloaded — find it under More › Offline", Toast.LENGTH_LONG).show();
+                return false;
             }
         }
         boolean fresh = d == null;
@@ -78,8 +91,9 @@ public class DownloadManager2 {
         com.fountainhome.streaming.service.AppPreferences.setDlOverride(app, d.id, quality != null ? quality : "");
 
         start(app, d.id);
-        Toast.makeText(app, "Download started — progress is in the notification and under More › Downloads",
+        if (!quiet) Toast.makeText(app, "Download started — progress is in the notification and under More › Downloads",
             Toast.LENGTH_LONG).show();
+        return true;
     }
 
     public static void retry(Context ctx, DownloadItem d) {

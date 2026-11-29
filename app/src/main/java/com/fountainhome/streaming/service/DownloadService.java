@@ -67,7 +67,6 @@ public class DownloadService extends Service {
     private int running = 0;
     private final java.util.Map<Integer, StreamResolver> resolvers = new ConcurrentHashMap<>();
     private final java.util.Map<Integer, Long> lastNotif = new ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicBoolean repaired = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Set<Integer> cancelled = ConcurrentHashMap.newKeySet();
     /** Downloads the user paused by hand (they stay paused until resumed). */
     private final Set<Integer> paused = ConcurrentHashMap.newKeySet();
@@ -82,7 +81,6 @@ public class DownloadService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        Remuxer.configure(this);
         http = new OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS)
             .followRedirects(true).followSslRedirects(true).build();
@@ -97,6 +95,10 @@ public class DownloadService extends Service {
             cancelled.add(id);
             main.post(() -> { StreamResolver r = resolvers.get(id); if (r != null) r.cancel(); });
             synchronized (gate) { gate.notifyAll(); }
+            if (!live.contains(id)) {                                          // paused or stale: nothing is running to do it
+                pending++;
+                worker.execute(() -> { dropQueued(id); main.post(() -> { pending--; maybeStop(); }); });
+            }
             maybeStop();
             return START_NOT_STICKY;
         }
@@ -174,6 +176,10 @@ public class DownloadService extends Service {
     /** Runs one download to the end, pausing (and later resuming by itself) whenever the network drops. */
     private void runJob(int id) throws InterruptedException {
         final DownloadDao dao = AppDatabase.get(this).downloadDao();
+        try {
+            DownloadItem cur = dao.byId(id);
+            if (cur != null && DownloadItem.PAUSED.equals(cur.status)) dao.setStatus(id, DownloadItem.QUEUED, null);
+        } catch (Throwable ignored) { }
         int attempts = 0;
         while (true) {
             boolean got = false;
@@ -182,7 +188,7 @@ public class DownloadService extends Service {
                 got = acquireSlot(id);
                 if (!got) {
                     if (cancelled.contains(id)) dropQueued(id);
-                    else dao.setStatus(id, DownloadItem.PAUSED, null);
+                    else { dao.setStatus(id, DownloadItem.PAUSED, null); postPaused(dao.byId(id), null); }
                     return;
                 }
                 res = process(id);
@@ -198,7 +204,7 @@ public class DownloadService extends Service {
             long until = System.currentTimeMillis() + delay;
             while (true) {
                 if (cancelled.contains(id)) { dropQueued(id); return; }
-                if (paused.contains(id)) { dao.setStatus(id, DownloadItem.PAUSED, null); cancelNotif(id); return; }
+                if (paused.contains(id)) { dao.setStatus(id, DownloadItem.PAUSED, null); postPaused(dao.byId(id), null); return; }
                 if (networkOk() && System.currentTimeMillis() >= until) break;
                 synchronized (gate) { gate.wait(1000); }
             }
@@ -228,13 +234,13 @@ public class DownloadService extends Service {
     /** -1 = carry on; otherwise the result to return because the user cancelled or paused. */
     private int stop(DownloadDao dao, DownloadItem it) {
         if (cancelled.contains(it.id)) { dropCancelled(dao, it); return R_DONE; }
-        if (paused.contains(it.id)) { dao.setStatus(it.id, DownloadItem.PAUSED, null); cancelNotif(it.id); return R_PAUSED; }
+        if (paused.contains(it.id)) { dao.setStatus(it.id, DownloadItem.PAUSED, null); postPaused(dao.byId(it.id), null); return R_PAUSED; }
         return -1;
     }
 
     private int autoPause(DownloadDao dao, DownloadItem it, String why) {
         dao.setStatus(it.id, DownloadItem.PAUSED, why);
-        notifyProgress(it.id, label(it), "Paused \u2014 " + why.toLowerCase(java.util.Locale.ROOT), -1, true);
+        postPaused(dao.byId(it.id), why);
         return R_WAIT;
     }
 
@@ -257,7 +263,6 @@ public class DownloadService extends Service {
         final DownloadDao dao = AppDatabase.get(this).downloadDao();
         final DownloadItem it = dao.byId(id);
         if (it == null) return R_DONE;
-        if (repaired.compareAndSet(false, true)) repairOldTs(dao);
         int sc = stop(dao, it);
         if (sc >= 0) return sc;
 
@@ -352,16 +357,26 @@ public class DownloadService extends Service {
             if (!networkOk() || looksLikeNetwork(e)) throw new NetException(e.getMessage());
             throw e;
         }
-        // Raw .ts has no seek index: convert to .mp4 (no re-encode) so seeking works.
         dao.setProgress(id, 100);
-        notifyProgress(id, label, "Converting to MP4\u2026", 0, false);
-        out = Remuxer.makeSeekable(out, pct -> notifyProgress(id, label, "Converting to MP4 " + pct + "%", pct, false));
+        // Converting is only done when the user turned it on; the downloaded file is otherwise left exactly as it is.
+        if (AppPreferences.getConvertTs(this) && Remuxer.canConvert(out)) {
+            notifyProgress(id, label, "Converting to MP4\u2026", 0, false);
+            for (int tryNo = 0; tryNo < 2; tryNo++) {
+                Remuxer.Result r = Remuxer.convert(out, pct -> notifyProgress(id, label, "Converting to MP4 " + pct + "%", pct, false), null);
+                if (r.ok()) { out = r.file; break; }
+            }
+        }
         if (AppPreferences.getSubDownload(this)) {
             notifyProgress(id, label, "Getting subtitles\u2026", -1, true);
-            try {
-                com.fountainhome.streaming.download.SubtitleFetcher.fetch(http, found.url, found.headers,
-                    it.type, it.tmdbId, it.season, it.episode, out, found.subs, AppPreferences.getSubLang(this));
-            } catch (Throwable ignored) { }
+            for (int tryNo = 0; tryNo < 3; tryNo++) {
+                try {
+                    com.fountainhome.streaming.download.SubtitleFetcher.fetch(http, found.url, found.headers,
+                        it.type, it.tmdbId, it.season, it.episode, out, found.subs, AppPreferences.getSubLang(this));
+                    if (com.fountainhome.streaming.download.SubtitleFetcher.find(out) != null) break;
+                } catch (Throwable ignored) { }
+                if (cancelled.contains(id) || paused.contains(id)) break;
+                try { Thread.sleep(2500L * (tryNo + 1)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+            }
         }
         it.localPath = out.getAbsolutePath();
         it.totalBytes = out.length();
@@ -372,19 +387,6 @@ public class DownloadService extends Service {
         cacheArtwork(it);
         notifyDone(it, label, true, qualityNote[0]);
         return true;
-    }
-
-    /** Old downloads that are still raw .ts get converted to .mp4 and their records updated. */
-    private void repairOldTs(DownloadDao dao) {
-        try {
-            for (DownloadItem d : dao.getCompletedNow()) {
-                if (d.localPath == null) continue;
-                File f = new File(d.localPath);
-                if (!Remuxer.needsRemux(f)) continue;
-                File r = Remuxer.makeSeekable(f, null);
-                if (r != f) { d.localPath = r.getAbsolutePath(); d.totalBytes = r.length(); dao.update(d); }
-            }
-        } catch (Throwable ignored) {}
     }
 
     /** Runs the resolver on the main thread and waits for its answer on this worker thread. */
@@ -502,13 +504,46 @@ public class DownloadService extends Service {
         return PendingIntent.getActivity(this, 1, i, fl);
     }
 
-    private Notification progressNotif(String title, String text, int pct) {
+    private PendingIntent actionIntent(String action, int id) {
+        Intent i = new Intent(this, DownloadService.class).setAction(action).putExtra(EXTRA_ID, id);
+        int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        int req = id * 4 + (ACTION_PAUSE.equals(action) ? 1 : ACTION_START.equals(action) ? 2 : 3);
+        return Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(this, req, i, fl)
+            : PendingIntent.getService(this, req, i, fl);
+    }
+
+    /** Stays on screen while a download is paused, with buttons to continue or drop it. */
+    private void postPaused(DownloadItem it, String why) {
+        if (it == null) return;
+        try {
+            String text = (it.progress > 0 ? "Paused at " + it.progress + "%" : "Paused")
+                + (why != null && !why.isEmpty() ? " \u2014 " + why : "");
+            NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(label(it)).setContentText(text)
+                .setOngoing(false).setOnlyAlertOnce(true).setAutoCancel(false)
+                .setContentIntent(openOfflineIntent())
+                .addAction(0, "Resume", actionIntent(ACTION_START, it.id))
+                .addAction(0, "Cancel", actionIntent(ACTION_CANCEL, it.id));
+            if (it.progress > 0) b.setProgress(100, it.progress, false);
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(30000 + it.id, b.build());
+            lastNotif.put(it.id, System.currentTimeMillis());
+        } catch (Throwable ignored) { }
+    }
+
+    private Notification progressNotif(String title, String text, int pct) { return progressNotif(title, text, pct, -1); }
+
+    private Notification progressNotif(String title, String text, int pct, int id) {
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(openOfflineIntent());
         if (pct >= 0) b.setProgress(100, pct, false); else b.setProgress(0, 0, true);
+        if (id >= 0) {
+            b.addAction(0, "Pause", actionIntent(ACTION_PAUSE, id));
+            b.addAction(0, "Cancel", actionIntent(ACTION_CANCEL, id));
+        }
         return b.build();
     }
 
@@ -523,7 +558,7 @@ public class DownloadService extends Service {
         if (!force && last != null && now - last < 800) return;
         lastNotif.put(id, now);
         try {
-            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(30000 + id, progressNotif(title, text, pct));
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(30000 + id, progressNotif(title, text, pct, id));
         } catch (Throwable ignored) {}
     }
 

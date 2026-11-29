@@ -110,7 +110,6 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
-        Remuxer.configure(this);
         b = ActivityOfflinePlayerBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -207,47 +206,51 @@ public class OfflinePlayerActivity extends BaseActivity {
         return d != null && d.localPath != null && new File(d.localPath).isFile();
     }
 
-    /** Load a download. Old raw .ts files are converted to .mp4 first so that seeking works. */
+    /** Load a download and play it exactly as it is; nothing is converted unless the user asks for it. */
     private void openItem(DownloadItem d) {
         item = d;
         b.titleText.setText(label(d));
         findNeighbours();
-        File f = new File(d.localPath);
-        if (Remuxer.needsRemux(f)) {
-            remuxing = true;
-            b.preparePanel.setVisibility(View.VISIBLE);
-            b.prepareBar.setIndeterminate(false);
-            b.prepareBar.setProgress(0);
-            b.prepareText.setText("Preparing this video for smooth seeking (first time only). Tap to play now.");
-            final java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean(false);
-            b.preparePanel.setOnClickListener(v -> cancel.set(true));
-            // If the conversion makes no progress at all, stop waiting and just play the file as it is.
-            final int[] seen = {0};
-            ui.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (!remuxing || cancel.get() || isDestroyed()) return;
-                    if (b.prepareBar.getProgress() <= seen[0]) { Remuxer.markFailed(f); cancel.set(true); }
-                    else { seen[0] = b.prepareBar.getProgress(); ui.postDelayed(this, 25000); }
-                }
-            }, 25000);
-            final DownloadItem target = d;
-            new Thread(() -> {
-                File out = Remuxer.makeSeekable(f, pct -> ui.post(() -> { if (b != null) b.prepareBar.setProgress(pct); }), cancel);
-                if (!out.equals(f)) {
-                    target.localPath = out.getAbsolutePath();
-                    target.totalBytes = out.length();
-                    try { AppDatabase.get(getApplicationContext()).downloadDao().update(target); } catch (Throwable ignored) {}
-                }
-                ui.post(() -> {
-                    remuxing = false;
-                    if (isDestroyed() || isFinishing()) return;
-                    b.preparePanel.setVisibility(View.GONE);
-                    if (item == target) play();
-                });
-            }, "fh-remux").start();
-        } else {
-            play();
-        }
+        play();
+    }
+
+    /** User-requested conversion of this file to a normal MP4 (the original stays if the check fails). */
+    private void convertCurrent() {
+        if (item == null || item.localPath == null) return;
+        final File f = new File(item.localPath);
+        if (!Remuxer.canConvert(f)) { Toast.makeText(this, "This file is already a normal MP4", Toast.LENGTH_SHORT).show(); return; }
+        new AlertDialog.Builder(this).setTitle("Convert to MP4?")
+            .setMessage("Makes scrubbing smoother. Nothing is re-encoded, and your current file is only replaced if the converted copy passes a check (all picture and sound present and in sync).")
+            .setPositiveButton("Convert", (d, w) -> runConvert(f))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void runConvert(final File f) {
+        saveProgress();
+        releasePlayer();
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        final android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(48, 24, 48, 0);
+        box.addView(bar);
+        final java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Converting\u2026").setView(box).setCancelable(false)
+            .setNegativeButton("Cancel", (x, w) -> cancel.set(true)).show();
+        final DownloadItem target = item;
+        new Thread(() -> {
+            Remuxer.Result r = Remuxer.convert(f, pct -> ui.post(() -> bar.setProgress(pct)), cancel);
+            if (r.ok()) {
+                target.localPath = r.file.getAbsolutePath();
+                target.totalBytes = r.file.length();
+                try { AppDatabase.get(getApplicationContext()).downloadDao().update(target); } catch (Throwable ignored) { }
+            }
+            ui.post(() -> {
+                try { dlg.dismiss(); } catch (Throwable ignored) { }
+                if (isDestroyed() || isFinishing()) return;
+                Toast.makeText(this, r.ok() ? "Converted" : "Kept your original file. " + r.error, Toast.LENGTH_LONG).show();
+                play();
+            });
+        }, "fh-convert").start();
     }
 
     // ------------------------------------------------------------------ stream mode (anime)
@@ -537,6 +540,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         });
         names.add("Picture-in-picture"); acts.add(this::enterPip);
         if (!streamMode) {
+            if (Remuxer.canConvert(new File(item.localPath))) { names.add("Convert to MP4\u2026"); acts.add(this::convertCurrent); }
             names.add("Play in another app"); acts.add(this::playElsewhere);
             names.add("File info"); acts.add(this::showFileInfo);
         }

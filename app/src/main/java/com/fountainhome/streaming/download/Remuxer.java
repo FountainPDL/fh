@@ -7,41 +7,42 @@ import android.media.MediaMuxer;
 
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Copies the streams of a downloaded .ts file into an .mp4 without re-encoding (fast, no quality loss).
- * Raw MPEG-TS and fragmented MP4 have no seek index, which is why seeking in them fails; a normal MP4 has one.
+ * Optional MP4 converter / joiner. It never runs by itself on existing videos.
+ *
+ * Rules that keep videos safe:
+ *  - the original file is only ever replaced after the new file has been read back and checked
+ *    (same number of picture frames, same number of sound frames, sound and picture still start together);
+ *  - if anything is off (or a sound track can't be stored in MP4), the original is kept untouched;
+ *  - nothing is re-encoded.
  */
 public final class Remuxer {
     private Remuxer() {}
 
-    /** Raw .ts downloads play fine as they are (and stay in sync); converting them is opt-in. */
-    public static volatile boolean tsEnabled = false;
-    public static void configure(android.content.Context c) {
-        tsEnabled = com.fountainhome.streaming.service.AppPreferences.getConvertTs(c);
-    }
-
     public interface Progress { void onProgress(int percent); }
 
-    /** A file that failed to convert once is not tried again on every open (that made playback "load" for ages). */
-    private static File failMarker(File f) { return new File(f.getParentFile(), f.getName() + ".noremux"); }
-    public static void markFailed(File f) { try { failMarker(f).createNewFile(); } catch (Throwable ignored) { } }
-    public static boolean failedBefore(File f) { return failMarker(f).exists(); }
+    public static final class Result {
+        public final File file;       // the file to use from now on (the original when nothing changed)
+        public final String error;    // null when the conversion worked
+        Result(File f, String e) { file = f; error = e; }
+        public boolean ok() { return error == null; }
+    }
 
-    /**
-     * True for files a player can't seek reliably: raw MPEG-TS, and "fragmented" MP4 (what HLS fMP4
-     * streams produce: no sample index, just a chain of moof boxes).
-     */
-    public static boolean needsRemux(File f) {
-        if (f == null || !f.isFile() || f.length() == 0 || failedBefore(f)) return false;
+    /** Raw MPEG-TS, or "fragmented" MP4 (HLS fMP4 downloads). */
+    public static boolean canConvert(File f) {
+        if (f == null || !f.isFile() || f.length() == 0) return false;
         String n = f.getName().toLowerCase();
-        if (n.endsWith(".ts") || n.endsWith(".m2ts") || n.endsWith(".mts")) return tsEnabled;
+        if (n.endsWith(".ts") || n.endsWith(".m2ts") || n.endsWith(".mts")) return true;
         if (n.endsWith(".mp4") || n.endsWith(".m4v") || n.endsWith(".mov")) return isFragmented(f);
         return false;
     }
 
     /** Walks the top-level MP4 boxes looking for a movie fragment ("moof"). */
-    private static boolean isFragmented(File f) {
+    static boolean isFragmented(File f) {
         try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
             long pos = 0, len = r.length();
             byte[] h = new byte[16];
@@ -61,188 +62,215 @@ public final class Remuxer {
         return false;
     }
 
-    /** Returns the seekable .mp4 if conversion worked (the original is replaced), otherwise the original untouched. */
-    public static File makeSeekable(File in, Progress p) { return makeSeekable(in, p, null); }
+    // ------------------------------------------------------------------ public entry points
 
-    /** cancel: set to true from anywhere to stop and keep the original file. */
-    public static File makeSeekable(File in, Progress p, java.util.concurrent.atomic.AtomicBoolean cancel) {
-        if (!needsRemux(in)) return in;
+    /** Converts one file to a normal, seekable MP4. The original is replaced only if the check passes. */
+    public static Result convert(File in, Progress p, AtomicBoolean cancel) {
+        if (!canConvert(in)) return new Result(in, "This file does not need converting");
         String name = in.getName();
-        boolean mp4 = name.toLowerCase().endsWith(".mp4") || name.toLowerCase().endsWith(".m4v") || name.toLowerCase().endsWith(".mov");
-        File out = mp4 ? in : new File(in.getParentFile(), name.substring(0, name.lastIndexOf('.')) + ".mp4");
-        File tmp = new File(in.getParentFile(), name + ".remux.part");
-        boolean ok = copy(in, tmp, p, cancel) && tmp.length() > 0;
-        if (cancel != null && cancel.get()) { //noinspection ResultOfMethodCallIgnored
-            tmp.delete(); return in; }
-        // Check the result before trusting it: if sound and picture no longer start together, or the
-        // length is off, the converted file would play badly, so the original (which plays right) is kept.
-        if (ok && !sameTiming(in, tmp)) ok = false;
-        if (ok) {
-            if (mp4) {
-                if (in.delete() && tmp.renameTo(out)) return out;
-            } else if (tmp.renameTo(out)) {
-                //noinspection ResultOfMethodCallIgnored
-                in.delete();
-                return out;
-            }
+        String lower = name.toLowerCase();
+        boolean mp4 = lower.endsWith(".mp4") || lower.endsWith(".m4v") || lower.endsWith(".mov");
+        File dir = in.getParentFile();
+        String stem = name.substring(0, name.lastIndexOf('.'));
+        File tmp = new File(dir, stem + ".convert.part");
+        String err;
+        try { err = mux(new File[]{in}, tmp, p, cancel); }
+        catch (Throwable t) { err = "Conversion crashed: " + t; }
+        if (err != null) { //noinspection ResultOfMethodCallIgnored
+            tmp.delete(); return new Result(in, err); }
+
+        File target = mp4 ? in : new File(dir, stem + ".mp4");
+        if (mp4) {
+            File bak = new File(dir, stem + ".convert.bak");
+            if (!in.renameTo(bak)) { tmp.delete(); return new Result(in, "Could not replace the file"); }
+            if (!tmp.renameTo(target)) { bak.renameTo(in); tmp.delete(); return new Result(in, "Could not replace the file"); }
+            bak.delete();
+        } else {
+            if (target.exists() && !target.delete()) { tmp.delete(); return new Result(in, "Could not replace the file"); }
+            if (!tmp.renameTo(target)) { tmp.delete(); return new Result(in, "Could not save the converted file"); }
+            in.delete();
         }
-        //noinspection ResultOfMethodCallIgnored
-        tmp.delete();
-        try { failMarker(in).createNewFile(); } catch (Throwable ignored) { }
-        return in;
+        return new Result(target, null);
     }
 
-    /** {videoStartUs, audioStartUs, durationUs}; -1 where unknown. */
-    private static long[] starts(File f) {
-        long[] r = {-1, -1, -1};
-        MediaExtractor ex = new MediaExtractor();
-        try {
-            ex.setDataSource(f.getAbsolutePath());
-            for (int i = 0; i < ex.getTrackCount(); i++) {
-                MediaFormat fm = ex.getTrackFormat(i);
-                String mime = fm.getString(MediaFormat.KEY_MIME);
-                if (mime == null) continue;
-                int slot = mime.startsWith("video/") ? 0 : mime.startsWith("audio/") ? 1 : -1;
-                if (slot < 0 || r[slot] >= 0) continue;
-                if (fm.containsKey(MediaFormat.KEY_DURATION)) r[2] = Math.max(r[2], fm.getLong(MediaFormat.KEY_DURATION));
-                MediaExtractor one = new MediaExtractor();
-                try { one.setDataSource(f.getAbsolutePath()); one.selectTrack(i); r[slot] = one.getSampleTime(); }
-                catch (Throwable ignored) { } finally { one.release(); }
-            }
-        } catch (Throwable ignored) { } finally { try { ex.release(); } catch (Throwable ignored) {} }
-        return r;
+    /** Joins a video-only file and a separate sound file into one MP4 (used when a stream keeps its sound apart). */
+    public static String merge(File video, File audio, File out, Progress p, AtomicBoolean cancel) {
+        File tmp = new File(out.getPath() + ".merge.part");
+        String err;
+        try { err = mux(new File[]{video, audio}, tmp, p, cancel); }
+        catch (Throwable t) { err = "Joining sound and picture crashed: " + t; }
+        if (err != null) { tmp.delete(); return err; }
+        if (out.exists()) out.delete();
+        if (!tmp.renameTo(out)) { tmp.delete(); return "Could not save the joined file"; }
+        return null;
     }
 
-    private static boolean sameTiming(File in, File out) {
-        try {
-            long[] a = starts(in), b = starts(out);
-            if (b[0] < 0) return false;                                   // output has no readable picture
-            if (a[1] >= 0 && b[1] < 0) return false;                      // sound got lost
-            if (a[0] >= 0 && a[1] >= 0 && b[1] >= 0) {
-                long inGap = a[1] - a[0], outGap = b[1] - b[0];
-                if (Math.abs(inGap - outGap) > 60_000L) return false;     // lip-sync drifted
-            }
-            if (a[2] > 0 && b[2] > 0 && (b[2] < a[2] * 9 / 10 || b[2] > a[2] * 11 / 10)) return false;
-            return true;
-        } catch (Throwable t) { return false; }
+    // ------------------------------------------------------------------ the copy
+
+    private static final class Sel {
+        int input, track;
+        boolean video;
+        int outTrack;
+        long firstUs = -1, lastUs = Long.MIN_VALUE;
+        int count;
     }
 
-    /** Converts every leftover .ts under a folder. Returns the number converted. */
-    public static int convertAll(File root, Progress each) {
-        int n = 0;
-        File[] kids = root == null ? null : root.listFiles();
-        if (kids == null) return 0;
-        for (File f : kids) {
-            if (f.isDirectory()) n += convertAll(f, each);
-            else if (needsRemux(f)) {
-                File r = makeSeekable(f, each);
-                if (r != f) n++;
-            }
-        }
-        return n;
-    }
-
-    private static boolean copy(File in, File out, Progress progress, java.util.concurrent.atomic.AtomicBoolean cancel) {
-        MediaExtractor ex = new MediaExtractor();
+    /** Copies the chosen tracks of the inputs into out without re-encoding. Returns null on success, else why not. */
+    private static String mux(File[] ins, File out, Progress progress, AtomicBoolean cancel) throws Exception {
+        MediaExtractor[] ex = new MediaExtractor[ins.length];
         MediaMuxer mux = null;
         boolean started = false;
-        boolean unsupportedAudio = false;
         try {
-            ex.setDataSource(in.getAbsolutePath());
-            int n = ex.getTrackCount();
-            int[] map = new int[n];
-            java.util.Arrays.fill(map, -1);
-            boolean haveVideo = false, haveAudio = false;
-            long duration = 0;
+            for (int i = 0; i < ins.length; i++) { ex[i] = new MediaExtractor(); ex[i].setDataSource(ins[i].getAbsolutePath()); }
             mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            for (int i = 0; i < n; i++) {
-                MediaFormat f = ex.getTrackFormat(i);
-                String mime = f.getString(MediaFormat.KEY_MIME);
-                if (mime == null) continue;
-                boolean video = mime.startsWith("video/"), audio = mime.startsWith("audio/");
-                if ((video && haveVideo) || (audio && haveAudio) || (!video && !audio)) continue;
-                // Try every codec: the muxer refuses the ones MP4 can't hold and we then keep the original.
-                try { map[i] = mux.addTrack(f); }
-                catch (Throwable t) { if (video) return false; unsupportedAudio = true; continue; }
-                ex.selectTrack(i);
-                if (video) haveVideo = true; else haveAudio = true;
-                if (f.containsKey(MediaFormat.KEY_DURATION)) duration = Math.max(duration, f.getLong(MediaFormat.KEY_DURATION));
-            }
-            if (!haveVideo) return false;
-            // Never produce a silent video: if the only audio can't go into an MP4, keep the original.
-            if (unsupportedAudio && !haveAudio) return false;
-            mux.start();
-            started = true;
 
-            // Where each track really starts: audio and video rarely begin at the same instant, and
-            // that difference has to survive the copy or the sound ends up early/late.
+            List<Sel> sels = new ArrayList<>();
+            boolean haveVideo = false;
+            int audioInInput = 0, audioKept = 0;
+            long duration = 0;
+            for (int i = 0; i < ins.length; i++) {
+                for (int t = 0; t < ex[i].getTrackCount(); t++) {
+                    MediaFormat f = ex[i].getTrackFormat(t);
+                    String mime = f.getString(MediaFormat.KEY_MIME);
+                    if (mime == null) continue;
+                    boolean video = mime.startsWith("video/"), audio = mime.startsWith("audio/");
+                    if (!video && !audio) continue;
+                    if (video && haveVideo) continue;
+                    if (audio) audioInInput++;
+                    if (audio && audioKept >= 4) continue;
+                    Sel s = new Sel();
+                    s.input = i; s.track = t; s.video = video;
+                    try { s.outTrack = mux.addTrack(f); }
+                    catch (Throwable e) {
+                        if (video) return "This video's picture format can't be stored in MP4";
+                        continue;                       // a sound format MP4 can't hold: handled below
+                    }
+                    if (video) haveVideo = true; else audioKept++;
+                    if (f.containsKey(MediaFormat.KEY_DURATION)) duration = Math.max(duration, f.getLong(MediaFormat.KEY_DURATION));
+                    sels.add(s);
+                }
+            }
+            if (!haveVideo) return "No picture found in the file";
+            if (audioInInput > 0 && audioKept == 0) return "This video's sound format can't be stored in MP4";
+            for (Sel s : sels) ex[s.input].selectTrack(s.track);
+
+            // Where each track really begins; the same amount is removed from all of them so the gap between
+            // sound and picture is preserved exactly.
             long base = Long.MAX_VALUE;
-            for (int i = 0; i < n; i++) {
-                if (map[i] < 0) continue;
+            for (Sel s : sels) {
                 MediaExtractor probe = new MediaExtractor();
                 try {
-                    probe.setDataSource(in.getAbsolutePath());
-                    probe.selectTrack(i);
+                    probe.setDataSource(ins[s.input].getAbsolutePath());
+                    probe.selectTrack(s.track);
                     long t0 = probe.getSampleTime();
-                    if (t0 >= 0) base = Math.min(base, t0);
+                    if (t0 >= 0) { s.firstUs = t0; base = Math.min(base, t0); }
                 } catch (Throwable ignored) { } finally { probe.release(); }
             }
             if (base == Long.MAX_VALUE) base = 0;
 
+            mux.start();
+            started = true;
+
             ByteBuffer buf = ByteBuffer.allocate(8 * 1024 * 1024);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            long[] cur = new long[ins.length];
+            for (int i = 0; i < ins.length; i++) cur[i] = ex[i].getSampleTime();
             int lastPct = -1;
-            // Clock restarts (glued HLS segments, ad breaks) start a new "epoch" with one shift shared by
-            // audio and video, so the two stay aligned across the jump.
-            java.util.ArrayList<Long> shifts = new java.util.ArrayList<>();
-            java.util.ArrayList<Long> anchors = new java.util.ArrayList<>();
-            shifts.add(0L); anchors.add(base);
-            int[] epoch = new int[n];
-            long[] lastRaw = new long[n];
-            java.util.Arrays.fill(lastRaw, Long.MIN_VALUE);
             long maxOut = 0;
             while (true) {
-                if (cancel != null && cancel.get()) return false;
-                int size = ex.readSampleData(buf, 0);
-                if (size < 0) break;
-                int track = ex.getSampleTrackIndex();
-                long t = ex.getSampleTime();
-                if (map[track] >= 0 && t >= 0) {
-                    if (lastRaw[track] != Long.MIN_VALUE && (t < lastRaw[track] - 1_000_000L || t > lastRaw[track] + 30_000_000L)) {
-                        int latest = shifts.size() - 1;
-                        if (epoch[track] != latest && Math.abs(t - anchors.get(latest)) < 2_000_000L) {
-                            epoch[track] = latest;                     // the other track already started this epoch
-                        } else {
-                            shifts.add(maxOut + 33_000L - (t - base));
-                            anchors.add(t);
-                            epoch[track] = shifts.size() - 1;
-                        }
-                    }
-                    lastRaw[track] = t;
-                    long ts = Math.max(0, t - base + shifts.get(epoch[track]));
+                if (cancel != null && cancel.get()) return "Cancelled";
+                int pick = -1;
+                for (int i = 0; i < ins.length; i++) if (cur[i] >= 0 && (pick < 0 || cur[i] < cur[pick])) pick = i;
+                if (pick < 0) break;
+                int tr = ex[pick].getSampleTrackIndex();
+                int size = ex[pick].readSampleData(buf, 0);
+                if (size < 0) { cur[pick] = -1; continue; }
+                Sel s = null;
+                for (Sel c : sels) if (c.input == pick && c.track == tr) { s = c; break; }
+                if (s != null) {
+                    long ts = Math.max(0, cur[pick] - base);
+                    if (!s.video && s.lastUs != Long.MIN_VALUE && ts <= s.lastUs) ts = s.lastUs + 1;   // sound must move forward
+                    s.lastUs = ts;
+                    s.count++;
                     maxOut = Math.max(maxOut, ts);
                     info.offset = 0;
                     info.size = size;
                     info.presentationTimeUs = ts;
-                    info.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
-                        ? MediaCodec.BUFFER_FLAG_SYNC_FRAME : 0;
-                    mux.writeSampleData(map[track], buf, info);
+                    info.flags = (ex[pick].getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_SYNC_FRAME : 0;
+                    mux.writeSampleData(s.outTrack, buf, info);
                 }
-                ex.advance();
+                ex[pick].advance();
+                cur[pick] = ex[pick].getSampleTime();
                 if (progress != null && duration > 0) {
-                    int pct = (int) Math.max(0, Math.min(99, (maxOut) * 100 / duration));
+                    int pct = (int) Math.max(0, Math.min(98, maxOut * 100 / duration));
                     if (pct != lastPct) { lastPct = pct; progress.onProgress(pct); }
                 }
             }
-            return true;
-        } catch (Throwable e) {
-            return false;
+            for (Sel s : sels) if (s.count == 0) return "A track in this file had no data";
+            try { mux.stop(); } catch (Throwable e) { mux.release(); mux = null; return "Could not finish the MP4 file"; }
+            started = false;
+            mux.release();
+            mux = null;
+            for (MediaExtractor e : ex) if (e != null) e.release();
+            java.util.Arrays.fill(ex, null);
+
+            return verify(out, sels);
         } finally {
-            try { ex.release(); } catch (Throwable ignored) {}
+            for (MediaExtractor e : ex) if (e != null) try { e.release(); } catch (Throwable ignored) { }
             if (mux != null) {
-                try { if (started) mux.stop(); } catch (Throwable ignored) {}
-                try { mux.release(); } catch (Throwable ignored) {}
+                try { if (started) mux.stop(); } catch (Throwable ignored) { }
+                try { mux.release(); } catch (Throwable ignored) { }
             }
+        }
+    }
+
+    /** Reads the new file back: every frame of picture and sound must be there, and sound must still line up. */
+    private static String verify(File out, List<Sel> sels) {
+        MediaExtractor ex = new MediaExtractor();
+        try {
+            ex.setDataSource(out.getAbsolutePath());
+            int n = ex.getTrackCount();
+            int[] counts = new int[n];
+            long[] first = new long[n];
+            java.util.Arrays.fill(first, -1);
+            boolean[] isVideo = new boolean[n];
+            for (int t = 0; t < n; t++) {
+                String mime = ex.getTrackFormat(t).getString(MediaFormat.KEY_MIME);
+                isVideo[t] = mime != null && mime.startsWith("video/");
+                ex.selectTrack(t);
+            }
+            ByteBuffer buf = ByteBuffer.allocate(8 * 1024 * 1024);
+            while (true) {
+                int size = ex.readSampleData(buf, 0);
+                if (size < 0) break;
+                int t = ex.getSampleTrackIndex();
+                if (t >= 0 && t < n) {
+                    counts[t]++;
+                    if (first[t] < 0) first[t] = ex.getSampleTime();
+                }
+                ex.advance();
+            }
+            int videoOut = 0, audioOut = 0, videoIn = 0, audioIn = 0, audioTracksOut = 0, audioTracksIn = 0;
+            long vFirstOut = -1, aFirstOut = -1, vFirstIn = -1, aFirstIn = -1;
+            for (int t = 0; t < n; t++) {
+                if (isVideo[t]) { videoOut += counts[t]; if (vFirstOut < 0) vFirstOut = first[t]; }
+                else { audioOut += counts[t]; audioTracksOut++; if (aFirstOut < 0) aFirstOut = first[t]; }
+            }
+            for (Sel s : sels) {
+                if (s.video) { videoIn += s.count; if (vFirstIn < 0) vFirstIn = s.firstUs; }
+                else { audioIn += s.count; audioTracksIn++; if (aFirstIn < 0) aFirstIn = s.firstUs; }
+            }
+            if (videoOut != videoIn) return "Check failed: picture frames missing (" + videoOut + " of " + videoIn + ")";
+            if (audioTracksOut != audioTracksIn || audioOut != audioIn) return "Check failed: sound missing or incomplete";
+            if (audioIn > 0 && vFirstIn >= 0 && aFirstIn >= 0 && vFirstOut >= 0 && aFirstOut >= 0) {
+                long gapIn = aFirstIn - vFirstIn, gapOut = aFirstOut - vFirstOut;
+                if (Math.abs(gapIn - gapOut) > 150_000L) return "Check failed: sound and picture no longer line up";
+            }
+            return null;
+        } catch (Throwable t) {
+            return "Check failed: the new file could not be read";
+        } finally {
+            try { ex.release(); } catch (Throwable ignored) { }
         }
     }
 }

@@ -308,7 +308,14 @@ public class AnimeDetailActivity extends BaseActivity {
         }
         shown.addAll(eps);
         b.tvSection.setVisibility(View.VISIBLE);
-        b.seasonButtonsContainer.setVisibility(View.GONE);
+        b.seasonButtonsContainer.removeAllViews();
+        b.seasonButtonsContainer.setVisibility(View.VISIBLE);
+        b.seasonButtonsContainer.addView(com.fountainhome.streaming.download.DownloadAll.button(this,
+            com.fountainhome.streaming.service.AppPreferences.getAccentColor(this), v -> {
+                List<Integer> all = new ArrayList<>();
+                for (Models.Episode e : eps) all.add(e.episode_number);
+                com.fountainhome.streaming.download.DownloadAll.ask(this, item, 1, all);
+            }));
         b.episodeMenuBtn.setVisibility(View.GONE);
         b.epSearchBar.setVisibility(View.VISIBLE);
         b.epSearchBar.setHint("Jump to episode number");
