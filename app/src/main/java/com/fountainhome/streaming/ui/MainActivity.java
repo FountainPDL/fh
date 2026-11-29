@@ -36,6 +36,7 @@ public class MainActivity extends BaseActivity {
         findViewById(R.id.nav_tv).setOnClickListener(v->selectTab(2));
         findViewById(R.id.nav_anime).setOnClickListener(v->selectTab(3));
         findViewById(R.id.nav_more).setOnClickListener(v->selectTab(4));
+        findViewById(R.id.nav_library).setOnClickListener(v->selectTab(5));
         if(s==null)selectTab(AppPreferences.getStartTab(this));else applyTabColors(selectedTab);
         askNotificationPermission();
         handleIntent(getIntent());
@@ -65,12 +66,12 @@ public class MainActivity extends BaseActivity {
             androidx.fragment.app.FragmentTransaction t=fm.beginTransaction().setReorderingAllowed(true);
             String want="tab"+tab;
             Fragment target=fm.findFragmentByTag(want);
-            for(int i=0;i<5;i++){
+            for(int i=0;i<6;i++){
                 Fragment f=fm.findFragmentByTag("tab"+i);
                 if(f!=null&&i!=tab)t.hide(f);
             }
             if(target==null){
-                switch(tab){case 1:target=new MoviesFragment();break;case 2:target=new TVFragment();break;case 3:target=new AnimeFragment();break;case 4:target=new MoreFragment();break;default:target=new HomeFragment();break;}
+                switch(tab){case 1:target=new MoviesFragment();break;case 2:target=new TVFragment();break;case 3:target=new AnimeFragment();break;case 4:target=new MoreFragment();break;case 5:target=new com.fountainhome.streaming.ui.fragment.LibraryFragment();break;default:target=new HomeFragment();break;}
                 t.add(R.id.fragment_container,target,want);
             }else t.show(target);
             t.commitAllowingStateLoss();
@@ -79,7 +80,7 @@ public class MainActivity extends BaseActivity {
     }
     public void applyAccent(){accentColor=AppPreferences.getAccentColor(this);applyTabColors(selectedTab);}
     private void applyTabColors(int active){
-        int[][]tabs={{R.id.icon_home,R.id.label_home},{R.id.icon_movies,R.id.label_movies},{R.id.icon_tv,R.id.label_tv},{R.id.icon_anime,R.id.label_anime},{R.id.icon_more,R.id.label_more}};
+        int[][]tabs={{R.id.icon_home,R.id.label_home},{R.id.icon_movies,R.id.label_movies},{R.id.icon_tv,R.id.label_tv},{R.id.icon_anime,R.id.label_anime},{R.id.icon_more,R.id.label_more},{R.id.icon_library,R.id.label_library}};
         for(int i=0;i<tabs.length;i++){int color=(i==active)?accentColor:ThemeManager.color(this, R.attr.fhTextDim);try{((android.widget.ImageView)findViewById(tabs[i][0])).setColorFilter(color);((android.widget.TextView)findViewById(tabs[i][1])).setTextColor(color);}catch(Exception ignored){}}
     }
 }
