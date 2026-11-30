@@ -22,8 +22,8 @@ public final class SubtitleDialog {
         if (d == null || d.localPath == null) return;
         final File video = new File(d.localPath);
         String cur = SubtitleFetcher.describe(video);
-        final boolean online = "movie".equals(d.type) || "tv".equals(d.type);
-        String[] o = {online ? "Download subtitles (choose language)" : "Download subtitles (not available for anime)",
+        final boolean online = true;
+        String[] o = {online ? "Download subtitles (choose language)" : "Download subtitles (choose language)",
             "Choose a subtitle file from your phone", "Remove subtitles"};
         // (a message would hide the list of choices, so the state goes in the title)
         new AlertDialog.Builder(ctx).setTitle(cur == null ? "Subtitles: none yet" : "Subtitles: " + cur)
@@ -52,7 +52,8 @@ public final class SubtitleDialog {
             final Context app = ctx.getApplicationContext();
             new Thread(() -> {
                 OkHttpClient http = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build();
-                final File f = SubtitleFetcher.saveManual(http, d.type, d.tmdbId, d.imdbId, d.season, d.episode, video, code);
+                final File f = "anime".equals(d.type) ? SubtitleFetcher.saveAnime(http, d.title, d.episode, video, code)
+                    : SubtitleFetcher.saveManual(http, d.type, d.tmdbId, d.imdbId, d.season, d.episode, video, code);
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                     Toast.makeText(app, f != null ? name + " subtitles saved" : "No " + name + " subtitles found for this one. You can choose a subtitle file from your phone instead.", Toast.LENGTH_LONG).show());
             }, "fh-sub-manual").start();

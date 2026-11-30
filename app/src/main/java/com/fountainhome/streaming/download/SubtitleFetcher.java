@@ -283,6 +283,35 @@ public final class SubtitleFetcher {
         u.append("imdbid-").append(num);
         if ("tv".equals(type)) u.append("/season-").append(Math.max(1, season));
         u.append("/sublanguageid-").append(langId3(lang));
+        return openSubsSearch(http, u.toString(), lang);
+    }
+
+    /** Anime have no IMDb id here, so OpenSubtitles is asked by name and episode number. */
+    private static String fromOpenSubtitlesName(OkHttpClient http, String title, int episode, String lang) throws Exception {
+        String q = title == null ? "" : title.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N} ]", " ").replaceAll("\\s+", " ").trim();
+        if (q.isEmpty()) return null;
+        String enc = java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20");
+        String ep = "episode-" + Math.max(1, episode) + "/";
+        String tail = "/sublanguageid-" + langId3(lang);
+        String t = openSubsSearch(http, "https://rest.opensubtitles.org/search/" + ep + "query-" + enc + "/season-1" + tail, lang);
+        if (t == null) t = openSubsSearch(http, "https://rest.opensubtitles.org/search/" + ep + "query-" + enc + tail, lang);
+        return t;
+    }
+
+    /** Saves an anime episode's subtitle next to the video. Blocking. Returns the file or null. */
+    public static File saveAnime(OkHttpClient http, String title, int episode, File video, String lang) {
+        try {
+            String text = fromOpenSubtitlesName(http, title, episode, lang == null || lang.isEmpty() ? "en" : lang);
+            if (text == null) return null;
+            String srt = toSrt(text);
+            if (srt == null) return null;
+            replaceWith(video, srt);
+            return new File(video.getParentFile(), stemOf(video) + ".srt");
+        } catch (Throwable t) { return null; }
+    }
+
+    private static String openSubsSearch(OkHttpClient http, String url, String lang) throws Exception {
+        StringBuilder u = new StringBuilder(url);
         Map<String, String> h = new java.util.HashMap<>();
         h.put("User-Agent", "TemporaryUserAgent");
         JsonArray arr = JsonParser.parseString(new String(HlsDownloader.getBytes(http, u.toString(), h), StandardCharsets.UTF_8)).getAsJsonArray();

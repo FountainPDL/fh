@@ -377,6 +377,9 @@ public class DownloadService extends Service {
                 if (cancelled.contains(id) || paused.contains(id)) break;
                 try { Thread.sleep(2500L * (tryNo + 1)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
             }
+            if ("anime".equals(it.type) && com.fountainhome.streaming.download.SubtitleFetcher.find(out) == null) {
+                try { com.fountainhome.streaming.download.SubtitleFetcher.saveAnime(http, it.title, it.episode, out, AppPreferences.getSubLang(this)); } catch (Throwable ignored) { }
+            }
         }
         it.localPath = out.getAbsolutePath();
         it.totalBytes = out.length();
