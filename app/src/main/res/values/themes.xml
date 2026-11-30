@@ -104,4 +104,232 @@
         <item name="android:textColor">@color/on_image</item>
         <item name="android:textSize">13sp</item>
     </style>
+    <style name="ThemeOverlay.Accent.H00" parent="">
+        <item name="fhAccent">@color/accent_h00</item>
+        <item name="fhAccentSoft">@color/accent_h00_soft</item>
+        <item name="fhOnAccent">@color/accent_h00_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H01" parent="">
+        <item name="fhAccent">@color/accent_h01</item>
+        <item name="fhAccentSoft">@color/accent_h01_soft</item>
+        <item name="fhOnAccent">@color/accent_h01_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H02" parent="">
+        <item name="fhAccent">@color/accent_h02</item>
+        <item name="fhAccentSoft">@color/accent_h02_soft</item>
+        <item name="fhOnAccent">@color/accent_h02_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H03" parent="">
+        <item name="fhAccent">@color/accent_h03</item>
+        <item name="fhAccentSoft">@color/accent_h03_soft</item>
+        <item name="fhOnAccent">@color/accent_h03_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H04" parent="">
+        <item name="fhAccent">@color/accent_h04</item>
+        <item name="fhAccentSoft">@color/accent_h04_soft</item>
+        <item name="fhOnAccent">@color/accent_h04_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H05" parent="">
+        <item name="fhAccent">@color/accent_h05</item>
+        <item name="fhAccentSoft">@color/accent_h05_soft</item>
+        <item name="fhOnAccent">@color/accent_h05_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H06" parent="">
+        <item name="fhAccent">@color/accent_h06</item>
+        <item name="fhAccentSoft">@color/accent_h06_soft</item>
+        <item name="fhOnAccent">@color/accent_h06_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H07" parent="">
+        <item name="fhAccent">@color/accent_h07</item>
+        <item name="fhAccentSoft">@color/accent_h07_soft</item>
+        <item name="fhOnAccent">@color/accent_h07_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H08" parent="">
+        <item name="fhAccent">@color/accent_h08</item>
+        <item name="fhAccentSoft">@color/accent_h08_soft</item>
+        <item name="fhOnAccent">@color/accent_h08_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H09" parent="">
+        <item name="fhAccent">@color/accent_h09</item>
+        <item name="fhAccentSoft">@color/accent_h09_soft</item>
+        <item name="fhOnAccent">@color/accent_h09_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H10" parent="">
+        <item name="fhAccent">@color/accent_h10</item>
+        <item name="fhAccentSoft">@color/accent_h10_soft</item>
+        <item name="fhOnAccent">@color/accent_h10_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H11" parent="">
+        <item name="fhAccent">@color/accent_h11</item>
+        <item name="fhAccentSoft">@color/accent_h11_soft</item>
+        <item name="fhOnAccent">@color/accent_h11_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H12" parent="">
+        <item name="fhAccent">@color/accent_h12</item>
+        <item name="fhAccentSoft">@color/accent_h12_soft</item>
+        <item name="fhOnAccent">@color/accent_h12_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H13" parent="">
+        <item name="fhAccent">@color/accent_h13</item>
+        <item name="fhAccentSoft">@color/accent_h13_soft</item>
+        <item name="fhOnAccent">@color/accent_h13_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H14" parent="">
+        <item name="fhAccent">@color/accent_h14</item>
+        <item name="fhAccentSoft">@color/accent_h14_soft</item>
+        <item name="fhOnAccent">@color/accent_h14_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H15" parent="">
+        <item name="fhAccent">@color/accent_h15</item>
+        <item name="fhAccentSoft">@color/accent_h15_soft</item>
+        <item name="fhOnAccent">@color/accent_h15_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H16" parent="">
+        <item name="fhAccent">@color/accent_h16</item>
+        <item name="fhAccentSoft">@color/accent_h16_soft</item>
+        <item name="fhOnAccent">@color/accent_h16_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H17" parent="">
+        <item name="fhAccent">@color/accent_h17</item>
+        <item name="fhAccentSoft">@color/accent_h17_soft</item>
+        <item name="fhOnAccent">@color/accent_h17_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H18" parent="">
+        <item name="fhAccent">@color/accent_h18</item>
+        <item name="fhAccentSoft">@color/accent_h18_soft</item>
+        <item name="fhOnAccent">@color/accent_h18_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H19" parent="">
+        <item name="fhAccent">@color/accent_h19</item>
+        <item name="fhAccentSoft">@color/accent_h19_soft</item>
+        <item name="fhOnAccent">@color/accent_h19_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H20" parent="">
+        <item name="fhAccent">@color/accent_h20</item>
+        <item name="fhAccentSoft">@color/accent_h20_soft</item>
+        <item name="fhOnAccent">@color/accent_h20_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H21" parent="">
+        <item name="fhAccent">@color/accent_h21</item>
+        <item name="fhAccentSoft">@color/accent_h21_soft</item>
+        <item name="fhOnAccent">@color/accent_h21_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H22" parent="">
+        <item name="fhAccent">@color/accent_h22</item>
+        <item name="fhAccentSoft">@color/accent_h22_soft</item>
+        <item name="fhOnAccent">@color/accent_h22_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H23" parent="">
+        <item name="fhAccent">@color/accent_h23</item>
+        <item name="fhAccentSoft">@color/accent_h23_soft</item>
+        <item name="fhOnAccent">@color/accent_h23_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H24" parent="">
+        <item name="fhAccent">@color/accent_h24</item>
+        <item name="fhAccentSoft">@color/accent_h24_soft</item>
+        <item name="fhOnAccent">@color/accent_h24_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H25" parent="">
+        <item name="fhAccent">@color/accent_h25</item>
+        <item name="fhAccentSoft">@color/accent_h25_soft</item>
+        <item name="fhOnAccent">@color/accent_h25_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H26" parent="">
+        <item name="fhAccent">@color/accent_h26</item>
+        <item name="fhAccentSoft">@color/accent_h26_soft</item>
+        <item name="fhOnAccent">@color/accent_h26_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H27" parent="">
+        <item name="fhAccent">@color/accent_h27</item>
+        <item name="fhAccentSoft">@color/accent_h27_soft</item>
+        <item name="fhOnAccent">@color/accent_h27_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H28" parent="">
+        <item name="fhAccent">@color/accent_h28</item>
+        <item name="fhAccentSoft">@color/accent_h28_soft</item>
+        <item name="fhOnAccent">@color/accent_h28_on</item>
+    </style>
+    <style name="ThemeOverlay.Accent.H29" parent="">
+        <item name="fhAccent">@color/accent_h29</item>
+        <item name="fhAccentSoft">@color/accent_h29_soft</item>
+        <item name="fhOnAccent">@color/accent_h29_on</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Midnight" parent="">
+        <item name="fhBg">@color/bgx_midnight</item>
+        <item name="fhBgClear">@color/bgx_midnight_clear</item>
+        <item name="fhSurface">@color/bgx_midnight_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_midnight_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Ocean" parent="">
+        <item name="fhBg">@color/bgx_ocean</item>
+        <item name="fhBgClear">@color/bgx_ocean_clear</item>
+        <item name="fhSurface">@color/bgx_ocean_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_ocean_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Forest" parent="">
+        <item name="fhBg">@color/bgx_forest</item>
+        <item name="fhBgClear">@color/bgx_forest_clear</item>
+        <item name="fhSurface">@color/bgx_forest_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_forest_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Plum" parent="">
+        <item name="fhBg">@color/bgx_plum</item>
+        <item name="fhBgClear">@color/bgx_plum_clear</item>
+        <item name="fhSurface">@color/bgx_plum_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_plum_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Wine" parent="">
+        <item name="fhBg">@color/bgx_wine</item>
+        <item name="fhBgClear">@color/bgx_wine_clear</item>
+        <item name="fhSurface">@color/bgx_wine_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_wine_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Coffee" parent="">
+        <item name="fhBg">@color/bgx_coffee</item>
+        <item name="fhBgClear">@color/bgx_coffee_clear</item>
+        <item name="fhSurface">@color/bgx_coffee_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_coffee_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Graphite" parent="">
+        <item name="fhBg">@color/bgx_graphite</item>
+        <item name="fhBgClear">@color/bgx_graphite_clear</item>
+        <item name="fhSurface">@color/bgx_graphite_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_graphite_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Paper" parent="">
+        <item name="fhBg">@color/bgx_paper</item>
+        <item name="fhBgClear">@color/bgx_paper_clear</item>
+        <item name="fhSurface">@color/bgx_paper_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_paper_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Sky" parent="">
+        <item name="fhBg">@color/bgx_sky</item>
+        <item name="fhBgClear">@color/bgx_sky_clear</item>
+        <item name="fhSurface">@color/bgx_sky_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_sky_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Minty" parent="">
+        <item name="fhBg">@color/bgx_minty</item>
+        <item name="fhBgClear">@color/bgx_minty_clear</item>
+        <item name="fhSurface">@color/bgx_minty_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_minty_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Rose" parent="">
+        <item name="fhBg">@color/bgx_rose</item>
+        <item name="fhBgClear">@color/bgx_rose_clear</item>
+        <item name="fhSurface">@color/bgx_rose_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_rose_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Lavender" parent="">
+        <item name="fhBg">@color/bgx_lavender</item>
+        <item name="fhBgClear">@color/bgx_lavender_clear</item>
+        <item name="fhSurface">@color/bgx_lavender_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_lavender_alt</item>
+    </style>
+    <style name="ThemeOverlay.Bg.Fog" parent="">
+        <item name="fhBg">@color/bgx_fog</item>
+        <item name="fhBgClear">@color/bgx_fog_clear</item>
+        <item name="fhSurface">@color/bgx_fog_surface</item>
+        <item name="fhSurfaceAlt">@color/bgx_fog_alt</item>
+    </style>
 </resources>

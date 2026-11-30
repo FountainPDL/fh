@@ -86,6 +86,8 @@ public class AnimeDetailActivity extends BaseActivity {
             .apply(new RequestOptions().diskCacheStrategy(DiskCacheStrategy.ALL)).centerCrop().into(b.backdropImage);
         Glide.with(this).load(OfflineStore.image(this, cover, "w500"))
             .apply(new RequestOptions().diskCacheStrategy(DiskCacheStrategy.ALL)).centerCrop().into(b.posterImage);
+        final String pp = cover, pt = title;
+        b.posterImage.setOnClickListener(v -> PosterActivity.open(this, pp, pt));
         b.titleText.setText(title != null ? title : "");
 
         bindInfo();

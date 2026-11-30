@@ -57,6 +57,8 @@ public class WatchActivity extends BaseActivity {
     private void populate(ContentItem ci){
         Glide.with(this).load(OfflineStore.image(this,ci.backdropPath,"w780")).apply(new RequestOptions().diskCacheStrategy(DiskCacheStrategy.ALL)).centerCrop().into(b.backdropImage);
         Glide.with(this).load(OfflineStore.image(this,ci.posterPath,"w500")).apply(new RequestOptions().diskCacheStrategy(DiskCacheStrategy.ALL)).centerCrop().into(b.posterImage);
+        final String pp = ci.posterPath, pt = ci.displayTitle();
+        b.posterImage.setOnClickListener(v -> PosterActivity.open(this, pp, pt));
         b.titleText.setText(ci.displayTitle());
         populateMeta(ci);
         if(ci.overview!=null){b.overviewText.setText(ci.overview);b.overviewText.setVisibility(View.VISIBLE);}

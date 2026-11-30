@@ -13,6 +13,7 @@ public class FountainApp extends Application {
         com.fountainhome.streaming.anime.source.AnimeNet.init(this);
         // Was never called before, so the in-app crash report screen could not work.
         com.fountainhome.streaming.service.PrivateLibrary.init(this);
+        com.fountainhome.streaming.download.SubtitleFetcher.setWyzieKey(com.fountainhome.streaming.service.AppPreferences.getWyzieKey(this));
         CrashLogger.init(this);
         // A download that was running when the process died is not running any more.
         new Thread(() -> {

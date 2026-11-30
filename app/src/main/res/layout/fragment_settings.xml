@@ -8,7 +8,7 @@
         <ImageButton android:id="@+id/back_btn" android:layout_width="44dp" android:layout_height="44dp"
             android:src="@drawable/ic_back" android:tint="?attr/fhText" android:padding="10dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Back"/>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        <TextView android:id="@+id/settings_title" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="Settings" android:textSize="18sp" android:textStyle="bold"
             android:textColor="?attr/fhText" android:layout_marginStart="8dp"/>
     </LinearLayout>

@@ -13,6 +13,6 @@
             android:max="100" android:progressTint="?attr/fhAccent" android:progressBackgroundTint="?attr/fhTextFaint"/>
     </FrameLayout>
     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingTop="4dp" android:textColor="@color/on_image_dim" android:textSize="12sp"
+        android:paddingTop="4dp" android:textColor="?attr/fhText" android:textSize="12sp"
         android:maxLines="1" android:ellipsize="end"/>
 </LinearLayout>

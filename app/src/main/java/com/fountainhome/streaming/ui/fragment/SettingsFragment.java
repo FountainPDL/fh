@@ -64,8 +64,58 @@ public class SettingsFragment extends Fragment {
     @Override public void onViewCreated(@NonNull View v, @Nullable Bundle s) {
         super.onViewCreated(v, s);
         b.backBtn.setOnClickListener(x -> requireActivity().getOnBackPressedDispatcher().onBackPressed());
-        box = b.settingsContainer;
-        build();
+        realBox = b.settingsContainer;
+        box = realBox;
+        page = getArguments() != null ? getArguments().getString("page") : null;
+        if (page == null) buildMenu();
+        else { b.settingsTitle.setText(page); build(); }
+    }
+
+    /** Settings are split into small pages; this is the one being shown (null = the list of pages). */
+    private String page;
+    private LinearLayout realBox, hiddenBox;
+
+    private static final String[][] PAGES = {
+        {"Appearance & Home", "Theme, colours, text size, which rows show on Home"},
+        {"Streaming", "Servers, anime language, autoplay, picture-in-picture"},
+        {"Player", "Gestures, skip buttons, speed, picture size, resume"},
+        {"Downloads", "Quality, folder, Wi-Fi only, MP4 conversion"},
+        {"Subtitles", "Language, size, colour, position"},
+        {"Privacy & content", "Private library PIN, 18+ content"},
+        {"Data & reset", "Cache, history, reset everything"},
+    };
+
+    private static String pageOf(String section) {
+        switch (section) {
+            case "APPEARANCE": case "HOME": return PAGES[0][0];
+            case "STREAMING": return PAGES[1][0];
+            case "OFFLINE PLAYER": return PAGES[2][0];
+            case "DOWNLOADS": return PAGES[3][0];
+            case "SUBTITLES": return PAGES[4][0];
+            case "PRIVATE LIBRARY": case "ANIME 18+": return PAGES[5][0];
+            default: return PAGES[6][0];
+        }
+    }
+
+    private void buildMenu() {
+        for (final String[] p : PAGES) {
+            View r = inflate(R.layout.row_choice);
+            ((TextView) r.findViewById(R.id.title)).setText(p[0]);
+            ((TextView) r.findViewById(R.id.summary)).setText(p[1]);
+            TextView v = r.findViewById(R.id.value);
+            v.setText("\u203A");
+            v.setTextSize(22);
+            r.findViewById(R.id.row).setOnClickListener(x -> {
+                SettingsFragment f = new SettingsFragment();
+                Bundle a = new Bundle();
+                a.putString("page", p[0]);
+                f.setArguments(a);
+                requireActivity().getSupportFragmentManager().beginTransaction()
+                    .setCustomAnimations(android.R.anim.slide_in_left, android.R.anim.fade_out, android.R.anim.fade_in, android.R.anim.slide_out_right)
+                    .replace(R.id.fragment_container, f).addToBackStack(null).commit();
+            });
+            realBox.addView(r);
+        }
     }
 
     @Override public void onDestroyView() { super.onDestroyView(); b = null; }
@@ -85,6 +135,12 @@ public class SettingsFragment extends Fragment {
                 requireActivity().recreate();
             });
         swatches();
+        backgrounds();
+        choice("Text size", "Makes everything in the app bigger or smaller", ThemeManager.TEXT_SCALE_LABELS,
+            nearest(ThemeManager.TEXT_SCALES, AppPreferences.getTextScale(c)), i -> {
+                AppPreferences.setTextScale(ctx(), ThemeManager.TEXT_SCALES[i]);
+                requireActivity().recreate();
+            });
         choice("Start screen", "What opens when you launch the app", new String[]{"Home", "Movies", "TV Shows", "Anime"},
             AppPreferences.getStartTab(c), i -> AppPreferences.setStartTab(ctx(), i));
         choice("Poster grid columns", "Used in lists and search", new String[]{"2", "3", "4"},
@@ -170,6 +226,14 @@ public class SettingsFragment extends Fragment {
         action("Private library PIN", "Long-press the Library title to open it. Change or remove the PIN here.", false, this::privatePin);
 
         section("SUBTITLES");
+        action("Subtitle service key (optional)", "For more subtitle results. Free key from sub.wyzie.io/redeem", false, () -> {
+            final android.widget.EditText et = new android.widget.EditText(ctx());
+            et.setText(AppPreferences.getWyzieKey(ctx()));
+            et.setHint("Paste your key");
+            new AlertDialog.Builder(ctx()).setTitle("Subtitle service key").setMessage("Subtitles are found through OpenSubtitles automatically. A free Wyzie key adds a second source.").setView(et)
+                .setPositiveButton("Save", (d, w) -> { AppPreferences.setWyzieKey(ctx(), et.getText().toString()); Toast.makeText(ctx(), "Saved", Toast.LENGTH_SHORT).show(); })
+                .setNegativeButton("Cancel", null).show();
+        });
         toggle("Download subtitles", "Save them next to the video with the same name so any player finds them",
             AppPreferences.getSubDownload(c), v -> AppPreferences.setSubDownload(ctx(), v));
         final String[][] langs = com.fountainhome.streaming.download.SubtitleFetcher.LANGS;
@@ -244,6 +308,11 @@ public class SettingsFragment extends Fragment {
     }
 
     private void section(String name) {
+        // rows of other pages are still built (so every field exists) but go into a box that is never shown
+        if (hiddenBox == null) hiddenBox = new LinearLayout(ctx());
+        boolean mine = pageOf(name).equals(page);
+        box = mine ? realBox : hiddenBox;
+        if (!mine) return;
         TextView t = (TextView) inflate(R.layout.row_section);
         t.setText(name);
         box.addView(t);
@@ -339,14 +408,15 @@ public class SettingsFragment extends Fragment {
     private void swatches() {
         View r = inflate(R.layout.row_swatches);
         ((TextView) r.findViewById(R.id.title)).setText("Accent color");
-        ((TextView) r.findViewById(R.id.summary)).setText("Pick a palette for buttons, highlights and progress bars");
+        ((TextView) r.findViewById(R.id.summary)).setText("Scroll the row: 12 palettes, then a full colour wheel");
         LinearLayout row = r.findViewById(R.id.swatches);
         String cur = AppPreferences.getThemeAccent(ctx());
         int d = (int) (44 * getResources().getDisplayMetrics().density);
         int m = (int) (6 * getResources().getDisplayMetrics().density);
         int ring = (int) (3 * getResources().getDisplayMetrics().density);
-        for (int i = 0; i < ThemeManager.ACCENTS.length; i++) {
-            final String name = ThemeManager.ACCENTS[i];
+        final int n0 = ThemeManager.ACCENTS.length;
+        for (int i = 0; i < n0 + ThemeManager.HUES; i++) {
+            final String name = i < n0 ? ThemeManager.ACCENTS[i] : ThemeManager.hueName(i - n0);
             View sw = new View(ctx());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
             lp.setMargins(m, m, m, m);
@@ -356,9 +426,47 @@ public class SettingsFragment extends Fragment {
             g.setColor(ContextCompat.getColor(ctx(), ThemeManager.swatchFor(name)));
             if (name.equals(cur)) g.setStroke(ring, ThemeManager.color(ctx(), R.attr.fhText));
             sw.setBackground(g);
-            sw.setContentDescription(ThemeManager.ACCENT_LABELS[i]);
+            sw.setContentDescription(i < n0 ? ThemeManager.ACCENT_LABELS[i] : "Colour " + (i - n0 + 1));
             sw.setOnClickListener(v -> {
                 AppPreferences.setThemeAccent(ctx(), name);
+                requireActivity().recreate();
+            });
+            row.addView(sw);
+        }
+        box.addView(r);
+    }
+
+    private static int nearest(float[] a, float v) {
+        int best = 0;
+        for (int i = 1; i < a.length; i++) if (Math.abs(a[i] - v) < Math.abs(a[best] - v)) best = i;
+        return best;
+    }
+
+    private void backgrounds() {
+        final boolean dark = ThemeManager.isNight(ctx());
+        final String[] keys = dark ? ThemeManager.BG_DARK : ThemeManager.BG_LIGHT;
+        final String[] labels = dark ? ThemeManager.BG_DARK_LABELS : ThemeManager.BG_LIGHT_LABELS;
+        View r = inflate(R.layout.row_swatches);
+        ((TextView) r.findViewById(R.id.title)).setText("Background tint");
+        ((TextView) r.findViewById(R.id.summary)).setText(dark ? "Colour of the dark background (first circle = standard). AMOLED black ignores this" : "Colour of the light background (first circle = standard)");
+        LinearLayout row = r.findViewById(R.id.swatches);
+        String cur = AppPreferences.getThemeBg(ctx());
+        float den = getResources().getDisplayMetrics().density;
+        int d = (int) (44 * den), m = (int) (6 * den), ring = (int) (3 * den);
+        for (int i = -1; i < keys.length; i++) {
+            final String key = i < 0 ? "default" : keys[i];
+            View sw = new View(ctx());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
+            lp.setMargins(m, m, m, m);
+            sw.setLayoutParams(lp);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(i < 0 ? ThemeManager.color(ctx(), R.attr.fhSurfaceAlt) : ContextCompat.getColor(ctx(), ThemeManager.bgSwatch(dark, i)));
+            g.setStroke(key.equals(cur) ? ring : (int) den, key.equals(cur) ? ThemeManager.color(ctx(), R.attr.fhAccent) : ThemeManager.color(ctx(), R.attr.fhDivider));
+            sw.setBackground(g);
+            sw.setContentDescription(i < 0 ? "Standard" : labels[i]);
+            sw.setOnClickListener(v -> {
+                AppPreferences.setThemeBg(ctx(), key);
                 requireActivity().recreate();
             });
             row.addView(sw);

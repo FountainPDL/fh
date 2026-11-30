@@ -52,9 +52,9 @@ public final class SubtitleDialog {
             final Context app = ctx.getApplicationContext();
             new Thread(() -> {
                 OkHttpClient http = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build();
-                final File f = SubtitleFetcher.saveManual(http, d.type, d.tmdbId, d.season, d.episode, video, code);
+                final File f = SubtitleFetcher.saveManual(http, d.type, d.tmdbId, d.imdbId, d.season, d.episode, video, code);
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                    Toast.makeText(app, f != null ? name + " subtitles saved" : "No " + name + " subtitles found for this one", Toast.LENGTH_LONG).show());
+                    Toast.makeText(app, f != null ? name + " subtitles saved" : "No " + name + " subtitles found for this one. You can choose a subtitle file from your phone instead.", Toast.LENGTH_LONG).show());
             }, "fh-sub-manual").start();
         }).setNegativeButton("Cancel", null).show();
     }

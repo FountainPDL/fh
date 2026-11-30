@@ -23,14 +23,14 @@
             android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
             <TextView android:id="@+id/ep_title"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/on_image_dim" android:textSize="13sp" android:textStyle="bold"
+                android:textColor="?attr/fhText" android:textSize="13sp" android:textStyle="bold"
                 android:maxLines="1" android:ellipsize="end"/>
             <TextView android:id="@+id/ep_duration"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="@color/on_image_dim" android:textSize="11sp" android:visibility="gone"/>
+                android:textColor="?attr/fhTextDim" android:textSize="11sp" android:visibility="gone"/>
             <TextView android:id="@+id/ep_overview"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/on_image_dim" android:textSize="11sp" android:maxLines="2" android:ellipsize="end"/>
+                android:textColor="?attr/fhTextDim" android:textSize="11sp" android:maxLines="2" android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
     <!-- Download button — separate touch target -->

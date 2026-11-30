@@ -442,7 +442,7 @@ public class LibraryFragment extends Fragment {
         for (final HistoryLog.Entry e : l) {
             String d = dayLabel(e.time);
             if (!d.equals(lastDay)) { header(d); lastDay = d; }
-            String ep = "movie".equals(e.type) ? "Movie" : "anime".equals(e.type) ? "Episode " + e.episode : "S" + e.season + " E" + e.episode;
+            String ep = "movie".equals(e.type) ? "Movie" : "anime".equals(e.type) ? "Last watched: Episode " + e.episode : "Last watched: S" + e.season + " E" + e.episode;
             body.addView(row(e.poster, e.title, ep + "  ·  " + tf.format(new Date(e.time)),
                 v -> open(e.id, e.type, e.title, e.poster, e.backdrop, e.rating),
                 v -> { new AlertDialog.Builder(c).setTitle(e.title).setItems(new String[]{"Remove from history"}, (d2, w) -> { HistoryLog.remove(c, e); render(); }).show(); return true; }));

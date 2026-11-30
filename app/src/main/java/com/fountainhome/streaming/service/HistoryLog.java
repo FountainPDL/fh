@@ -18,6 +18,8 @@ public final class HistoryLog {
         public String type, title, poster, backdrop;
         public double rating;
         public long time;
+        /** How many different episodes of this title were started. */
+        public int plays;
     }
 
     private static final Gson GSON = new Gson();
@@ -26,7 +28,17 @@ public final class HistoryLog {
     public static List<Entry> get(Context c) {
         try {
             List<Entry> l = GSON.fromJson(c.getSharedPreferences(PREFS, 0).getString(KEY, "[]"), new TypeToken<List<Entry>>() { }.getType());
-            return l != null ? l : new ArrayList<Entry>();
+            if (l == null) return new ArrayList<>();
+            // older versions logged one entry per episode: fold them into one per title (newest wins)
+            List<Entry> out = new ArrayList<>();
+            java.util.Map<String, Entry> seen = new java.util.HashMap<>();
+            for (Entry e : l) {
+                String k = e.type + ":" + e.id;
+                Entry f = seen.get(k);
+                if (f == null) { if (e.plays < 1) e.plays = 1; seen.put(k, e); out.add(e); }
+                else if (e.plays < 1) f.plays += 1; else f.plays += e.plays;
+            }
+            return out;
         } catch (Exception e) { return new ArrayList<>(); }
     }
 
@@ -37,14 +49,19 @@ public final class HistoryLog {
     public static void record(Context c, ContentItem item, int season, int episode) {
         if (item == null || PrivateLibrary.contains(c, item.id, item.mediaType)) return;
         List<Entry> l = get(c);
+        int plays = 1;
         for (int i = l.size() - 1; i >= 0; i--) {
-            Entry e = l.get(i);
-            if (e.id == item.id && e.type != null && e.type.equals(item.mediaType) && e.season == season && e.episode == episode) l.remove(i);
+            Entry o = l.get(i);
+            if (o.id == item.id && o.type != null && o.type.equals(item.mediaType)) {
+                boolean same = o.season == season && o.episode == episode;
+                plays = same ? Math.max(1, o.plays) : Math.max(1, o.plays) + 1;
+                l.remove(i);
+            }
         }
         Entry e = new Entry();
         e.id = item.id; e.type = item.mediaType; e.title = item.displayTitle();
         e.poster = item.posterPath; e.backdrop = item.backdropPath; e.rating = item.rating;
-        e.season = season; e.episode = episode; e.time = System.currentTimeMillis();
+        e.season = season; e.episode = episode; e.plays = plays; e.time = System.currentTimeMillis();
         l.add(0, e);
         while (l.size() > 500) l.remove(l.size() - 1);
         put(c, l);
@@ -54,10 +71,12 @@ public final class HistoryLog {
         List<Entry> l = get(c);
         for (int i = l.size() - 1; i >= 0; i--) {
             Entry e = l.get(i);
-            if (e.id == target.id && e.time == target.time) l.remove(i);
+            if (e.id == target.id && eq(e.type, target.type)) l.remove(i);
         }
         put(c, l);
     }
+
+    private static boolean eq(String a, String b) { return a == null ? b == null : a.equals(b); }
 
     public static void clear(Context c) { put(c, new ArrayList<Entry>()); }
 }

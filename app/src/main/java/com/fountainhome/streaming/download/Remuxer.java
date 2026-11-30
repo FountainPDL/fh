@@ -168,6 +168,28 @@ public final class Remuxer {
             }
             if (base == Long.MAX_VALUE) base = 0;
 
+            // Pictures stored out of order (B-frames) cannot be copied into an MP4 by Android's muxer without
+            // shifting the picture against the sound: that is what made the sound arrive late. Such files are
+            // left exactly as they are (they play perfectly in their original form).
+            for (Sel s : sels) {
+                if (!s.video) continue;
+                MediaExtractor probe = new MediaExtractor();
+                try {
+                    probe.setDataSource(ins[s.input].getAbsolutePath());
+                    probe.selectTrack(s.track);
+                    long prev = Long.MIN_VALUE;
+                    int guard = 0;
+                    while (true) {
+                        long t = probe.getSampleTime();
+                        if (t < 0) break;
+                        if (prev != Long.MIN_VALUE && t < prev) return "Not converted: this video's pictures are stored out of order, and an MP4 copy would put the sound out of sync. The original was kept and plays normally.";
+                        prev = t;
+                        if (!probe.advance()) break;
+                        if (++guard > 5_000_000) break;
+                    }
+                } finally { probe.release(); }
+            }
+
             mux.start();
             started = true;
 

@@ -89,6 +89,12 @@ public final class SubtitleFetcher {
     public static File fetch(OkHttpClient http, String streamUrl, Map<String, String> headers,
                              String type, int tmdbId, int season, int episode, File video,
                              List<Track> pageTracks, String lang) {
+        return fetch(http, streamUrl, headers, type, tmdbId, null, season, episode, video, pageTracks, lang);
+    }
+
+    public static File fetch(OkHttpClient http, String streamUrl, Map<String, String> headers,
+                             String type, int tmdbId, String imdbId, int season, int episode, File video,
+                             List<Track> pageTracks, String lang) {
         if (lang == null || lang.isEmpty()) lang = "en";
         File dir = video.getParentFile();
         File out = new File(dir, stemOf(video) + ".srt");
@@ -104,7 +110,7 @@ public final class SubtitleFetcher {
         if (text == null) { try { text = fromPlaylist(http, streamUrl, headers, lang); } catch (Throwable ignored) { } }
         // 3. public lookup by TMDB id
         if (text == null && tmdbId > 0 && ("movie".equals(type) || "tv".equals(type))) {
-            try { text = fromLookup(http, type, tmdbId, season, episode, lang); } catch (Throwable ignored) { }
+            try { text = fromLookup(http, type, tmdbId, imdbId, season, episode, lang); } catch (Throwable ignored) { }
         }
         if (text == null) return null;
         try {
@@ -130,10 +136,10 @@ public final class SubtitleFetcher {
     }
 
     /** Looks a subtitle up online in the chosen language and saves it next to the video. Blocking. Returns the file or null. */
-    public static File saveManual(OkHttpClient http, String type, int tmdbId, int season, int episode, File video, String lang) {
+    public static File saveManual(OkHttpClient http, String type, int tmdbId, String imdbId, int season, int episode, File video, String lang) {
         try {
             if (!("movie".equals(type) || "tv".equals(type)) || tmdbId <= 0) return null;
-            String text = fromLookup(http, type, tmdbId, season, episode, lang);
+            String text = fromLookup(http, type, tmdbId, imdbId, season, episode, lang);
             if (text == null) return null;
             String srt = toSrt(text);
             if (srt == null) return null;
@@ -227,27 +233,91 @@ public final class SubtitleFetcher {
 
     // ------------------------------------------------------------------ 3. public lookup
 
-    private static String fromLookup(OkHttpClient http, String type, int tmdbId, int season, int episode, String lang) throws Exception {
-        for (String fmt : new String[]{"&format=srt", ""}) {
-            StringBuilder u = new StringBuilder("https://sub.wyzie.ru/search?id=").append(tmdbId)
-                .append("&language=").append(lang).append(fmt);
-            if ("tv".equals(type)) u.append("&season=").append(Math.max(1, season)).append("&episode=").append(Math.max(1, episode));
-            JsonArray arr;
-            try { arr = JsonParser.parseString(new String(HlsDownloader.getBytes(http, u.toString(), null), StandardCharsets.UTF_8)).getAsJsonArray(); }
-            catch (Exception e) { continue; }
-            for (int pass = 0; pass < 2; pass++) {            // first without hearing-impaired versions
-                for (JsonElement el : arr) {
-                    if (!el.isJsonObject()) continue;
-                    JsonObject o = el.getAsJsonObject();
-                    if (!o.has("url")) continue;
-                    boolean hi = o.has("isHearingImpaired") && !o.get("isHearingImpaired").isJsonNull() && o.get("isHearingImpaired").getAsBoolean();
-                    if (pass == 0 && hi) continue;
-                    String t = fetchText(http, o.get("url").getAsString(), null);
-                    if (t != null) return t;
-                }
+    private static volatile String wyzieKey = "";
+
+    /** Optional personal key for the Wyzie subtitle service (free at sub.wyzie.io/redeem). */
+    public static void setWyzieKey(String k) { wyzieKey = k == null ? "" : k.trim(); }
+
+    public static boolean hasWyzieKey() { return !wyzieKey.isEmpty(); }
+
+    /** Online lookup: Wyzie (needs the user's free key) first, then OpenSubtitles' open search (needs the IMDb id). */
+    private static String fromLookup(OkHttpClient http, String type, int tmdbId, String imdbId, int season, int episode, String lang) throws Exception {
+        String t = null;
+        if (!wyzieKey.isEmpty() && tmdbId > 0) { try { t = fromWyzie(http, type, tmdbId, season, episode, lang); } catch (Throwable ignored) { } }
+        if (t == null && imdbId != null && !imdbId.isEmpty()) { try { t = fromOpenSubtitles(http, type, imdbId, season, episode, lang); } catch (Throwable ignored) { } }
+        return t;
+    }
+
+    private static String fromWyzie(OkHttpClient http, String type, int tmdbId, int season, int episode, String lang) throws Exception {
+        StringBuilder u = new StringBuilder("https://sub.wyzie.io/search?id=").append(tmdbId)
+            .append("&language=").append(lang).append("&format=srt&key=").append(wyzieKey);
+        if ("tv".equals(type)) u.append("&season=").append(Math.max(1, season)).append("&episode=").append(Math.max(1, episode));
+        JsonArray arr = JsonParser.parseString(new String(HlsDownloader.getBytes(http, u.toString(), null), StandardCharsets.UTF_8)).getAsJsonArray();
+        for (int pass = 0; pass < 2; pass++) {            // first without hearing-impaired versions
+            for (JsonElement el : arr) {
+                if (!el.isJsonObject()) continue;
+                JsonObject o = el.getAsJsonObject();
+                if (!o.has("url")) continue;
+                boolean hi = o.has("isHearingImpaired") && !o.get("isHearingImpaired").isJsonNull() && o.get("isHearingImpaired").getAsBoolean();
+                if (pass == 0 && hi) continue;
+                String t = fetchText(http, o.get("url").getAsString(), null);
+                if (t != null) return t;
             }
         }
         return null;
+    }
+
+    private static String langId3(String two) {
+        for (String a : ALT_NAMES) {
+            String[] p = a.split(":");
+            if (p[0].equals(two) && p.length > 1) return p[1];
+        }
+        return "eng";
+    }
+
+    private static String fromOpenSubtitles(OkHttpClient http, String type, String imdbId, int season, int episode, String lang) throws Exception {
+        long num;
+        try { num = Long.parseLong(imdbId.replace("tt", "").trim()); } catch (NumberFormatException e) { return null; }
+        StringBuilder u = new StringBuilder("https://rest.opensubtitles.org/search/");
+        if ("tv".equals(type)) u.append("episode-").append(Math.max(1, episode)).append('/');
+        u.append("imdbid-").append(num);
+        if ("tv".equals(type)) u.append("/season-").append(Math.max(1, season));
+        u.append("/sublanguageid-").append(langId3(lang));
+        Map<String, String> h = new java.util.HashMap<>();
+        h.put("User-Agent", "TemporaryUserAgent");
+        JsonArray arr = JsonParser.parseString(new String(HlsDownloader.getBytes(http, u.toString(), h), StandardCharsets.UTF_8)).getAsJsonArray();
+        java.util.List<JsonObject> found = new java.util.ArrayList<>();
+        for (JsonElement el : arr) if (el.isJsonObject() && el.getAsJsonObject().has("SubDownloadLink")) found.add(el.getAsJsonObject());
+        java.util.Collections.sort(found, (x, y) -> Long.compare(num(y, "SubDownloadsCnt"), num(x, "SubDownloadsCnt")));
+        int tried = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (JsonObject o : found) {
+                boolean hi = "1".equals(str(o, "SubHearingImpaired"));
+                if (pass == 0 && hi) continue;
+                if (pass == 1 && !hi) continue;
+                if (tried++ >= 6) return null;
+                try {
+                    byte[] gz = HlsDownloader.getBytes(http, o.get("SubDownloadLink").getAsString(), h);
+                    byte[] raw;
+                    try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(gz))) {
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) { bo.write(buf, 0, n); if (bo.size() > 6 * 1024 * 1024) break; }
+                        raw = bo.toByteArray();
+                    } catch (java.io.IOException notGz) { raw = gz; }
+                    String t = decode(raw);
+                    if (t.contains("-->") || t.contains("Dialogue:")) return t;
+                } catch (Throwable ignored) { }
+            }
+        }
+        return null;
+    }
+
+    private static String str(JsonObject o, String k) { return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : ""; }
+
+    private static long num(JsonObject o, String k) {
+        try { return Long.parseLong(str(o, k)); } catch (NumberFormatException e) { return 0; }
     }
 
     private static String fetchText(OkHttpClient http, String url, Map<String, String> headers) throws Exception {

@@ -69,39 +69,36 @@ public class StatsFragment extends Fragment {
         // last 7 days from history
         PageKit.section(c, body, "Last 7 days");
         List<HistoryLog.Entry> hist = HistoryLog.get(c);
-        int[] perDay = new int[7];
+        long[] perDay = new long[7];
         Calendar today = Calendar.getInstance();
         clear(today);
         long startToday = today.getTimeInMillis();
-        for (HistoryLog.Entry e : hist) {
-            long diff = (startToday - startOfDay(e.time)) / 86400000L;
-            if (diff >= 0 && diff < 7) perDay[(int) diff]++;
-        }
-        int best = 1;
-        for (int v : perDay) best = Math.max(best, v);
+        for (int i = 0; i < 7; i++) perDay[i] = WatchTime.onDay(c, startToday - i * 86400000L + 3600000L * 12);
+        long best = 1;
+        for (long v : perDay) best = Math.max(best, v);
         LinearLayout week = PageKit.card(c);
         SimpleDateFormat df = new SimpleDateFormat("EEE", Locale.getDefault());
         for (int i = 6; i >= 0; i--) {
             Calendar d = (Calendar) today.clone();
             d.add(Calendar.DAY_OF_YEAR, -i);
-            week.addView(PageKit.bar(c, i == 0 ? "Today" : df.format(d.getTime()), perDay[i] / (float) best, perDay[i] + (perDay[i] == 1 ? " play" : " plays")));
+            week.addView(PageKit.bar(c, i == 0 ? "Today" : df.format(d.getTime()), perDay[i] / (float) best, perDay[i] > 0 ? WatchTime.format(perDay[i]) : "–"));
         }
         body.addView(week);
         LinearLayout streak = PageKit.card(c);
-        streak.addView(PageKit.line(c, "Current streak", streak(hist, startToday) + " days"));
+        streak.addView(PageKit.line(c, "Current streak", streak(c, hist, startToday) + " days"));
         body.addView(streak);
 
         // most watched
         Map<String, Integer> counts = new HashMap<>();
         Map<String, String> names = new HashMap<>();
-        for (HistoryLog.Entry e : hist) { String k = e.type + e.id; counts.put(k, counts.containsKey(k) ? counts.get(k) + 1 : 1); names.put(k, e.title); }
+        for (HistoryLog.Entry e : hist) { String k = e.type + e.id; counts.put(k, counts.containsKey(k) ? counts.get(k) + Math.max(1, e.plays) : Math.max(1, e.plays)); names.put(k, e.title); }
         if (!counts.isEmpty()) {
             PageKit.section(c, body, "Most watched");
             LinearLayout top = PageKit.card(c);
             java.util.List<Map.Entry<String, Integer>> l = new java.util.ArrayList<>(counts.entrySet());
             java.util.Collections.sort(l, (a, b) -> b.getValue() - a.getValue());
             for (int i = 0; i < Math.min(5, l.size()); i++)
-                top.addView(PageKit.line(c, names.get(l.get(i).getKey()), l.get(i).getValue() + (l.get(i).getValue() == 1 ? " play" : " plays")));
+                top.addView(PageKit.line(c, names.get(l.get(i).getKey()), l.get(i).getValue() + (l.get(i).getValue() == 1 ? " episode" : " episodes")));
             body.addView(top);
         }
 
@@ -139,9 +136,10 @@ public class StatsFragment extends Fragment {
         return c.getTimeInMillis();
     }
 
-    private static int streak(List<HistoryLog.Entry> h, long startToday) {
+    private static int streak(Context ctx, List<HistoryLog.Entry> h, long startToday) {
         java.util.Set<Long> days = new java.util.HashSet<>();
         for (HistoryLog.Entry e : h) days.add(startOfDay(e.time));
+        for (int i = 0; i < 60; i++) { long dd = startToday - i * 86400000L; if (WatchTime.onDay(ctx, dd + 3600000L * 12) > 0) days.add(dd); }
         int n = 0;
         long d = startToday;
         if (!days.contains(d)) d -= 86400000L;         // today not watched yet: the streak may still be alive

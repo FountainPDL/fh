@@ -371,7 +371,7 @@ public class DownloadService extends Service {
             for (int tryNo = 0; tryNo < 3; tryNo++) {
                 try {
                     com.fountainhome.streaming.download.SubtitleFetcher.fetch(http, found.url, found.headers,
-                        it.type, it.tmdbId, it.season, it.episode, out, found.subs, AppPreferences.getSubLang(this));
+                        it.type, it.tmdbId, it.imdbId, it.season, it.episode, out, found.subs, AppPreferences.getSubLang(this));
                     if (com.fountainhome.streaming.download.SubtitleFetcher.find(out) != null) break;
                 } catch (Throwable ignored) { }
                 if (cancelled.contains(id) || paused.contains(id)) break;

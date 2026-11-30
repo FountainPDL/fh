@@ -23,6 +23,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".ui.WatchActivity" android:exported="false"/>
+        <activity android:name=".ui.PosterActivity" android:exported="false"/>
         <activity android:name=".ui.SearchActivity" android:exported="false"/>
         <activity android:name=".ui.AnimeListActivity" android:exported="false"/>
         <activity android:name=".ui.AnimeDetailActivity" android:exported="false"/>

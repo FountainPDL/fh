@@ -66,14 +66,14 @@
             </LinearLayout>
             <View android:layout_width="match_parent" android:layout_height="0.5dp"
                 android:background="?attr/fhDivider" android:layout_marginStart="56dp"/>
-            <LinearLayout android:id="@+id/nav_history_page"
+            <LinearLayout android:id="@+id/nav_storage_page"
                 android:layout_width="match_parent" android:layout_height="56dp"
                 android:gravity="center_vertical" android:background="?attr/fhSurface"
                 android:paddingStart="16dp" android:paddingEnd="16dp">
                 <ImageView android:layout_width="24dp" android:layout_height="24dp"
                     android:src="@drawable/ic_star" android:tint="?attr/fhAccent" android:layout_marginEnd="16dp"/>
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="History" android:textColor="?attr/fhText" android:textSize="15sp"/>
+                    android:text="Storage manager" android:textColor="?attr/fhText" android:textSize="15sp"/>
                 <ImageView android:layout_width="20dp" android:layout_height="20dp"
                     android:src="@drawable/ic_arrow_right" android:tint="?attr/fhTextFaint"/>
             </LinearLayout>

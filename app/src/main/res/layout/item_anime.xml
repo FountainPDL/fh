@@ -21,6 +21,6 @@
     </FrameLayout>
     <TextView android:id="@+id/title_text"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/on_image_dim" android:textSize="11sp" android:maxLines="2"
+        android:textColor="?attr/fhText" android:textSize="11sp" android:maxLines="2"
         android:ellipsize="end" android:paddingTop="4dp" android:paddingStart="2dp" android:paddingEnd="2dp"/>
 </LinearLayout>

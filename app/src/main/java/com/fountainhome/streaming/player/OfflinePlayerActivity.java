@@ -609,6 +609,9 @@ public class OfflinePlayerActivity extends BaseActivity {
         b.backBtn.setOnClickListener(v -> finish());
         b.shareBtn.setOnClickListener(v -> ShareHelper.shareVideo(this, item));
         b.moreBtn.setOnClickListener(v -> { showControls(false); showMoreMenu(); });
+        b.skipIntroBtn.setOnClickListener(v -> skipBy(AppPreferences.getSkipIntroSec(this)));
+        b.skipOutroBtn.setOnClickListener(v -> skipBy(AppPreferences.getSkipOutroSec(this)));
+        refreshSkipLabels();
         b.playBtn.setOnClickListener(v -> togglePlay());
         b.rewBtn.setOnClickListener(v -> seekBy(-seekStepMs));
         b.fwdBtn.setOnClickListener(v -> seekBy(seekStepMs));
@@ -911,6 +914,23 @@ public class OfflinePlayerActivity extends BaseActivity {
         if (controlsVisible && !locked) ui.postDelayed(hideRunnable, AppPreferences.getControlsTimeout(this) * 1000L);
     }
 
+    /** Jumps forward by the length set in Settings (never past the end). */
+    private void skipBy(int sec) {
+        if (player == null) return;
+        long dur = player.getDuration();
+        long to = player.getCurrentPosition() + sec * 1000L;
+        player.seekTo(dur > 0 ? Math.min(to, Math.max(0, dur - 500)) : to);
+        scheduleHide();
+    }
+
+    private void refreshSkipLabels() {
+        b.skipIntroBtn.setText("Skip intro \u00B7 " + AppPreferences.getSkipIntroSec(this) + "s");
+        b.skipOutroBtn.setText("Skip outro \u00B7 " + AppPreferences.getSkipOutroSec(this) + "s");
+        int vis = AppPreferences.getShowSkipIntro(this) ? View.VISIBLE : View.GONE;
+        b.skipIntroBtn.setVisibility(vis);
+        b.skipOutroBtn.setVisibility(vis);
+    }
+
     private void showControls(boolean autoHide) {
         if (locked) return;
         controlsVisible = true;
@@ -972,25 +992,8 @@ public class OfflinePlayerActivity extends BaseActivity {
         b.seek.setSecondaryProgress((int) Math.min(player.getBufferedPosition(), Integer.MAX_VALUE));
         b.posText.setText(fmt(pos));
         b.durText.setText(fmt(dur));
-        updateSkipButton(pos, dur);
     }
 
-    /** "Skip intro" near the start and "Skip outro" near the end; each jumps the length set in Settings. */
-    private void updateSkipButton(final long pos, final long dur) {
-        if (!AppPreferences.getShowSkipIntro(this) || dur <= 0 || dur > 6L * 3600 * 1000) { b.skipBtn.setVisibility(View.GONE); return; }
-        final long window = 4L * 60 * 1000;
-        if (pos >= 3000 && pos < window && dur > 8L * 60 * 1000) {
-            final int sec = AppPreferences.getSkipIntroSec(this);
-            b.skipBtn.setText("Skip intro");
-            b.skipBtn.setOnClickListener(v -> { player.seekTo(Math.min(dur - 1000, pos + sec * 1000L)); b.skipBtn.setVisibility(View.GONE); });
-            b.skipBtn.setVisibility(View.VISIBLE);
-        } else if (dur - pos <= window && dur - pos > 4000 && dur > 8L * 60 * 1000) {
-            final int sec = AppPreferences.getSkipOutroSec(this);
-            b.skipBtn.setText("Skip outro");
-            b.skipBtn.setOnClickListener(v -> { player.seekTo(Math.min(dur - 500, player.getCurrentPosition() + sec * 1000L)); b.skipBtn.setVisibility(View.GONE); });
-            b.skipBtn.setVisibility(View.VISIBLE);
-        } else b.skipBtn.setVisibility(View.GONE);
-    }
 
     // ------------------------------------------------------------------ gestures
 

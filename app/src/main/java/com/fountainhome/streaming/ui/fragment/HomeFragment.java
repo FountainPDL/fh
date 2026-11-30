@@ -115,6 +115,7 @@ public class HomeFragment extends Fragment {
 
     @Override public void onResume() {
         super.onResume();
+        if (b != null) com.fountainhome.streaming.ui.ChromaText.start(b.appTitle);
         if (b == null) return;
         // Personal rows change whenever the user watches or lists something.
         Context c = requireContext();
@@ -142,7 +143,7 @@ public class HomeFragment extends Fragment {
         if (heroes.size() > 1 && isResumed() && !isHidden()) auto.postDelayed(advance, 6000);
     }
 
-    @Override public void onPause() { super.onPause(); auto.removeCallbacks(advance); }
+    @Override public void onPause() { super.onPause(); if (b != null) com.fountainhome.streaming.ui.ChromaText.stop(b.appTitle); auto.removeCallbacks(advance); }
 
     @Override public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);

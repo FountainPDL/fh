@@ -8,6 +8,10 @@ public class AppPreferences {
     private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREFS, 0); }
     public static String  getThemeMode(Context c)             { return p(c).getString("theme_mode", "system"); }
     public static void    setThemeMode(Context c, String v)   { p(c).edit().putString("theme_mode", v).apply(); }
+    public static String  getThemeBg(Context c)               { return p(c).getString("theme_bg", "default"); }
+    public static void    setThemeBg(Context c, String v)     { p(c).edit().putString("theme_bg", v).apply(); }
+    public static float   getTextScale(Context c)             { return p(c).getFloat("text_scale", 1f); }
+    public static void    setTextScale(Context c, float v)    { p(c).edit().putFloat("text_scale", v).apply(); }
     public static String  getThemeAccent(Context c)           { return p(c).getString("theme_accent", "purple"); }
     public static void    setThemeAccent(Context c, String v) { p(c).edit().putString("theme_accent", v).apply(); }
     public static int     getAccentColor(Context c)           { return com.fountainhome.streaming.ui.theme.ThemeManager.accent(c); }
@@ -94,6 +98,8 @@ public class AppPreferences {
     public static void    setGestureControls(Context c, boolean v){ p(c).edit().putBoolean("gestures", v).apply(); }
     public static int     getDoubleTapSeek(Context c)         { return p(c).getInt("dt_seek", 10); }
     public static void    setDoubleTapSeek(Context c, int v)  { p(c).edit().putInt("dt_seek", v).apply(); }
+    public static String  getWyzieKey(Context c)              { return p(c).getString("wyzie_key", ""); }
+    public static void    setWyzieKey(Context c, String v)    { p(c).edit().putString("wyzie_key", v == null ? "" : v.trim()).apply(); com.fountainhome.streaming.download.SubtitleFetcher.setWyzieKey(v); }
     public static boolean getBuiltinWebPlayer(Context c)      { return p(c).getBoolean("builtin_web_player", true); }
     public static void    setBuiltinWebPlayer(Context c, boolean v) { p(c).edit().putBoolean("builtin_web_player", v).apply(); }
     public static int  getSkipIntroSec(Context c)             { return p(c).getInt("skip_intro_sec", 85); }

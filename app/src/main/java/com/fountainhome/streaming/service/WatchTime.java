@@ -9,8 +9,18 @@ public final class WatchTime {
     public static void add(Context c, String type, long ms) {
         if (ms <= 0 || type == null) return;
         android.content.SharedPreferences p = c.getSharedPreferences("fh_stats", 0);
-        p.edit().putLong("ms_" + type, p.getLong("ms_" + type, 0) + ms).apply();
+        String dk = dayKey(System.currentTimeMillis());
+        p.edit().putLong("ms_" + type, p.getLong("ms_" + type, 0) + ms).putLong(dk, p.getLong(dk, 0) + ms).apply();
     }
+
+    private static String dayKey(long t) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(t);
+        return "day_" + c.get(java.util.Calendar.YEAR) + "_" + c.get(java.util.Calendar.DAY_OF_YEAR);
+    }
+
+    /** Milliseconds watched on the day that contains t. */
+    public static long onDay(Context c, long t) { return c.getSharedPreferences("fh_stats", 0).getLong(dayKey(t), 0); }
 
     public static long get(Context c, String type) { return c.getSharedPreferences("fh_stats", 0).getLong("ms_" + type, 0); }
 
