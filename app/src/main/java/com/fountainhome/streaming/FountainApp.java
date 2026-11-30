@@ -15,6 +15,7 @@ public class FountainApp extends Application {
         com.fountainhome.streaming.service.PrivateLibrary.init(this);
         com.fountainhome.streaming.download.SubtitleFetcher.setWyzieKey(com.fountainhome.streaming.service.AppPreferences.getWyzieKey(this));
         CrashLogger.init(this);
+        com.fountainhome.streaming.service.ReleaseWorker.schedule(this);
         // A download that was running when the process died is not running any more.
         new Thread(() -> {
             try { AppDatabase.get(this).downloadDao().failInterrupted(); } catch (Throwable ignored) {}

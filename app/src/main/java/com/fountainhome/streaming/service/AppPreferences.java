@@ -59,6 +59,12 @@ public class AppPreferences {
         return "ask".equals(g) ? "best" : g;
     }
 
+    // ---- new episodes
+    public static boolean getNotifyEpisodes(Context c)        { return p(c).getBoolean("notify_episodes", true); }
+    public static void    setNotifyEpisodes(Context c, boolean v) { p(c).edit().putBoolean("notify_episodes", v).apply(); }
+    public static boolean getAutoDownloadNew(Context c)       { return p(c).getBoolean("auto_dl_new", false); }
+    public static void    setAutoDownloadNew(Context c, boolean v) { p(c).edit().putBoolean("auto_dl_new", v).apply(); }
+
     // ---- 18+ (anime)
     public static boolean getAdultEnabled(Context c)          { return p(c).getBoolean("adult_enabled", false); }
     public static void    setAdultEnabled(Context c, boolean v) { p(c).edit().putBoolean("adult_enabled", v).apply(); }

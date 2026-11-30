@@ -49,6 +49,8 @@ public final class HistoryLog {
     public static void record(Context c, ContentItem item, int season, int episode) {
         if (item == null || PrivateLibrary.contains(c, item.id, item.mediaType)) return;
         List<Entry> l = get(c);
+        boolean unchanged = !l.isEmpty() && l.get(0).id == item.id && item.mediaType.equals(l.get(0).type)
+            && l.get(0).season == season && l.get(0).episode == episode;
         int plays = 1;
         for (int i = l.size() - 1; i >= 0; i--) {
             Entry o = l.get(i);
@@ -65,6 +67,7 @@ public final class HistoryLog {
         l.add(0, e);
         while (l.size() > 500) l.remove(l.size() - 1);
         put(c, l);
+        if (!unchanged) ContinueWidget.refresh(c);
     }
 
     public static void remove(Context c, Entry target) {

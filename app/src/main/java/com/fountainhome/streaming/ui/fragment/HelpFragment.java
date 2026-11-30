@@ -69,6 +69,12 @@ public class HelpFragment extends Fragment {
             "• Stats: how long you watched, your streak of days, your most watched titles.\n"
             + "• Storage manager: shows how much space downloads use. Delete watched episodes in one tap, or remove a whole title.\n"
             + "• Backup: saves your library, progress and settings to a file. Use it before you reinstall the app or change phones, then restore it from the same page."},
+        {"New episode alerts and auto-download",
+            "The app checks a few times a day for new episodes of the titles in your Library and sends you a notification. Turn it on or off in More > Settings > Downloads.\n\n"
+            + "You can also turn on Auto-download new episodes there. It is off by default. When on, new episodes of titles you already started watching are downloaded for you. This uses phone storage and data, so keep Wi-Fi only on if you have little data.\n\n"
+            + "On Android 13 and newer, allow notifications when the app asks."},
+        {"Home-screen widget",
+            "Press and hold an empty spot on your home screen, choose Widgets, find Fountain Home and drag Continue watching out. It shows the last thing you watched. Tap it to open the app."},
         {"Making the app look yours",
             "Open More > Settings > Theme. Choose a style and an accent colour, or drag the sliders to make any colour you like. The change happens right away."},
         {"Something does not work",

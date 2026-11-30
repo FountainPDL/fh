@@ -55,6 +55,7 @@ public class LibraryFragment extends Fragment {
     private String filter = "All";
     /** Unlocked state survives leaving the page (opening a title, switching tabs); it locks after 3 minutes away. */
     private static boolean privateMode = false;
+    private static String privTab = "Titles";
     private static long leftAt = 0;
     /** Set by other screens (download notification, Home) to open the Library on a filter. */
     public static String pendingFilter = null;
@@ -324,7 +325,7 @@ public class LibraryFragment extends Fragment {
         hs.addView(chips);
         body.addView(hs);
 
-        if ("Downloaded".equals(filter)) { renderDownloaded(c); return; }
+        if ("Downloaded".equals(filter)) { renderDownloaded(c, false); return; }
         List<ContentItem> all = ReleaseTracker.libraryItems(c);
         List<ContentItem> shown = new ArrayList<>();
         for (ContentItem it : all) {
@@ -357,13 +358,13 @@ public class LibraryFragment extends Fragment {
     }
 
     /** Videos saved on the phone, one row per movie or show. Tap a movie to play it; shows open their page, where each downloaded episode plays directly. */
-    private void renderDownloaded(final Context c) {
+    private void renderDownloaded(final Context c, final boolean priv) {
         List<com.fountainhome.streaming.download.DownloadItem> done;
         try { done = com.fountainhome.streaming.download.AppDatabase.get(c).downloadDao().getCompletedNow(); }
         catch (Throwable t) { done = new ArrayList<>(); }
         java.util.LinkedHashMap<String, List<com.fountainhome.streaming.download.DownloadItem>> groups = new java.util.LinkedHashMap<>();
         for (com.fountainhome.streaming.download.DownloadItem d : done) {
-            if (PrivateLibrary.isHidden(d.tmdbId, d.type)) continue;
+            if (PrivateLibrary.isHidden(d.tmdbId, d.type) != priv) continue;
             if (d.localPath == null || !new java.io.File(d.localPath).isFile()) continue;
             String k = d.type + ":" + d.tmdbId;
             List<com.fountainhome.streaming.download.DownloadItem> g = groups.get(k);
@@ -593,6 +594,23 @@ public class LibraryFragment extends Fragment {
         lock.setPadding(px(16), px(10), px(16), 0);
         lock.setOnClickListener(v -> { privateMode = false; render(); });
         body.addView(lock);
+        LinearLayout tabs = new LinearLayout(c);
+        tabs.setPadding(px(12), px(8), px(12), px(4));
+        for (final String f : new String[]{"Titles", "Downloaded"}) {
+            boolean on = f.equals(privTab);
+            TextView t = text(f, 13, on ? col(R.attr.fhOnAccent) : col(R.attr.fhText), false);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(px(18));
+            g.setColor(on ? col(R.attr.fhAccent) : col(R.attr.fhSurfaceAlt));
+            t.setBackground(g);
+            t.setPadding(px(14), px(7), px(14), px(7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMargins(px(4), 0, px(4), 0);
+            t.setOnClickListener(v -> { privTab = f; render(); });
+            tabs.addView(t, lp);
+        }
+        body.addView(tabs);
+        if ("Downloaded".equals(privTab)) { renderDownloaded(c, true); return; }
         List<ContentItem> l = PrivateLibrary.items(c);
         if (l.isEmpty()) { empty("Empty.\nLong-press a title in Library and choose \"Move to private library\"."); return; }
         for (final ContentItem it : l) {

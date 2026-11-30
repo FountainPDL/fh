@@ -50,6 +50,11 @@ public class DownloadManager2 {
         enqueueOne(ctx, item, season, episode, quality, false);
     }
 
+    /** Queues one episode with no messages on screen (safe from a background thread). */
+    public static boolean enqueueQuiet(Context ctx, ContentItem item, int season, int episode) {
+        return enqueueOne(ctx, item, season, episode, null, true);
+    }
+
     /** Queues many episodes at once (one message at the end). Returns how many were newly queued. */
     public static int enqueueMany(Context ctx, ContentItem item, int season, java.util.List<Integer> episodes, String quality) {
         int n = 0;

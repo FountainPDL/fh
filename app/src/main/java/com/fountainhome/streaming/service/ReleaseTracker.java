@@ -70,7 +70,8 @@ public final class ReleaseTracker {
     }
 
     /** Checks the network for new and upcoming episodes. Blocking: call from a worker thread. */
-    public static void refresh(Context c) {
+    public static List<Update> refresh(Context c) {
+        List<Update> fresh = new ArrayList<>();
         List<ContentItem> items = libraryItems(c);
         List<Update> updates = updates(c);
         List<Upcoming> upcoming = new ArrayList<>();
@@ -93,7 +94,7 @@ public final class ReleaseTracker {
                         Update u = new Update();
                         u.id = a.id; u.type = "anime"; u.title = ci.displayTitle(); u.poster = ci.posterPath;
                         u.season = 1; u.episode = e; u.time = now;
-                        updates.add(0, u);
+                        updates.add(0, u); fresh.add(u);
                     }
                 }
                 if (released > 0 || known < 0) ed.putInt("a_" + a.id, released);
@@ -124,7 +125,7 @@ public final class ReleaseTracker {
                         Date when = null;
                         try { when = df.parse(d.last_episode_to_air.air_date); } catch (Exception ignored) { }
                         u.time = when != null ? Math.min(now, when.getTime()) : now;
-                        updates.add(0, u);
+                        updates.add(0, u); fresh.add(u);
                     }
                     if (known == null || !known.equals(cur)) ed.putString("t_" + i.id, cur);
                 }
@@ -145,5 +146,6 @@ public final class ReleaseTracker {
         while (updates.size() > 200) updates.remove(updates.size() - 1);
         Collections.sort(upcoming, (x, y) -> Long.compare(x.airAt, y.airAt));
         ed.putString("updates", GSON.toJson(updates)).putString("upcoming", GSON.toJson(upcoming)).putLong("checked", now).apply();
+        return fresh;
     }
 }

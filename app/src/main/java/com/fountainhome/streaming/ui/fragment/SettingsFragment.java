@@ -90,7 +90,7 @@ public class SettingsFragment extends Fragment {
             case "APPEARANCE": case "HOME": return PAGES[0][0];
             case "STREAMING": return PAGES[1][0];
             case "OFFLINE PLAYER": return PAGES[2][0];
-            case "DOWNLOADS": return PAGES[3][0];
+            case "DOWNLOADS": case "NEW EPISODES": return PAGES[3][0];
             case "SUBTITLES": return PAGES[4][0];
             case "PRIVATE LIBRARY": case "ANIME 18+": return PAGES[5][0];
             default: return PAGES[6][0];
@@ -221,6 +221,12 @@ public class SettingsFragment extends Fragment {
 
         toggle("Convert new downloads to MP4", "Off keeps files exactly as downloaded (both formats play and seek). Existing videos are never converted automatically; use Options > Convert to MP4 in the player",
             AppPreferences.getConvertTs(c), v -> AppPreferences.setConvertTs(ctx(), v));
+
+        section("NEW EPISODES");
+        toggle("New episode notifications", "Checks every few hours and tells you when a title in your library has a new episode",
+            AppPreferences.getNotifyEpisodes(c), v -> AppPreferences.setNotifyEpisodes(ctx(), v));
+        toggle("Auto-download new episodes", "Downloads new episodes of titles you have started watching, using your quality, folder and Wi-Fi settings. Uses storage and data",
+            AppPreferences.getAutoDownloadNew(c), v -> AppPreferences.setAutoDownloadNew(ctx(), v));
 
         section("PRIVATE LIBRARY");
         action("Private library PIN", "Long-press the Library title to open it. Change or remove the PIN here.", false, this::privatePin);
