@@ -25,8 +25,8 @@ public final class SubtitleDialog {
         final boolean online = "movie".equals(d.type) || "tv".equals(d.type);
         String[] o = {online ? "Download subtitles (choose language)" : "Download subtitles (not available for anime)",
             "Choose a subtitle file from your phone", "Remove subtitles"};
-        new AlertDialog.Builder(ctx).setTitle("Subtitles")
-            .setMessage(cur == null ? "This video has no subtitles right now." : "Current: " + cur)
+        // (a message would hide the list of choices, so the state goes in the title)
+        new AlertDialog.Builder(ctx).setTitle(cur == null ? "Subtitles: none yet" : "Subtitles: " + cur)
             .setItems(o, (x, w) -> {
                 if (w == 0) {
                     if (online) pickLanguage(ctx, d, video);

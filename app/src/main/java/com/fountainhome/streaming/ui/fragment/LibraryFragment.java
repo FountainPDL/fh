@@ -56,6 +56,7 @@ public class LibraryFragment extends Fragment {
     /** Unlocked state survives leaving the page (opening a title, switching tabs); it locks after 3 minutes away. */
     private static boolean privateMode = false;
     private static String privTab = "Titles";
+    private static int chipX = 0;
     private static long leftAt = 0;
     /** Set by other screens (download notification, Home) to open the Library on a filter. */
     public static String pendingFilter = null;
@@ -324,6 +325,16 @@ public class LibraryFragment extends Fragment {
         }
         hs.addView(chips);
         body.addView(hs);
+        // the row is rebuilt on every tap; put it back where the user had scrolled it
+        hs.setOnScrollChangeListener((v, x, y, ox, oy) -> chipX = x);
+        final HorizontalScrollView hsf = hs;
+        hs.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                hsf.getViewTreeObserver().removeOnPreDrawListener(this);
+                hsf.scrollTo(chipX, 0);
+                return true;
+            }
+        });
 
         if ("Downloaded".equals(filter)) { renderDownloaded(c, false); return; }
         List<ContentItem> all = ReleaseTracker.libraryItems(c);
