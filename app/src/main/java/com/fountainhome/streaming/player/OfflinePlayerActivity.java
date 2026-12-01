@@ -609,8 +609,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         b.backBtn.setOnClickListener(v -> finish());
         b.shareBtn.setOnClickListener(v -> ShareHelper.shareVideo(this, item));
         b.moreBtn.setOnClickListener(v -> { showControls(false); showMoreMenu(); });
-        b.skipIntroBtn.setOnClickListener(v -> skipBy(AppPreferences.getSkipIntroSec(this)));
-        b.skipOutroBtn.setOnClickListener(v -> skipBy(AppPreferences.getSkipOutroSec(this)));
+        b.skipBtn.setOnClickListener(v -> skipBy(skipSeconds()));
         refreshSkipLabels();
         b.playBtn.setOnClickListener(v -> togglePlay());
         b.rewBtn.setOnClickListener(v -> seekBy(-seekStepMs));
@@ -923,15 +922,22 @@ public class OfflinePlayerActivity extends BaseActivity {
         scheduleHide();
     }
 
+    /** One skip button: near the start it skips the intro, near the end the outro, in between a plain jump. */
+    private int skipSeconds() {
+        long dur = player != null ? player.getDuration() : 0, pos = player != null ? player.getCurrentPosition() : 0;
+        if (dur > 0 && dur - pos < 5 * 60_000L && pos > 5 * 60_000L) return AppPreferences.getSkipOutroSec(this);
+        return AppPreferences.getSkipIntroSec(this);
+    }
+
     private void refreshSkipLabels() {
-        b.skipIntroBtn.setText("Skip intro \u00B7 " + AppPreferences.getSkipIntroSec(this) + "s");
-        b.skipOutroBtn.setText("Skip outro \u00B7 " + AppPreferences.getSkipOutroSec(this) + "s");
-        int vis = AppPreferences.getShowSkipIntro(this) ? View.VISIBLE : View.GONE;
-        b.skipIntroBtn.setVisibility(vis);
-        b.skipOutroBtn.setVisibility(vis);
+        long dur = player != null ? player.getDuration() : 0, pos = player != null ? player.getCurrentPosition() : 0;
+        String what = pos < 5 * 60_000L ? "Skip intro" : (dur > 0 && dur - pos < 5 * 60_000L ? "Skip outro" : "Skip");
+        b.skipBtn.setText(what + " \u00B7 " + skipSeconds() + "s");
+        b.skipBtn.setVisibility(AppPreferences.getShowSkipIntro(this) ? View.VISIBLE : View.GONE);
     }
 
     private void showControls(boolean autoHide) {
+        refreshSkipLabels();
         if (locked) return;
         controlsVisible = true;
         b.controls.setVisibility(View.VISIBLE);
