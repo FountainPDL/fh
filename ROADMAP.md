@@ -1,0 +1,144 @@
+# Fountain Home: Roadmap
+
+Status key: ✅ done and pushed (CI passes) · 🧪 done but untested on a real phone · 🔜 planned · 💡 idea
+
+Everything up to 1.41 builds in CI. Nothing has been run on a device by the assistant, so each ✅ below means "built and statically checked", and the testing phase (Phase 6) is how that gets confirmed.
+
+---
+
+## Where we have been
+
+### Phase 1: Foundation (up to ~1.30)
+- ✅ Native Android Java app, package `com.fountainhome.streaming`, GitHub Actions CI
+- ✅ Home, Movies, TV, Anime, Library, More pages; search; details pages
+- ✅ Hybrid anime design (AniList metadata plus scraped sources); TMDB for movies and TV
+- ✅ Built-in ExoPlayer player (seek, speed, subtitles, PiP, resume, gestures)
+- ✅ HLS download pipeline: download service, stream resolver (hidden WebView), pause/resume
+- ✅ Download options: quality, folder, Wi-Fi only, subtitle auto-download
+- ✅ Optional MP4 conversion (default off), converter rebuild and notification pause
+- ✅ Download all with presets (next episode, next 5/10/25, unseen, bookmarked)
+- ✅ Episode tracking: watched / watching / unwatched, sub/dub counts, next-episode timer
+- ✅ Skip intro/outro defaults (85 s), configurable
+- ✅ Backup and restore to a JSON file
+
+### Phase 2: Library overhaul (1.31 to 1.34)
+- ✅ Library page outside More: tabs Library / Updates / History / Upcoming, filter chips
+- ✅ Private library with PIN; local-video source
+- ✅ Movies and TV streamed in the same player as anime
+- ✅ Version shown in More and About on every release
+
+### Phase 3: Stabilisation (1.35)
+- ✅ Tracking speed, Upcoming date bug (year 58884), Library scroll retention
+- ✅ Private titles hidden everywhere else; relock after 3 minutes
+- ✅ Watch List and Offline pages replaced by Stats and Backup
+- ✅ Play downloads straight from details pages
+- ✅ Manual subtitles per episode, styled PIN pad, styled download buttons
+- ✅ Web streams through the download resolver
+
+### Phase 4: Polish batch (1.36)
+- ✅ Single-entry history per series (last episode played)
+- ✅ Storage manager replaces History in More
+- ✅ Help page inside About
+- ✅ Full-screen poster viewer (zoom, save to gallery)
+- ✅ Themes: 12 palettes, 30-step colour wheel, background tints, text size
+- ✅ Animated, colour-cycling "Fountain Home" title
+- ✅ Settings split into 7 sub-pages
+- ✅ Light-mode text fixes
+- 🧪 Converter skips out-of-order (B-frame) videos to avoid late sound
+- 🧪 Subtitles via OpenSubtitles when the Wyzie key is missing
+
+### Phase 5: Background and fixes (1.37 to 1.41)
+- 🧪 New-episode notifications (every 3 h) and optional auto-download (off by default)
+- 🧪 "Continue watching" home-screen widget
+- ✅ Private library Downloaded tab
+- ✅ Home hero text readable in light mode
+- ✅ README; static checker cleaned (0 problems)
+- ✅ Library chip row keeps its scroll position; subtitle dialog shows its options
+- 🧪 Anime subtitles from OpenSubtitles (by name and episode)
+- ✅ Skip button fix, then merged into one button (intro near start, outro near end)
+
+---
+
+## Where we are going
+
+### Phase 6: Real-device test pass (next, before any new feature)
+- 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
+- 🔜 Record each failure with title, source and steps; fix in small releases
+- 🔜 Verify Help text against the real behaviour
+- 🔜 Decide the fate of MP4 conversion (keep, improve with proper timestamp handling, or remove)
+
+### Phase 7: Reliability and quality
+- 🔜 In-app crash and error report you can share (copy or file), instead of local logs only
+- 🔜 Smarter stream-source ordering (remember which source worked for a title)
+- 🔜 Better subtitle matching for anime (season and absolute episode numbers)
+- 🔜 Real automated tests for pure logic (history, tracker, backup, subtitle parsing) in CI
+- 🔜 Clear fix for the 3 genuinely fragile areas found in testing (streams, subtitles, converter)
+- 💡 Network-quality awareness: lower default quality on slow connections
+
+### Phase 8: Discovery and library
+- 🔜 Search inside the library
+- 🔜 Search filters: genre, year, rating, type
+- 🔜 Custom lists and collections beyond Watch List and Favorites
+- 🔜 Sort options everywhere (recently added, title, rating, progress)
+- 💡 "Because you watched X" recommendations from history
+- 💡 Mark a whole season watched / unwatched in one tap
+- 💡 Ratings and short personal notes on titles
+
+### Phase 9: Player
+- 🔜 Audio-track and language selection for multi-audio videos
+- 🔜 Subtitle styling inside the player (size, colour, background, delay adjustment)
+- 🔜 Sleep timer
+- 🔜 Cast to TV (Chromecast)
+- 💡 Brightness and volume gesture indicators
+- 💡 Gesture and button layout customisation
+- 💡 Remember chosen speed and subtitle language per title
+- 💡 Player-side chapter markers when a file has them
+
+### Phase 10: Downloads
+- 🔜 Download queue controls: priority, reorder, schedule for night, storage cap
+- 🔜 Automatic clean-up rule (delete watched episodes after N days, optional)
+- 🔜 Retry rules and clearer error messages per failure type
+- 💡 Download only new episodes on charging
+- 💡 Per-title quality overrides
+
+### Phase 11: Notifications and widgets
+- 🔜 Per-title notification on/off
+- 🔜 Notification actions: "Download now", "Open"
+- 🔜 Notify before an upcoming episode airs (not only when it is out)
+- 💡 More widget sizes (Upcoming this week, Downloads progress)
+- 💡 Quiet hours for notifications
+
+### Phase 12: Data and sync
+- 🔜 Scheduled automatic backups to a folder you choose
+- 🔜 Backup includes private library with a re-set PIN prompt
+- 💡 Cross-device sync of library, history and progress (needs a small backend or a cloud file)
+- 💡 Import from other trackers (AniList, MyAnimeList lists)
+
+### Phase 13: Safety and content controls
+- 🔜 Stronger private library: biometric unlock option, hide app preview in recents
+- 🔜 Content filters: hide adult titles globally, parental PIN for settings
+- 💡 Decoy PIN that opens an empty private library
+
+### Phase 14: Accessibility and polish
+- 🔜 Full screen-reader labels and focus order pass
+- 🔜 Large touch targets audit; high-contrast theme
+- 🔜 Tablet and landscape layouts
+- 💡 Reduce-motion option (turn off the animated title and transitions)
+- 💡 Translations (start with French, Spanish, Arabic, Hausa, Yoruba, Igbo, Pidgin)
+
+### Phase 15: Release readiness
+- 🔜 Signed release builds and a stable update channel
+- 🔜 In-app "what's new" screen on update
+- 🔜 Changelog file generated per version
+- 🔜 Performance pass: startup time, list scrolling, memory on low-end phones
+- 💡 Optional update checker against GitHub releases
+
+---
+
+## Working rules (apply to every phase)
+1. Always bump `versionCode` / `versionName` and show the version in More and About.
+2. Every commit message ends with the Co-Authored-By and Claude-Session lines.
+3. When something is to be removed and rebuilt, remove it completely and rebuild it properly rather than patching around it.
+4. Avoid Room schema changes; keep small data in SharedPreferences / JSON.
+5. CI is the compiler: static checks first, push, confirm the build passes.
+6. Nothing in Phases 6 to 15 is started until asked for.
