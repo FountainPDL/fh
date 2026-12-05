@@ -1,9 +1,12 @@
-name: Build APK
+name: Build
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -41,3 +44,49 @@ jobs:
           name: FountainHome-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install
+        working-directory: windows
+        run: npm install --no-audit --no-fund
+      - name: Share the Android version
+        working-directory: windows
+        run: node scripts/sync-version.js
+      - name: Build installer and portable app
+        working-directory: windows
+        run: npx electron-builder --win nsis portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FountainHome-Windows
+          path: |
+            windows/dist/FountainHome-Setup-*.exe
+            windows/dist/FountainHome-Portable-*.exe
+          retention-days: 30
+
+  release:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Publish release for this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -o 'versionName "[^"]*"' app/build.gradle | cut -d'"' -f2)
+          cp out/FountainHome-debug/app-debug.apk "out/FountainHome-$V.apk"
+          gh release delete "v$V" --yes --cleanup-tag || true
+          gh release create "v$V" --title "Fountain Home $V" --notes "Android APK and Windows installer for version $V." \
+            "out/FountainHome-$V.apk" out/FountainHome-Windows/*.exe

@@ -19,7 +19,7 @@
                 android:text="FOUNTAIN HOME" android:textColor="?attr/fhAccent"
                 android:textSize="28sp" android:textStyle="bold" android:gravity="center" android:layout_marginBottom="4dp"/>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:id="@+id/version_text" android:text="Version 1.41  —  by FountainPDL"
+                android:id="@+id/version_text" android:text="Version 1.42  —  by FountainPDL"
                 android:textColor="?attr/fhTextDim" android:textSize="13sp" android:gravity="center" android:layout_marginBottom="16dp"/>
             <TextView android:id="@+id/help_btn" android:layout_width="match_parent" android:layout_height="48dp"
                 android:gravity="center" android:text="Help: how to use the app" android:textStyle="bold" android:textSize="15sp"

@@ -33,6 +33,12 @@ A native Android app (Java) for watching **movies, TV series and anime** with no
 - Theme: light/dark/AMOLED, 12 palettes plus a 30-step colour wheel, background tints, text size.
 - Built-in Help (About > Help).
 
+## Windows app
+
+The `windows/` folder is the Windows version (Electron). It has the same pages, player, subtitles, downloads, private library and stats, and it always shares the Android version number. CI builds an installer and a portable `.exe` on every push, and each version is published as a GitHub release; the app checks that release for updates.
+
+Run it from source: `cd windows && npm install && npm start`. Backups from the two apps are not interchangeable yet.
+
 ## Build
 
 Requirements: JDK 17 and the Android SDK (API 34).

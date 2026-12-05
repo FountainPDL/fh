@@ -7,3 +7,5 @@ local.properties
 *.log
 .DS_Store
 captures/
+node_modules/
+windows/dist/

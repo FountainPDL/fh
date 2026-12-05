@@ -59,6 +59,12 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 
 ---
 
+### Phase 5b: Windows app (1.42)
+- Electron app in `windows/`, built by CI alongside the APK and versioned from the same `versionName`.
+- Ported: browsing, details, stream resolver, hls.js player with one skip button, subtitles (OpenSubtitles incl. anime), downloads (ffmpeg), private library, stats, themes, help, update check.
+- Not yet: notifications, auto-download, widget equivalent, pause/resume downloads, cross-app backup.
+- Still to verify on a real Windows machine.
+
 ## Where we are going
 
 ### Phase 6: Real-device test pass (next, before any new feature)

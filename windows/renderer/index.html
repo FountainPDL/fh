@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: blob: file:; media-src 'self' https: http: blob: file:; connect-src https: http: blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; frame-src 'none'">
+<title>Fountain Home</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <nav id="side">
+    <div id="brand" class="brand chroma">Fountain Home</div>
+    <button class="nav" data-go="home"><span>⌂</span>Home</button>
+    <button class="nav" data-go="movies"><span>▦</span>Movies</button>
+    <button class="nav" data-go="tv"><span>▭</span>TV Shows</button>
+    <button class="nav" data-go="anime"><span>★</span>Anime</button>
+    <button class="nav" data-go="library"><span>❏</span>Library</button>
+    <button class="nav" data-go="downloads"><span>⇩</span>Downloads <i id="dlBadge" class="badge" hidden></i></button>
+    <button class="nav" data-go="more"><span>≡</span>More</button>
+    <div class="grow"></div>
+    <div id="verLine" class="ver"></div>
+  </nav>
+  <main id="main">
+    <header id="top">
+      <button id="backBtn" class="icon" title="Back (Alt+Left)">‹</button>
+      <form id="searchForm"><input id="q" type="search" placeholder="Search movies, TV and anime"><button class="icon" title="Search">⌕</button></form>
+      <div id="updateBanner" hidden></div>
+    </header>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="player" hidden></div>
+<div id="modal" hidden></div>
+<div id="toasts"></div>
+<script src="../node_modules/hls.js/dist/hls.min.js"></script>
+<script src="api.js"></script>
+<script src="state.js"></script>
+<script src="ui.js"></script>
+<script src="views.js"></script>
+<script src="settings.js"></script>
+<script src="player.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
