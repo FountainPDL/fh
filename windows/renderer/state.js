@@ -17,6 +17,7 @@ function merge(base, over) {
   const out = Array.isArray(base) ? base.slice() : Object.assign({}, base);
   for (const k of Object.keys(over || {})) {
     if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base && typeof base[k] === 'object' && !Array.isArray(base[k])) out[k] = merge(base[k], over[k]);
+    else if (base && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && !(over[k] && typeof over[k] === 'object')) continue; // keep defaults if a saved value has the wrong shape
     else out[k] = over[k];
   }
   return out;

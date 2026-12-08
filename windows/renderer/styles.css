@@ -84,6 +84,7 @@ h2 { font-size: 18px; margin: 28px 0 12px; }
 .hero .meta { color: #ddd; margin-bottom: 10px; }
 .hero p { color: #e4e4e4; line-height: 1.5; max-height: 4.5em; overflow: hidden; }
 .hero .acts { display: flex; gap: 10px; margin-top: 14px; }
+.hero .btn:not(.primary) { background: #ffffff2e; color: #fff; backdrop-filter: blur(6px); }
 .dots { position: absolute; z-index: 2; right: 24px; bottom: 20px; display: flex; gap: 7px; }
 .dots i { width: 9px; height: 9px; border-radius: 50%; background: #fff6; cursor: pointer; }
 .dots i.on { width: 26px; border-radius: 6px; background: #fff; }
