@@ -75,6 +75,10 @@ public class DownloadsFragment extends Fragment {
             return new VH(ItemDownloadBinding.inflate(LayoutInflater.from(p.getContext()), p, false));
         }
 
+        private String sz(ItemDownloadBinding x, DownloadItem d) {
+            String n = com.fountainhome.streaming.download.DownloadManager2.sizeNote(x.getRoot().getContext(), d);
+            return n.isEmpty() ? "" : "  \u00B7  " + n;
+        }
         @Override public void onBindViewHolder(@NonNull VH h, int pos) {
             DownloadItem d = items.get(pos);
             ItemDownloadBinding x = h.b;
@@ -86,10 +90,10 @@ public class DownloadsFragment extends Fragment {
             String sub;
             if (failed) sub = "Failed" + (d.error != null && !d.error.isEmpty() ? ": " + d.error : "");
             else if (DownloadItem.PAUSED.equals(d.status)) sub = "Paused" + (d.progress > 0 ? " at " + d.progress + "%" : "")
-                + (d.error != null && !d.error.isEmpty() ? " \u2014 " + d.error : "");
+                + sz(x, d) + (d.error != null && !d.error.isEmpty() ? " \u2014 " + d.error : "");
             else if (DownloadItem.QUEUED.equals(d.status)) sub = "Waiting…";
             else if (DownloadItem.RESOLVING.equals(d.status)) sub = "Finding a source…";
-            else sub = "Downloading  " + d.progress + "%";
+            else sub = "Downloading  " + d.progress + "%" + sz(x, d);
             x.subtitle.setText(sub);
             x.subtitle.setTextColor(failed ? ThemeManager.color(x.subtitle.getContext(), R.attr.fhDanger) : ThemeManager.color(x.subtitle.getContext(), R.attr.fhTextDim));
 

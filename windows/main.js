@@ -344,15 +344,15 @@ function runFfmpeg(item, input, headers, outFile) {
         const d = s.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
         if (d) dur = (+d[1]) * 3600 + (+d[2]) * 60 + parseFloat(d[3]);
       }
+      const sz = s.match(/size=\s*(\d+)\s*[kK]i?B/);
+      if (sz) item.sizeNow = parseInt(sz[1], 10) * 1024;
       const t = s.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g);
       if (t && dur) {
         const m = t[t.length - 1].match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
         const cur = (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]);
         const pct = Math.max(0, Math.min(99, Math.round((cur / dur) * 100)));
-        if (pct !== item.progress) update(item, { progress: pct });
+        if (pct !== item.progress) update(item, { progress: pct, sizeNow: item.sizeNow || 0 });
       }
-      const sz = s.match(/size=\s*(\d+)\s*kB/);
-      if (sz) item.sizeNow = parseInt(sz[1], 10) * 1024;
     });
     proc.on('error', (e) => reject(e));
     proc.on('close', (code) => {

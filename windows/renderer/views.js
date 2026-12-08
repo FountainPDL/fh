@@ -170,17 +170,42 @@ PAGES.anime = async (args) => {
   return wrap;
 };
 
-PAGES.search = async (args) => {
+PAGES.search = async (args, alive) => {
   const q = args.q;
-  const [m, a] = await Promise.all([
-    tmdbList('search/multi', null, { query: q }).catch(() => []),
-    animeSearch(q).catch(() => [])
-  ]);
-  remember([].concat(m, a));
   const wrap = document.createElement('div');
-  wrap.innerHTML = '<h1>Results for “' + esc(q) + '”</h1>' +
-    (m.length ? '<h2>Movies and TV</h2>' + gridHtml(visible(m)) : '') + (a.length ? '<h2>Anime</h2>' + gridHtml(visible(a)) : '') +
-    (!m.length && !a.length ? '<div class="empty">Nothing found.</div>' : '');
+  wrap.innerHTML = '<h1>Results for “' + esc(q) + '”</h1><div class="grid" id="sGrid"></div><div class="empty" id="sNote">Searching…</div>';
+  const grid = wrap.querySelector('#sGrid'), note = wrap.querySelector('#sNote');
+  const seen = new Set();
+  let page = 0, tmdbMore = true, animeMore = true, busy = false, total = 0;
+  const scroller = $('#view');
+  async function more() {
+    if (busy || !(tmdbMore || animeMore)) return;
+    busy = true;
+    const p = page + 1;
+    const [m, a] = await Promise.all([
+      tmdbMore ? tmdb('search/multi', { query: q, page: p }).then((d) => { tmdbMore = p < (d.total_pages || 1); return (d.results || []).map((r) => normTmdb(r)).filter((x) => x && x.poster); }).catch(() => { tmdbMore = false; return []; }) : [],
+      animeMore ? animeSearchPage(q, p).then((r) => { animeMore = r.more; return r.items; }).catch(() => { animeMore = false; return []; }) : []
+    ]);
+    if (!alive()) { busy = false; return; }
+    page = p;
+    const fresh = [].concat(m, a).filter((i) => { const k = i.type + ':' + i.id; if (seen.has(k)) return false; seen.add(k); return true; });
+    remember(fresh);
+    const vis = visible(fresh);
+    total += vis.length;
+    grid.insertAdjacentHTML('beforeend', vis.map((i) => card(i, null)).join(''));
+    busy = false;
+    note.textContent = total ? (tmdbMore || animeMore ? 'Loading more…' : 'End of results') : (tmdbMore || animeMore ? 'Searching…' : 'Nothing found.');
+    if (!(tmdbMore || animeMore)) note.classList.add('small');
+    check();
+  }
+  function check() {
+    if (!scroller.contains(wrap)) return;
+    if (!(tmdbMore || animeMore)) return;
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 700) more();
+  }
+  const onScroll = () => { if (!scroller.contains(wrap)) { scroller.removeEventListener('scroll', onScroll); return; } check(); };
+  scroller.addEventListener('scroll', onScroll);
+  setTimeout(more, 0);
   return wrap;
 };
 
@@ -269,7 +294,7 @@ PAGES['details:after'] = (v, args, alive) => {
     if (it.type === 'movie') {
       const p = getProg(it, 1, 1);
       resume = '<button class="btn primary" data-play>▶ ' + (p && p.pos > 10 && !p.watched ? 'Resume' : 'Play') + '</button>' +
-        (dlFile(it, 1, 1) ? '<span class="btn" style="cursor:default">✓ Downloaded</span>' : '<button class="btn" data-dl>⇩ Download</button>');
+        '';
     } else if (last) {
       resume = '<button class="btn primary" data-cont>▶ Continue ' + (it.type === 'anime' ? 'E' + last.episode : 'S' + last.season + ' E' + last.episode) + '</button>';
     }
@@ -292,6 +317,7 @@ PAGES['details:after'] = (v, args, alive) => {
   drawActs();
   const body = $('#dbody', v);
   if (it.type === 'tv') drawTv(body, it, alive);
+  else if (it.type === 'movie') drawMovie(body, it);
   else if (it.type === 'anime') drawAnime(body, it);
   if (it.similar && it.similar.length) { remember(it.similar); body.insertAdjacentHTML('beforeend', rowHtml('More like this', visible(it.similar))); }
 };
@@ -328,6 +354,13 @@ function wireEp(row, it, s, e, title) {
     else if (act === 'subs') subtitleMenu(it, s, e);
   };
   paintEp(row, it, s, e, title);
+}
+
+function drawMovie(body, it) {
+  body.insertAdjacentHTML('afterbegin', '<h2>Movie</h2><div class="eps" id="eps"></div>');
+  const row = h('<div class="ep"><div class="num">▶</div><div class="still" style="background-image:url(\'' + esc(it.backdrop || it.poster) + '\')"><div class="bar" style="position:absolute;left:0;right:0;bottom:0"><i style="width:0"></i></div></div><div class="body"><div class="t">' + esc(it.title) + '</div><div class="small">' + esc([it.year, it.runtime ? it.runtime + ' min' : ''].filter(Boolean).join(' · ')) + '</div></div><div class="tools"></div></div>');
+  $('#eps', body).appendChild(row);
+  wireEp(row, it, 1, 1, '');
 }
 
 async function drawTv(body, it, alive) {
@@ -487,7 +520,7 @@ function downloadsListHtml(privOnly) {
   return items.map((d) => {
     const label = d.type === 'movie' ? 'Movie' : d.type === 'anime' ? 'Episode ' + d.episode : 'S' + d.season + ' E' + d.episode;
     const active = ['queued', 'resolving', 'downloading'].includes(d.status);
-    const status = d.status === 'done' ? fmtSize(d.size || 0) : d.status === 'failed' ? 'Failed: ' + esc(d.error || '') : d.status === 'cancelled' ? 'Cancelled' : d.status === 'queued' ? 'Waiting…' : d.status === 'resolving' ? esc(d.note || 'Finding a stream…') : d.progress + '%';
+    const status = d.status === 'done' ? fmtSize(d.size || 0) : d.status === 'failed' ? 'Failed: ' + esc(d.error || '') : d.status === 'cancelled' ? 'Cancelled' : d.status === 'queued' ? 'Waiting…' : d.status === 'resolving' ? esc(d.note || 'Finding a stream…') : d.progress + '%' + (d.sizeNow ? ' · ' + fmtSize(d.sizeNow) + (d.progress >= 3 ? ' of about ' + fmtSize(Math.round(d.sizeNow * 100 / d.progress)) : '') : '');
     return '<div class="dl" data-k="' + esc(d.key) + '"><div class="pic" style="background-image:url(\'' + esc(d.poster) + '\')"></div><div class="grow"><div class="lt" style="font-weight:600">' + esc(d.title) + '</div><div class="small">' + esc(label) + (d.epTitle && d.type === 'tv' ? ' · ' + esc(d.epTitle) : '') + ' · ' + status + '</div>' +
       (active ? '<div class="bar"><i style="width:' + (d.progress || 0) + '%"></i></div>' : '') + '</div>' +
       (d.status === 'done' ? '<button class="btn small primary" data-a="play">▶ Play</button><button class="btn small" data-a="show">Folder</button><button class="btn small" data-a="subs">CC</button><button class="btn small danger" data-a="del">Delete</button>' : '') +

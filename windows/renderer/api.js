@@ -96,6 +96,11 @@ async function animeSearch(text) {
   const q = 'query($s:String){Page(page:1,perPage:24){media(search:$s,type:ANIME,isAdult:false){' + ANI_FIELDS + '}}}';
   return (await gql(q, { s: text })).Page.media.map(normAnime).filter((x) => x.poster);
 }
+async function animeSearchPage(text, page) {
+  const q = 'query($s:String,$p:Int){Page(page:$p,perPage:24){pageInfo{hasNextPage}media(search:$s,type:ANIME,isAdult:false){' + ANI_FIELDS + '}}}';
+  const d = (await gql(q, { s: text, p: page })).Page;
+  return { items: d.media.map(normAnime).filter((x) => x.poster), more: !!(d.pageInfo && d.pageInfo.hasNextPage) };
+}
 async function animeById(id) {
   const q = 'query($id:Int){Media(id:$id,type:ANIME){' + ANI_FIELDS + '}}';
   return normAnime((await gql(q, { id })).Media);

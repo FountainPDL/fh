@@ -38,6 +38,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
     @Override public void onBindViewHolder(@NonNull VH h, int pos) {
         Models.Episode ep = eps.get(pos);
         int num = ep.episode_number > 0 ? ep.episode_number : pos + 1;
+        final boolean movie = "movie".equals(type);
         h.num.setText("E" + num);
         h.title.setText(ep.name != null ? ep.name : "Episode " + num);
         if (ep.overview != null && !ep.overview.isEmpty()) {
@@ -57,7 +58,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         boolean seen = EpisodeTracker.isWatched(ctx, tmdbId, type, season, num);
         boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
         h.title.setAlpha(seen ? 0.45f : 1f);
-        h.num.setText((mark ? "\u2605 E" : seen ? "\u2713 E" : "E") + num);
+        h.num.setText(movie ? (seen ? "\u2713" : "\u25B6") : (mark ? "\u2605 E" : seen ? "\u2713 E" : "E") + num);
         h.playArea.setOnClickListener(v -> {
             // already downloaded: play the file right here, no internet needed
             DownloadItem done = downloaded ? DownloadManager2.completed(ctx, tmdbId, type, season, num) : null;
@@ -82,14 +83,15 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         final boolean seen = EpisodeTracker.isWatched(ctx, tmdbId, type, season, num);
         final boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
         final DownloadItem dl = DownloadManager2.completed(ctx, tmdbId, type, season, num);
+        final boolean movie = "movie".equals(type);
         java.util.List<String> o = new java.util.ArrayList<>();
         o.add(seen ? "Mark as not watched" : "Mark as watched");
-        o.add("Mark previous episodes as watched");
-        o.add(mark ? "Remove bookmark" : "Bookmark episode");
+        if (!movie) { o.add("Mark previous episodes as watched"); o.add(mark ? "Remove bookmark" : "Bookmark episode"); }
         if (dl != null) { o.add("Subtitles\u2026"); o.add("Delete download"); }
-        new androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle("Episode " + num).setItems(o.toArray(new String[0]), (d, w) -> {
-            if (w == 3) { com.fountainhome.streaming.ui.SubtitleDialog.show(ctx, dl); return; }
-            if (w == 4) {
+        final int subAt = movie ? 1 : 3, delAt = movie ? 2 : 4;
+        new androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle(movie ? "Movie" : "Episode " + num).setItems(o.toArray(new String[0]), (d, w) -> {
+            if (w == subAt && dl != null) { com.fountainhome.streaming.ui.SubtitleDialog.show(ctx, dl); return; }
+            if (w == delAt && dl != null) {
                 new androidx.appcompat.app.AlertDialog.Builder(ctx).setMessage("Delete the downloaded file?")
                     .setPositiveButton("Delete", (x, y) -> { DownloadManager2.delete(ctx.getApplicationContext(), dl); notifyDataSetChanged(); })
                     .setNegativeButton("Cancel", null).show();

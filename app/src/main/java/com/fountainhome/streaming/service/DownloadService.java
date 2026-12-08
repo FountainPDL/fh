@@ -347,8 +347,8 @@ public class DownloadService extends Service {
                     @Override public void onProgress(int pct) {
                         if (pct == last) return;
                         last = pct;
-                        dao.setProgress(id, pct);
-                        notifyProgress(id, label, pct + "%", pct, false);
+                        dao.setProgress(id, pct); it.progress = pct;
+                        notifyProgress(id, label, pct + "%" + sizeSuffix(it), pct, false);
                     }
                     @Override public boolean isCancelled() { return cancelled.contains(id) || paused.contains(id); }
                 });
@@ -534,6 +534,11 @@ public class DownloadService extends Service {
         } catch (Throwable ignored) { }
     }
 
+    private String sizeSuffix(DownloadItem d) {
+        d.progress = Math.max(d.progress, 0);
+        String n = DownloadManager2.sizeNote(this, d);
+        return n.isEmpty() ? "" : " \u00B7 " + n;
+    }
     private Notification progressNotif(String title, String text, int pct) { return progressNotif(title, text, pct, -1); }
 
     private Notification progressNotif(String title, String text, int pct, int id) {

@@ -2,12 +2,106 @@ package com.fountainhome.streaming.ui.viewmodel;
 import android.app.Application;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.*;
+import com.fountainhome.streaming.anime.AniListClient;
 import com.fountainhome.streaming.api.*;
 import java.util.*;
 import retrofit2.*;
+
+/** Search that keeps going: every call to loadMore() fetches the next page of movies/TV and of anime. */
 public class SearchViewModel extends AndroidViewModel {
-    private final MutableLiveData<List<ContentItem>>results=new MutableLiveData<>();
-    public SearchViewModel(@NonNull Application app){super(app);}
-    public void search(String q){TMDBClient.get().search(q,1).enqueue(new Callback<Models.PagedResponse<Models.SearchResult>>(){public void onResponse(@NonNull Call<Models.PagedResponse<Models.SearchResult>>c,@NonNull Response<Models.PagedResponse<Models.SearchResult>>r){if(r.isSuccessful()&&r.body()!=null){List<ContentItem>l=new ArrayList<>();if(r.body().results!=null)for(Models.SearchResult sr:r.body().results){if("person".equals(sr.media_type))continue;ContentItem ci=new ContentItem();ci.id=sr.id;ci.title=sr.title;ci.name=sr.name;ci.posterPath=sr.poster_path;ci.mediaType=sr.media_type!=null?sr.media_type:"movie";ci.rating=sr.vote_average;l.add(ci);}results.postValue(l);}}public void onFailure(@NonNull Call<Models.PagedResponse<Models.SearchResult>>c,@NonNull Throwable t){}});}
-    public LiveData<List<ContentItem>>getResults(){return results;}
+    private final MutableLiveData<List<ContentItem>> results = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> loading = new MutableLiveData<>(false);
+    private final List<ContentItem> all = new ArrayList<>();
+    private final Set<String> seen = new HashSet<>();
+    private String query = "";
+    private int page = 0, gen = 0;
+    private boolean tmdbMore = true, animeMore = true, busy = false;
+
+    public SearchViewModel(@NonNull Application app) { super(app); }
+
+    public void search(String q) {
+        if (q.equals(query) && (busy || !all.isEmpty())) return;
+        query = q; gen++; page = 0; tmdbMore = true; animeMore = true; busy = false;
+        all.clear(); seen.clear();
+        loadMore();
+        results.setValue(new ArrayList<>());
+    }
+
+    public boolean hasMore() { return tmdbMore || animeMore; }
+    public boolean isBusy() { return busy; }
+
+    public void loadMore() {
+        if (busy || !hasMore() || query.isEmpty()) return;
+        busy = true; loading.postValue(true);
+        final int g = gen, p = page + 1;
+        final List<ContentItem> got = new ArrayList<>();
+        final int[] pending = { (tmdbMore ? 1 : 0) + (animeMore ? 1 : 0) };
+        final Runnable done = () -> {
+            synchronized (pending) {
+                if (--pending[0] > 0) return;
+            }
+            if (g != gen) return;
+            page = p;
+            for (ContentItem ci : got) {
+                String k = ci.mediaType + ":" + ci.id;
+                if (seen.add(k)) all.add(ci);
+            }
+            busy = false; loading.postValue(false);
+            results.postValue(new ArrayList<>(all));
+            // an empty page with more pages still left: keep going so the list never stalls
+            if (got.isEmpty() && hasMore()) loadMore();
+        };
+        if (tmdbMore) {
+            TMDBClient.get().search(query, p).enqueue(new Callback<Models.PagedResponse<Models.SearchResult>>() {
+                public void onResponse(@NonNull Call<Models.PagedResponse<Models.SearchResult>> c, @NonNull Response<Models.PagedResponse<Models.SearchResult>> r) {
+                    if (g == gen) {
+                        Models.PagedResponse<Models.SearchResult> body = r.body();
+                        if (r.isSuccessful() && body != null) {
+                            synchronized (got) {
+                                if (body.results != null) for (Models.SearchResult sr : body.results) {
+                                    if ("person".equals(sr.media_type)) continue;
+                                    ContentItem ci = new ContentItem();
+                                    ci.id = sr.id; ci.title = sr.title; ci.name = sr.name; ci.posterPath = sr.poster_path;
+                                    ci.mediaType = sr.media_type != null ? sr.media_type : "movie"; ci.rating = sr.vote_average;
+                                    got.add(ci);
+                                }
+                            }
+                            tmdbMore = p < body.total_pages;
+                        } else tmdbMore = false;
+                    }
+                    done.run();
+                }
+                public void onFailure(@NonNull Call<Models.PagedResponse<Models.SearchResult>> c, @NonNull Throwable t) {
+                    if (g == gen) tmdbMore = false;
+                    done.run();
+                }
+            });
+        }
+        if (animeMore) {
+            AniListClient.search(query, p, new AniListClient.Callback<List<AniListClient.AnimeItem>>() {
+                public void onSuccess(List<AniListClient.AnimeItem> r) {
+                    if (g == gen) {
+                        synchronized (got) {
+                            for (AniListClient.AnimeItem a : r) {
+                                ContentItem ci = new ContentItem();
+                                ci.id = a.id; ci.mediaType = "anime"; ci.title = a.displayTitle();
+                                ci.posterPath = a.coverImage; ci.backdropPath = a.bannerImage;
+                                ci.rating = a.averageScore / 10.0; ci.isAnime = true;
+                                got.add(ci);
+                            }
+                        }
+                        animeMore = r.size() >= 20;
+                    }
+                    done.run();
+                }
+                public void onError(String e) {
+                    if (g == gen) animeMore = false;
+                    done.run();
+                }
+            });
+        }
+    }
+
+    public LiveData<List<ContentItem>> getResults() { return results; }
+    public LiveData<Boolean> getLoading() { return loading; }
 }

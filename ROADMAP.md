@@ -65,6 +65,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Not yet: notifications, auto-download, widget equivalent, pause/resume downloads, cross-app backup.
 - Still to verify on a real Windows machine.
 
+### Phase 5c: Search and downloads (1.43)
+- Search keeps loading as you scroll until every match is shown (movies, TV and anime), on Android and Windows.
+- Downloads show the size so far and an estimated total.
+- Movie pages use the same row layout as series; the Save button matches its neighbours.
+
 ## Where we are going
 
 ### Phase 6: Real-device test pass (next, before any new feature)

@@ -1,7 +1,7 @@
 package com.fountainhome.streaming.api;
 import java.util.List;
 public class Models {
-    public static class PagedResponse<T>{public int page;public List<T>results;}
+    public static class PagedResponse<T>{public int page,total_pages;public List<T>results;}
     public static class MovieResult{public int id;public String title,overview,poster_path,backdrop_path,release_date;public double vote_average;}
     public static class TVResult{public int id;public String name,overview,poster_path,backdrop_path,first_air_date;public double vote_average;}
     public static class SearchResult{public String media_type;public int id;public String title,name,poster_path,backdrop_path,overview,release_date,first_air_date;public double vote_average;}

@@ -34,6 +34,28 @@ public class DownloadManager2 {
         return d != null && DownloadItem.COMPLETED.equals(d.status) && d.localPath != null && new File(d.localPath).isFile();
     }
 
+    /** Bytes written so far for a running download (partial and joined files in its folder), or 0. */
+    public static long partialBytes(Context c, DownloadItem d) {
+        try {
+            File dir = new File(offlineRoot(c), safeName(d.title));
+            String base = "movie".equals(d.type) ? safeName(d.title) : String.format("S%02dE%02d", d.season, d.episode);
+            File[] fs = dir.listFiles();
+            if (fs == null) return 0;
+            long n = 0;
+            for (File f : fs) if (f.getName().startsWith(base)) n += f.length();
+            return n;
+        } catch (Throwable t) { return 0; }
+    }
+
+    /** "312 MB of about 740 MB" once there is enough progress to estimate the total. */
+    public static String sizeNote(Context c, DownloadItem d) {
+        long n = partialBytes(c, d);
+        if (n <= 0) return "";
+        String a = android.text.format.Formatter.formatShortFileSize(c, n);
+        if (d.progress >= 3 && d.progress < 100) return a + " of about " + android.text.format.Formatter.formatShortFileSize(c, n * 100 / d.progress);
+        return a;
+    }
+
     /** The finished download of this movie or episode, or null. */
     public static DownloadItem completed(Context c, int tmdbId, String type, int season, int episode) {
         DownloadItem d = AppDatabase.get(c).downloadDao().find(tmdbId, type, norm(type, season), norm(type, episode));
