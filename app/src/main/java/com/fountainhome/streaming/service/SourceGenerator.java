@@ -9,7 +9,7 @@ public class SourceGenerator {
 
     /** Server names offered for movies and TV (the labels used by getMovieSources / getTVSources). */
     public static final String[] SERVER_NAMES = {
-        "VidSrc", "VidLink", "VidRock", "VIDEASY", "VidFast", "VidKing", "111Movies", "Peachify",
+        "VidSrc", "VidLink", "VidCore", "VidRock", "VIDEASY", "VidFast", "VidKing", "111Movies", "Peachify",
         "SuperFlix", "VidNest", "2Embed", "AutoEmbed", "SuperEmbed VIP", "SuperEmbed"
     };
 
@@ -30,11 +30,12 @@ public class SourceGenerator {
     public static List<Source> getMovieSources(String imdbId, int tmdbId) {
         List<Source> l = new ArrayList<>();
         boolean has = imdbId != null && !imdbId.isEmpty();
-        l.add(new Source("https://vsembed.ru/embed/movie?tmdb=" + tmdbId, "VidSrc"));
+        l.add(new Source("https://vidsrc.sh/embed/movie/" + tmdbId, "VidSrc"));
         l.add(new Source("https://vidlink.pro/movie/" + tmdbId, "VidLink"));
+        l.add(new Source("https://vidcore.net/movie/" + tmdbId + "?autoPlay=true", "VidCore"));
         l.add(new Source("https://vidrock.ru/movie/" + tmdbId, "VidRock"));
         l.add(new Source("https://player.videasy.net/movie/" + tmdbId, "VIDEASY"));
-        l.add(new Source("https://vidfast.pro/movie/" + tmdbId, "VidFast"));
+        l.add(new Source("https://vidfast.vc/movie/" + tmdbId, "VidFast"));
         l.add(new Source("https://www.vidking.net/embed/movie/" + tmdbId, "VidKing"));
         l.add(new Source("https://111movies.net/movie/" + tmdbId, "111Movies"));
         l.add(new Source("https://peachify.pro/embed/movie/" + tmdbId, "Peachify"));
@@ -54,11 +55,12 @@ public class SourceGenerator {
     public static List<Source> getTVSources(String imdbId, int tmdbId, int s, int e) {
         List<Source> l = new ArrayList<>();
         boolean has = imdbId != null && !imdbId.isEmpty();
-        l.add(new Source("https://vsembed.ru/embed/tv?tmdb=" + tmdbId + "&season=" + s + "&episode=" + e, "VidSrc"));
+        l.add(new Source("https://vidsrc.sh/embed/tv/" + tmdbId + "/" + s + "/" + e, "VidSrc"));
         l.add(new Source("https://vidlink.pro/tv/" + tmdbId + "/" + s + "/" + e, "VidLink"));
+        l.add(new Source("https://vidcore.net/tv/" + tmdbId + "/" + s + "/" + e + "?autoPlay=true", "VidCore"));
         l.add(new Source("https://vidrock.ru/tv/" + tmdbId + "/" + s + "/" + e, "VidRock"));
         l.add(new Source("https://player.videasy.net/tv/" + tmdbId + "/" + s + "/" + e, "VIDEASY"));
-        l.add(new Source("https://vidfast.pro/tv/" + tmdbId + "/" + s + "/" + e, "VidFast"));
+        l.add(new Source("https://vidfast.vc/tv/" + tmdbId + "/" + s + "/" + e, "VidFast"));
         l.add(new Source("https://www.vidking.net/embed/tv/" + tmdbId + "/" + s + "/" + e, "VidKing"));
         l.add(new Source("https://111movies.net/tv/" + tmdbId + "/" + s + "/" + e, "111Movies"));
         l.add(new Source("https://peachify.pro/embed/tv/" + tmdbId + "/" + s + "/" + e, "Peachify"));

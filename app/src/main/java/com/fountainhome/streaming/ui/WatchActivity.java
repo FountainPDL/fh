@@ -63,9 +63,9 @@ public class WatchActivity extends BaseActivity {
         populateMeta(ci);
         if(ci.overview!=null){b.overviewText.setText(ci.overview);b.overviewText.setVisibility(View.VISIBLE);}
         if("tv".equals(type))loadNextEpisode();
-        if("movie".equals(type))setupMovieRow(ci);
-        if("tv".equals(type)){b.tvSection.setVisibility(View.VISIBLE);setupSeasons(WatchViewModel.releasedSeasons(ci));vm.loadSeason(tmdbId,selSeason);b.epSearchBar.setVisibility(View.VISIBLE);b.epSearchBar.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int t){}public void onTextChanged(CharSequence s,int a,int b,int c){filterEps(s.toString());}public void afterTextChanged(Editable s){}});}else b.tvSection.setVisibility(View.GONE);
-        String[]srcs={"VidSrc","VidLink","VidRock","VIDEASY","VidFast","VidKing","111Movies","Peachify","SuperFlix","VidNest","2Embed","AutoEmbed","SuperEmbed VIP","SuperEmbed"};
+        if(!"tv".equals(type)){try{setupMovieRow(ci);}catch(Throwable t){android.util.Log.w("Watch","movie row",t);}}
+        if("tv".equals(type)){b.tvSection.setVisibility(View.VISIBLE);setupSeasons(WatchViewModel.releasedSeasons(ci));vm.loadSeason(tmdbId,selSeason);b.epSearchBar.setVisibility(View.VISIBLE);b.epSearchBar.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int t){}public void onTextChanged(CharSequence s,int a,int b,int c){filterEps(s.toString());}public void afterTextChanged(Editable s){}});}
+        String[]srcs={"VidSrc","VidLink","VidCore","VidRock","VIDEASY","VidFast","VidKing","111Movies","Peachify","SuperFlix","VidNest","2Embed","AutoEmbed","SuperEmbed VIP","SuperEmbed"};
         ArrayAdapter<String>sa=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,srcs);sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);b.sourceSpinner.setAdapter(sa);
         String pref=AppPreferences.getSource(this);for(int i=0;i<srcs.length;i++)if(srcs[i].equals(pref)){b.sourceSpinner.setSelection(i);break;}
         b.sourceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?>p,View v,int pos,long id){AppPreferences.setSource(WatchActivity.this,srcs[pos]);}public void onNothingSelected(AdapterView<?>p){}});
@@ -88,7 +88,7 @@ public class WatchActivity extends BaseActivity {
         android.view.ViewParent sp=b.seasonButtonsContainer.getParent();if(sp instanceof View)((View)sp).setVisibility(View.GONE);
         Models.Episode e=new Models.Episode();e.episode_number=1;e.name=ci.displayTitle();e.runtime=ci.runtime;e.still_path=ci.backdropPath!=null?ci.backdropPath:ci.posterPath;
         eps=new ArrayList<>();eps.add(e);
-        EpisodeAdapter a=new EpisodeAdapter(eps,(ep,num)->openPlayer(ci),(ep,num)->startDownload(ci,1,1),tmdbId,type,1,this);
+        EpisodeAdapter a=new EpisodeAdapter(eps,(ep,num)->openPlayer(ci),(ep,num)->startDownload(ci,1,1),tmdbId,"movie",1,this);
         b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));b.episodeListRv.setAdapter(a);
     }
     private void filterEps(String q){filteredEps.clear();if(q.isEmpty()){filteredEps.addAll(eps);}else{try{int n=Integer.parseInt(q.trim());for(Models.Episode ep:eps)if(ep.episode_number==n||String.valueOf(ep.episode_number).contains(q.trim()))filteredEps.add(ep);}catch(Exception e){for(Models.Episode ep:eps)if(ep.name!=null&&ep.name.toLowerCase().contains(q.toLowerCase()))filteredEps.add(ep);}}populateEps(filteredEps);}

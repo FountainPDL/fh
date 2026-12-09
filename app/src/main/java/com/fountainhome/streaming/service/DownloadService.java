@@ -56,7 +56,7 @@ public class DownloadService extends Service {
 
     private static final String CHANNEL = "fh_downloads";
     private static final int FG_ID = 4242;
-    private static final int RESOLVE_TIMEOUT_MS = 20000;
+    private static final int RESOLVE_TIMEOUT_MS = 15000;
     private static final int MAX_SERVERS = 8;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -313,7 +313,8 @@ public class DownloadService extends Service {
             StreamResolver.Found found = resolveBlocking(id, embed);
             sc = stop(dao, it);
             if (sc >= 0) return sc;
-            if (found == null) continue;
+            if (found == null) { SourceHealth.bad(this, embed); continue; }
+            SourceHealth.good(this, embed);
 
             try {
                 if (attempt(dao, it, id, label, found)) return R_DONE;
@@ -433,8 +434,7 @@ public class DownloadService extends Service {
         }
         String pref = "anime".equals(it.type) ? AppPreferences.getAnimeSource(this) : AppPreferences.getSource(this);
         List<String> out = new ArrayList<>();
-        for (SourceGenerator.Source s : list) if (s.label.startsWith(pref)) out.add(s.url);
-        for (SourceGenerator.Source s : list) if (!s.label.startsWith(pref)) out.add(s.url);
+        for (SourceGenerator.Source s : SourceHealth.order(this, list, pref)) out.add(s.url);
         return out;
     }
 

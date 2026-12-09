@@ -226,7 +226,7 @@ async function startDownload(it, s, e, epTitle) {
   const q = S.settings.dl.quality;
   const req = {
     key: dlKey(it, s, e), type: it.type, id: it.id, title: it.title, poster: it.poster, season: it.type === 'movie' ? 0 : s, episode: it.type === 'movie' ? 0 : e, epTitle: epTitle || '',
-    embedUrls: sourcesFor(detail, s, e), dir: S.settings.dl.dir || info.videos,
+    embedUrls: byHealth(sourcesFor(detail, s, e)), dir: S.settings.dl.dir || info.videos,
     maxHeight: q === 'best' ? 0 : parseInt(q, 10) || 0, parallel: S.settings.dl.parallel,
     subs: { on: S.settings.dl.subs, type: it.type, tmdbId: it.id, imdbId: detail.imdbId || '', title: it.title, season: s, episode: e, lang: S.settings.sub.lang }
   };

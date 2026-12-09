@@ -70,6 +70,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Downloads show the size so far and an estimated total.
 - Movie pages use the same row layout as series; the Save button matches its neighbours.
 
+### Phase 5d: Source refresh (1.44)
+- VidSrc moved to vidsrc.sh with path-style URLs; VidFast to vidfast.vc; VidCore added. VidLink and Videasy checked, unchanged.
+- Servers that fail are remembered for 3 hours and tried last, so a dead server no longer slows every play and download.
+- Fixed the movie page hiding its episode-style row.
+
 ## Where we are going
 
 ### Phase 6: Real-device test pass (next, before any new feature)

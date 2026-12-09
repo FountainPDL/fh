@@ -60,7 +60,7 @@ async function startPlay(it, s, e, epTitle) {
   const full = await fullItem(it);
   if (token !== playToken) return;
   P.full = full;
-  const sources = sourcesFor(full, s, e);
+  const sources = byHealth(sourcesFor(full, s, e));
   const sec = S.settings.stream.timeoutSec * 1000;
   for (let i = 0; i < sources.length; i++) {
     if (token !== playToken) return;
@@ -69,7 +69,9 @@ async function startPlay(it, s, e, epTitle) {
     let found = null;
     try { found = await window.fh.resolve(sources[i].url, sec); } catch (err) { found = null; }
     if (token !== playToken) return;
+    if (!found || !found.url) markServer(sources[i].url, true);
     if (found && found.url) {
+      markServer(sources[i].url, false);
       S.settings.stream.last = sources[i].label; save();
       return begin({ kind: 'stream', url: found.url, headers: found.headers, subs: found.subs || [], server: sources[i].label });
     }
@@ -364,4 +366,18 @@ function closePlayer(silent) {
   el.hidden = true; el.innerHTML = '';
   P = null;
   if (!silent) { const cur = stack[stack.length - 1]; if (cur) paint(cur.scroll || 0); }
+}
+
+
+/* Servers that failed recently are tried last, so a dead one costs one wait, not one per play. */
+function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
+function markServer(url, bad) {
+  const h = S.settings.stream.bad = S.settings.stream.bad || {};
+  if (bad) h[hostOf(url)] = Date.now(); else delete h[hostOf(url)];
+  save();
+}
+function byHealth(list) {
+  const h = (S.settings.stream && S.settings.stream.bad) || {};
+  const isBad = (x) => Date.now() - (h[hostOf(x.url)] || 0) < 3 * 3600 * 1000;
+  return list.filter((x) => !isBad(x)).concat(list.filter(isBad));
 }

@@ -332,9 +332,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             ? SourceGenerator.getMovieSources(streamImdb, item.tmdbId)
             : SourceGenerator.getTVSources(streamImdb, item.tmdbId, item.season, ep);
         final String pref = AppPreferences.getSource(this);
-        final java.util.List<SourceGenerator.Source> order = new java.util.ArrayList<>();
-        for (SourceGenerator.Source x : list) if (x.label.startsWith(pref)) order.add(x);
-        for (SourceGenerator.Source x : list) if (!x.label.startsWith(pref)) order.add(x);
+        final java.util.List<SourceGenerator.Source> order = com.fountainhome.streaming.service.SourceHealth.order(this, list, pref);
         tryWebServer(order, 0, ep, token);
     }
 
@@ -351,9 +349,10 @@ public class OfflinePlayerActivity extends BaseActivity {
         if (webResolver != null) webResolver.cancel();
         webResolver = new com.fountainhome.streaming.download.StreamResolver();
         try {
-            webResolver.resolve(this, src.url, 20000, found -> runOnUiThread(() -> {
+            webResolver.resolve(this, src.url, 15000, found -> runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing() || token != streamToken) return;
-                if (found == null || found.url == null) { tryWebServer(order, i + 1, ep, token); return; }
+                if (found == null || found.url == null) { com.fountainhome.streaming.service.SourceHealth.bad(getApplicationContext(), src.url); tryWebServer(order, i + 1, ep, token); return; }
+                com.fountainhome.streaming.service.SourceHealth.good(getApplicationContext(), src.url);
                 com.fountainhome.streaming.anime.source.AnimeSource.Stream st =
                     new com.fountainhome.streaming.anime.source.AnimeSource.Stream(found.url, new java.util.HashMap<String, String>(found.headers));
                 try { st.subs.addAll(found.subs); } catch (Throwable ignored) { }

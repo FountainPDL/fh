@@ -144,9 +144,9 @@ async function seasonDetail(id, n) {
 // ---- video servers (same list as the Android app)
 function movieSources(imdb, id) {
   const l = [
-    ['VidSrc', 'https://vsembed.ru/embed/movie?tmdb=' + id], ['VidLink', 'https://vidlink.pro/movie/' + id],
+    ['VidSrc', 'https://vidsrc.sh/embed/movie/' + id], ['VidLink', 'https://vidlink.pro/movie/' + id], ['VidCore', 'https://vidcore.net/movie/' + id + '?autoPlay=true'],
     ['VidRock', 'https://vidrock.ru/movie/' + id], ['VIDEASY', 'https://player.videasy.net/movie/' + id],
-    ['VidFast', 'https://vidfast.pro/movie/' + id], ['VidKing', 'https://www.vidking.net/embed/movie/' + id + '?autoPlay=true'],
+    ['VidFast', 'https://vidfast.vc/movie/' + id], ['VidKing', 'https://www.vidking.net/embed/movie/' + id + '?autoPlay=true'],
     ['111Movies', 'https://111movies.net/movie/' + id], ['Peachify', 'https://peachify.pro/embed/movie/' + id],
     ['SuperFlix', 'https://superflixapi.pro/filme/' + id], ['VidNest', 'https://vidnest.fun/movie/' + id],
     ['2Embed', 'https://www.2embed.online/embed/movie/' + id], ['AutoEmbed', 'https://autoembed.cc/movie/tmdb/' + id],
@@ -162,9 +162,9 @@ function movieSources(imdb, id) {
 function tvSources(imdb, id, s, e) {
   const t = '/' + id + '/' + s + '/' + e;
   const l = [
-    ['VidSrc', 'https://vsembed.ru/embed/tv?tmdb=' + id + '&season=' + s + '&episode=' + e], ['VidLink', 'https://vidlink.pro/tv' + t],
+    ['VidSrc', 'https://vidsrc.sh/embed/tv/' + id + '/' + s + '/' + e], ['VidLink', 'https://vidlink.pro/tv' + t], ['VidCore', 'https://vidcore.net/tv' + t + '?autoPlay=true'],
     ['VidRock', 'https://vidrock.ru/tv' + t], ['VIDEASY', 'https://player.videasy.net/tv' + t],
-    ['VidFast', 'https://vidfast.pro/tv' + t], ['VidKing', 'https://www.vidking.net/embed/tv' + t + '?autoPlay=true'],
+    ['VidFast', 'https://vidfast.vc/tv' + t], ['VidKing', 'https://www.vidking.net/embed/tv' + t + '?autoPlay=true'],
     ['111Movies', 'https://111movies.net/tv' + t], ['Peachify', 'https://peachify.pro/embed/tv' + t],
     ['SuperFlix', 'https://superflixapi.pro/serie' + t], ['VidNest', 'https://vidnest.fun/tv' + t],
     ['2Embed', 'https://www.2embed.online/embed/tv' + t], ['AutoEmbed', 'https://autoembed.cc/tv/tmdb' + t],
