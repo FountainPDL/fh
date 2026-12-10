@@ -163,9 +163,19 @@ public final class HlsDownloader {
         return keepVideo;
     }
 
-    /** The URI of the sound playlist for an AUDIO group (default track preferred), or null if the sound is in the video. */
+    /** "en" or "ja" for the download running on this thread (anime dub / sub); null = the stream's default sound. */
+    public static final ThreadLocal<String> AUDIO_LANG = new ThreadLocal<>();
+
+    private static boolean langMatches(String want, String language, String name) {
+        String l = ((language == null ? "" : language) + " " + (name == null ? "" : name)).toLowerCase(java.util.Locale.ROOT);
+        if ("en".equals(want)) return l.contains("en") && !l.contains("jp") || l.contains("english") || l.contains("eng");
+        return l.contains("ja") || l.contains("jp") || l.contains("japan");
+    }
+
+    /** The URI of the sound playlist for an AUDIO group (wanted language, then default track), or null if the sound is in the video. */
     private static String audioRendition(String masterUrl, String master, String group) throws IOException {
-        String first = null, def = null;
+        String first = null, def = null, wanted = null;
+        String want = AUDIO_LANG.get();
         for (String raw : master.split("\n")) {
             String l = raw.trim();
             if (!l.startsWith("#EXT-X-MEDIA:")) continue;
@@ -176,8 +186,9 @@ public final class HlsDownloader {
             String abs = resolve(masterUrl, uri);
             if (first == null) first = abs;
             if (def == null && "YES".equalsIgnoreCase(attr(l, "DEFAULT"))) def = abs;
+            if (wanted == null && want != null && langMatches(want, attr(l, "LANGUAGE"), attr(l, "NAME"))) wanted = abs;
         }
-        return def != null ? def : first;
+        return wanted != null ? wanted : def != null ? def : first;
     }
 
     /** Downloads one media playlist into baseName.ts / baseName.mp4, resuming a partial file when there is one. */

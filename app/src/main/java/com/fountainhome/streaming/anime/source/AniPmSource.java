@@ -187,7 +187,7 @@ public class AniPmSource extends AnimeSource {
 
         // the site rejects the player's own requests, so everything goes through the app's loopback helper
         AniPmProxy px = AniPmProxy.get();
-        Stream st = new Stream(px.proxyUrl(src), new java.util.HashMap<String, String>());
+        Stream st = new Stream(px.manifestUrl(src), new java.util.HashMap<String, String>());
         JSONArray subs = emb.optJSONArray("subtitles");
         if (subs != null) for (int i = 0; i < subs.length(); i++) {
             JSONObject s = subs.optJSONObject(i);

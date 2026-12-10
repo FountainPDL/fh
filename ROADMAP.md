@@ -98,6 +98,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 5i: AniPM stream proxy (1.49)
 - AniPM streams (video, segments, keys, subtitles) go through a small loopback helper inside the app, like the site's own extension does, because the site rejects the player's direct requests (HTTP status error). Subtitle playlists are merged into one WebVTT file.
 
+### Phase 5j: AniPM playlist type, download audio (1.50)
+- The AniPM helper address now ends in .m3u8 so the player treats it as HLS (it was read as a plain video file: "container unsupported").
+- Anime downloads pick the English sound track for Dubbed and the Japanese one for Subbed when the stream carries both.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

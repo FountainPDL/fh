@@ -344,6 +344,7 @@ public class DownloadService extends Service {
             ? DownloadManager2.safeName(it.title)
             : String.format("S%02dE%02d", it.season, it.episode);
         File out;
+        HlsDownloader.AUDIO_LANG.set("anime".equals(it.type) ? ("dub".equals(AppPreferences.getAnimeDubSub(this)) ? "en" : "ja") : null);
         try {
             out = HlsDownloader.download(http, found.url, found.headers,
                 AppPreferences.effectiveQuality(this, id), dir, base, new HlsDownloader.Progress() {

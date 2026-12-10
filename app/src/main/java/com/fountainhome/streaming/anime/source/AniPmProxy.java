@@ -54,6 +54,8 @@ public final class AniPmProxy {
     }
 
     public String proxyUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy?url=" + enc(url); }
+    /** Ends in .m3u8 so the player knows it is an HLS playlist (it decides by the address). */
+    public String manifestUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy.m3u8?url=" + enc(url); }
     public String subtitleUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/subtitle.vtt?url=" + enc(url); }
 
     private static String enc(String s) { try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }
