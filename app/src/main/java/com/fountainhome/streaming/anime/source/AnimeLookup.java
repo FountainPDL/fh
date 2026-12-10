@@ -244,26 +244,81 @@ public final class AnimeLookup {
         public boolean dub;
         /** Sites that were tried first and gave nothing. */
         public final List<String> skipped = new ArrayList<>();
+        /** Set when the wanted language was not available anywhere. */
+        public String note;
     }
 
-    /** A direct stream for one episode in the wanted language. Tries every server, then the other sites. */
+    /** The best title match on one site, or null. */
+    private static Hit bestHit(AnimeSource s, Ref ref) {
+        Hit best = null;
+        for (String q : ref.queries()) {
+            try {
+                List<AnimeSource.Entry> r = s.search(q);
+                for (int i = 0; i < Math.min(r.size(), 10); i++) {
+                    AnimeSource.Entry e = r.get(i);
+                    double sc = 0;
+                    for (String t : ref.queries()) sc = Math.max(sc, score(t, e.title));
+                    if (ref.romaji != null) sc = Math.max(sc, score(ref.romaji, e.title));
+                    if (best == null || sc > best.score) { best = new Hit(); best.src = s; best.entry = e; best.score = sc; }
+                }
+                if (best != null && best.score >= 0.95) break;
+            } catch (IOException ignored) { }
+        }
+        return best != null && best.score >= 0.6 ? best : null;
+    }
+
+    /** This show's episodes on one specific site (cached per site for 3 hours). */
+    private static Series seriesOn(Context c, Ref ref, AnimeSource src) throws IOException {
+        File f = new File(cacheFile(c, ref.id).getParentFile(), ref.id + "_" + src.id() + ".json");
+        if (f.isFile() && System.currentTimeMillis() - f.lastModified() < 3L * 3600 * 1000) {
+            try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
+                Series cached = GSON.fromJson(r, new TypeToken<Series>() { }.getType());
+                if (cached != null && cached.episodes != null && !cached.episodes.isEmpty()) return cached;
+            } catch (Exception ignored) { }
+        }
+        AnimeSource.Entry entry;
+        if (ref.pinSource != null && ref.pinUrl != null && src.id().equals(ref.pinSource)) entry = new AnimeSource.Entry(ref.english, ref.pinUrl, null);
+        else {
+            Hit h = bestHit(src, ref);
+            if (h == null) throw new IOException("title not found");
+            entry = h.entry;
+        }
+        Series s = build(src, entry);
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(GSON.toJson(s).getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        return s;
+    }
+
+    private static String shortWhy(Throwable e) {
+        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        m = m.replace('\n', ' ');
+        return m.length() > 70 ? m.substring(0, 70) + "\u2026" : m;
+    }
+
+    /**
+     * A direct stream for one episode in the wanted language. Every site is tried in turn (the chosen one first),
+     * asking each for the wanted language; only when no site has it does the other language play, and the result says so.
+     */
     public static Result stream(Context c, Ref ref, int episode, boolean dub) throws IOException {
-        Set<String> failed = new HashSet<>();
         List<String> skipped = new ArrayList<>();
         IOException last = null;
-        for (int round = 0; round < ALL.size(); round++) {
-            Series s;
-            try { s = series(c, ref, failed); }
-            catch (IOException e) { throw last != null ? last : e; }
-            AnimeSource src = byId(s.sourceId);
-            AnimeSource.Ep ep = pick(s, episode);
-            if (src == null || ep == null) { failed.add(s.sourceId); last = new IOException("Episode " + episode + " is not on " + s.sourceId); continue; }
+        AnimeSource fbSrc = null; AnimeSource.Option fbOpt = null;
+        List<AnimeSource> order = new ArrayList<>();
+        if (ref.pinSource != null && ref.pinUrl != null) { AnimeSource p = byId(ref.pinSource); if (p != null) order.add(p); }
+        else order = ordered(c);
+        for (AnimeSource src : order) {
             try {
+                Series s = seriesOn(c, ref, src);
+                AnimeSource.Ep ep = pick(s, episode);
+                if (ep == null) { skipped.add(src.name() + ": no episode " + episode); continue; }
                 List<AnimeSource.Option> options = src.options(ep);
                 List<AnimeSource.Option> wanted = new ArrayList<>();
                 for (AnimeSource.Option o : options) if (o.dub == dub) wanted.add(o);
-                boolean fellBack = wanted.isEmpty();
-                if (fellBack) wanted = options;
+                if (wanted.isEmpty()) {
+                    if (fbSrc == null && !options.isEmpty()) { fbSrc = src; fbOpt = options.get(0); }
+                    skipped.add(src.name() + ": no " + (dub ? "dub" : "sub"));
+                    continue;
+                }
+                IOException lastOpt = null;
                 for (AnimeSource.Option o : wanted) {
                     try {
                         Result r = new Result();
@@ -271,12 +326,20 @@ public final class AnimeLookup {
                         r.site = src.name(); r.serverLabel = o.label; r.dub = o.dub;
                         r.skipped.addAll(skipped);
                         return r;
-                    } catch (IOException e) { last = e; }
+                    } catch (IOException e) { lastOpt = e; last = e; }
                 }
+                skipped.add(src.name() + ": " + shortWhy(lastOpt));
+            } catch (IOException e) { last = e; skipped.add(src.name() + ": " + shortWhy(e)); }
+        }
+        if (fbSrc != null) {
+            try {
+                Result r = new Result();
+                r.stream = fbSrc.resolve(fbOpt);
+                r.site = fbSrc.name(); r.serverLabel = fbOpt.label; r.dub = fbOpt.dub;
+                r.skipped.addAll(skipped);
+                r.note = (dub ? "No dub found, playing sub" : "No sub found, playing dub");
+                return r;
             } catch (IOException e) { last = e; }
-            failed.add(s.sourceId);
-            skipped.add(src.name());
-            cacheFile(c, ref.id).delete();
         }
         throw last != null ? last : new IOException("No playable stream found");
     }

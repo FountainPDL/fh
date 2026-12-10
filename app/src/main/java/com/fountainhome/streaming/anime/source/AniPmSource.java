@@ -115,8 +115,24 @@ public class AniPmSource extends AnimeSource {
     @Override public List<Option> options(Ep ep) throws IOException {
         if (!ep.url.startsWith(SCHEME)) throw new IOException("Invalid AniPM episode");
         String flags = ep.url.substring(ep.url.lastIndexOf('/') + 1);
+        // the playback bootstrap knows which languages really exist; it overrides the series list's flags
+        try {
+            String[] p = ep.url.substring(SCHEME.length(), ep.url.lastIndexOf('/')).split("/");
+            JSONObject boot = json(API + "/anime/playback-bootstrap/" + AnimeNet.enc(dec(p[0])) + "/" + AnimeNet.enc(dec(p[1])) + "?ep=" + p[2] + "&lang=sub");
+            JSONObject pk = boot.optJSONObject("anipmPackages");
+            JSONObject eps = pk == null ? null : pk.optJSONObject("episodes");
+            JSONObject e = eps == null ? null : eps.optJSONObject(p[2]);
+            if (e != null) {
+                StringBuilder f = new StringBuilder();
+                if (e.optBoolean("sub", flags.indexOf('s') >= 0)) f.append('s');
+                if (e.optBoolean("dub", flags.indexOf('d') >= 0)) f.append('d');
+                if (e.optBoolean("subhard", flags.indexOf('h') >= 0)) f.append('h');
+                if (e.optBoolean("dubhard", flags.indexOf('H') >= 0)) f.append('H');
+                flags = f.toString();
+            }
+        } catch (Throwable ignored) { }
         List<Option> o = new ArrayList<>();
-        if (flags.indexOf('s') >= 0 || flags.isEmpty()) o.add(new Option("SUB", false, ep.url + "#sub", BASE + "/"));
+        if (flags.indexOf('s') >= 0) o.add(new Option("SUB", false, ep.url + "#sub", BASE + "/"));
         if (flags.indexOf('d') >= 0) o.add(new Option("DUB", true, ep.url + "#dub", BASE + "/"));
         if (flags.indexOf('h') >= 0) o.add(new Option("SUB (hardsub)", false, ep.url + "#subhard", BASE + "/"));
         if (flags.indexOf('H') >= 0) o.add(new Option("DUB (hardsub)", true, ep.url + "#dubhard", BASE + "/"));

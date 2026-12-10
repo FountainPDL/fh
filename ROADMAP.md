@@ -87,6 +87,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Player shows the current source under the title (and which ones failed before it); downloads show the source in the notification and the Downloads list.
 - Gogoanime removed. AniPM errors now name the failing step.
 
+### Phase 5g: Sub/dub and site order (1.47)
+- Streams now try every site in order (chosen one first) asking for the wanted language; the other language plays only when no site has it, and the player says so. Previously one remembered site (often Anikoto) was used and AniPM was never reached.
+- AniPM reads real SUB/DUB availability from its bootstrap. The player line lists skipped sites with the reason.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

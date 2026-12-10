@@ -320,7 +320,8 @@ public class OfflinePlayerActivity extends BaseActivity {
                 streamData = res.stream;
                 streamDataEp = ep;
                 setSource("Source: " + res.site + (res.serverLabel != null && !res.serverLabel.isEmpty() ? " \u00B7 " + res.serverLabel : "")
-                    + (res.skipped.isEmpty() ? "" : "  \u00B7  failed: " + android.text.TextUtils.join(", ", res.skipped)));
+                    + (res.note != null ? "  \u00B7  " + res.note : "")
+                    + (res.skipped.isEmpty() ? "" : "\nSkipped: " + android.text.TextUtils.join("; ", res.skipped)));
                 play();
             });
         }, "fh-stream").start();

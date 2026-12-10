@@ -57,7 +57,7 @@
                 <TextView android:id="@+id/source_text" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:visibility="gone"
                     android:textColor="@color/on_image" android:textSize="12sp" android:alpha="0.85"
-                    android:maxLines="1" android:ellipsize="end"/>
+                    android:maxLines="4" android:ellipsize="end"/>
             </LinearLayout>
             <ImageButton android:id="@+id/share_btn" android:layout_width="44dp" android:layout_height="44dp"
                 android:src="@drawable/ic_share" android:tint="@color/on_image" android:padding="11dp"
