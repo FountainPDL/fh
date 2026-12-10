@@ -103,7 +103,7 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Anime downloads pick the English sound track for Dubbed and the Japanese one for Subbed when the stream carries both.
 
 ### Phase 5k: Anime names (1.51)
-- Anime show their English name (romaji only when there is none). The other names (romaji, native, AniList synonyms) are kept as alternative names: shown as "Also known as" on the anime's page and used to find the title on each site.
+- Anime show their English name (romaji only when there is none). The other names (romaji, native, AniList synonyms) are kept as alternative names: shown as "Also known as" on the anime's page and used to find the title on each site. 1.52 fixes a malformed AniList query from 1.51 that made anime pages say "could not load".
 
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
