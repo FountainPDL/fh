@@ -33,6 +33,11 @@ public class AniPmSource extends AnimeSource {
         catch (JSONException e) { throw new IOException("AniPM sent an unexpected answer"); }
     }
 
+    private static JSONObject step(String name, String url) throws IOException {
+        try { return json(url); }
+        catch (IOException e) { throw new IOException("AniPM " + name + " failed: " + e.getMessage()); }
+    }
+
     @Override public List<Entry> search(String q) throws IOException {
         JSONArray items = json(API + "/anime/catalog?page=1&limit=30&q=" + AnimeNet.enc(q.trim())).optJSONArray("items");
         if (items == null) items = json(API + "/anime/search?q=" + AnimeNet.enc(q.trim())).optJSONArray("items");
@@ -128,12 +133,12 @@ public class AniPmSource extends AnimeSource {
         String provider = dec(p[0]), sid = dec(p[1]), ep = p[2];
         String lang = channel.startsWith("dub") ? "dub" : "sub";
 
-        JSONObject boot = json(API + "/anime/playback-bootstrap/" + AnimeNet.enc(provider) + "/" + AnimeNet.enc(sid)
+        JSONObject boot = step("playback", API + "/anime/playback-bootstrap/" + AnimeNet.enc(provider) + "/" + AnimeNet.enc(sid)
             + "?ep=" + ep + "&lang=" + lang);
         String selection = boot.optString("settlarSelection");
         if (selection.isEmpty() || "null".equals(selection)) throw new IOException("AniPM has no stream for this episode");
 
-        JSONObject sess = json(API + "/anime/settlar/session?selection=" + AnimeNet.enc(selection)
+        JSONObject sess = step("session", API + "/anime/settlar/session?selection=" + AnimeNet.enc(selection)
             + "&provider=anipm&ep=" + ep + "&channel=" + channel + "&telemetry=0");
         String embedUrl = sess.optString("embedUrl");
         String token = queryParam(embedUrl, "t");

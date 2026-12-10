@@ -52,4 +52,17 @@ public final class SourceHealth {
         a.addAll(b); a.addAll(bad);
         return a;
     }
+
+    // ---- which source a download is currently using (shown in the notification and the Downloads list)
+    private static final java.util.Map<Integer, String> DL = new java.util.concurrent.ConcurrentHashMap<>();
+    public static void setDownloadSource(Context c, int id, String name) {
+        if (name == null) DL.remove(id); else DL.put(id, name);
+        try { c.getSharedPreferences("dl_source", Context.MODE_PRIVATE).edit().putString("d" + id, name == null ? "" : name).apply(); } catch (Throwable ignored) { }
+    }
+    public static String downloadSource(Context c, int id) {
+        String n = DL.get(id);
+        if (n != null) return n;
+        try { n = c.getSharedPreferences("dl_source", Context.MODE_PRIVATE).getString("d" + id, ""); } catch (Throwable t) { n = ""; }
+        return n == null ? "" : n;
+    }
 }

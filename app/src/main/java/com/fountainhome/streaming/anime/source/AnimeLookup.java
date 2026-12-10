@@ -50,11 +50,11 @@ public final class AnimeLookup {
         }
     }
 
-    public static final String[] SITE_NAMES = {"Auto", "AniPM", "Anikoto", "AnimeFlixer", "AnimePahe", "AnimeParadise", "Gogoanime", "AnimeStream"};
+    public static final String[] SITE_NAMES = {"Auto", "AniPM", "Anikoto", "AnimeFlixer", "AnimePahe", "AnimeParadise", "AnimeStream"};
 
     private static final List<AnimeSource> ALL = Arrays.asList(
         new AniPmSource(), new AnikotoSource(), new AnimeFlixerSource(), new AnimePaheSource(),
-        new AnimeParadiseSource(), new GogoanimeSource(), new UniqueStreamSource(),
+        new AnimeParadiseSource(), new UniqueStreamSource(),
         new HentaiMamaSource(), new HentaiPlaySource(), new XAnimePornSource());
 
     /** The 18+ sites (used only by the 18+ browse and search). */
@@ -242,11 +242,14 @@ public final class AnimeLookup {
         public AnimeSource.Stream stream;
         public String site, serverLabel;
         public boolean dub;
+        /** Sites that were tried first and gave nothing. */
+        public final List<String> skipped = new ArrayList<>();
     }
 
     /** A direct stream for one episode in the wanted language. Tries every server, then the other sites. */
     public static Result stream(Context c, Ref ref, int episode, boolean dub) throws IOException {
         Set<String> failed = new HashSet<>();
+        List<String> skipped = new ArrayList<>();
         IOException last = null;
         for (int round = 0; round < ALL.size(); round++) {
             Series s;
@@ -266,11 +269,13 @@ public final class AnimeLookup {
                         Result r = new Result();
                         r.stream = src.resolve(o);
                         r.site = src.name(); r.serverLabel = o.label; r.dub = o.dub;
+                        r.skipped.addAll(skipped);
                         return r;
                     } catch (IOException e) { last = e; }
                 }
             } catch (IOException e) { last = e; }
             failed.add(s.sourceId);
+            skipped.add(src.name());
             cacheFile(c, ref.id).delete();
         }
         throw last != null ? last : new IOException("No playable stream found");

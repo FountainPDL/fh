@@ -268,6 +268,7 @@ public class DownloadService extends Service {
 
         if (!networkOk()) return autoPause(dao, it, AppPreferences.getWifiOnly(this) && online() ? "Waiting for Wi-Fi" : "Waiting for network");
         final String label = label(it);
+        SourceHealth.setDownloadSource(this, id, null);
         dao.setState(id, DownloadItem.RESOLVING, it.progress, null);
         notifyProgress(id, label, "Finding a download link\u2026", -1, true);
 
@@ -281,6 +282,7 @@ public class DownloadService extends Service {
                 com.fountainhome.streaming.anime.source.AnimeLookup.Result r =
                     com.fountainhome.streaming.anime.source.AnimeLookup.stream(this, ref, Math.max(1, it.episode),
                         "dub".equals(AppPreferences.getAnimeDubSub(this)));
+                SourceHealth.setDownloadSource(this, id, r.site + (r.serverLabel != null && !r.serverLabel.isEmpty() ? " " + r.serverLabel : ""));
                 StreamResolver.Found direct = new StreamResolver.Found();
                 direct.url = r.stream.url;
                 direct.headers.putAll(r.stream.headers);
@@ -299,15 +301,17 @@ public class DownloadService extends Service {
 
         if ("anime".equals(it.type)) return failOrWait(dao, it, lastError);
 
-        List<String> embeds = embedUrls(it);
+        List<SourceGenerator.Source> embeds = embedUrls(it);
         if (embeds.isEmpty()) return failOrWait(dao, it, lastError.startsWith("No downloadable") ? "No servers available for this title" : lastError);
 
         int tried = 0;
-        for (String embed : embeds) {
+        for (SourceGenerator.Source embedSrc : embeds) {
+            final String embed = embedSrc.url;
             sc = stop(dao, it);
             if (sc >= 0) return sc;
             if (!networkOk()) return autoPause(dao, it, "Waiting for network");
             if (++tried > MAX_SERVERS) break;
+            SourceHealth.setDownloadSource(this, id, embedSrc.label);
             notifyProgress(id, label, "Checking server " + tried + " of " + Math.min(embeds.size(), MAX_SERVERS) + "\u2026", -1, true);
 
             StreamResolver.Found found = resolveBlocking(id, embed);
@@ -422,7 +426,7 @@ public class DownloadService extends Service {
     }
 
     /** All embed URLs for this item, the user's preferred server first. */
-    private List<String> embedUrls(DownloadItem it) {
+    private List<SourceGenerator.Source> embedUrls(DownloadItem it) {
         List<SourceGenerator.Source> list;
         if ("anime".equals(it.type)) {
             int mal = AniListClient.getMalIdSync(it.tmdbId);
@@ -433,9 +437,7 @@ public class DownloadService extends Service {
             list = SourceGenerator.getTVSources(it.imdbId, it.tmdbId, Math.max(1, it.season), Math.max(1, it.episode));
         }
         String pref = "anime".equals(it.type) ? AppPreferences.getAnimeSource(this) : AppPreferences.getSource(this);
-        List<String> out = new ArrayList<>();
-        for (SourceGenerator.Source s : SourceHealth.order(this, list, pref)) out.add(s.url);
-        return out;
+        return new ArrayList<>(SourceHealth.order(this, list, pref));
     }
 
     private void cacheArtwork(DownloadItem it) {
@@ -565,6 +567,8 @@ public class DownloadService extends Service {
         Long last = lastNotif.get(id);
         if (!force && last != null && now - last < 800) return;
         lastNotif.put(id, now);
+        String sn = SourceHealth.downloadSource(this, id);
+        if (!sn.isEmpty() && text != null && !text.startsWith(sn)) text = sn + "  \u00B7  " + text;
         try {
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(30000 + id, progressNotif(title, text, pct, id));
         } catch (Throwable ignored) {}

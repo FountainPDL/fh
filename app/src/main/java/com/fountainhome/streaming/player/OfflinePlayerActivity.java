@@ -235,6 +235,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     private void openItem(DownloadItem d) {
         item = d;
         b.titleText.setText(label(d));
+        setSource(null);
         findNeighbours();
         play();
     }
@@ -286,6 +287,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         final int token = ++streamToken;
         releasePlayer();
         b.titleText.setText(label(item));
+        setSource(null);
         boolean single = "movie".equals(item.type) || ("local".equals(streamKind) && streamTotal <= 1);
         b.prevEpBtn.setVisibility(!single && ep > 1 ? View.VISIBLE : View.GONE);
         b.nextEpBtn.setVisibility(!single && (streamTotal <= 0 || ep < streamTotal) ? View.VISIBLE : View.GONE);
@@ -301,6 +303,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         b.prepareBar.setIndeterminate(true);
         if ("web".equals(streamKind)) { openWebStream(ep, token); return; }
         b.prepareText.setText("Finding a stream for episode " + ep + "\u2026");
+        setSource("Finding a source\u2026");
         final boolean dub = "dub".equals(AppPreferences.getAnimeDubSub(this));
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
@@ -316,6 +319,8 @@ public class OfflinePlayerActivity extends BaseActivity {
                 if (res == null) { streamFailed(fail); return; }
                 streamData = res.stream;
                 streamDataEp = ep;
+                setSource("Source: " + res.site + (res.serverLabel != null && !res.serverLabel.isEmpty() ? " \u00B7 " + res.serverLabel : "")
+                    + (res.skipped.isEmpty() ? "" : "  \u00B7  failed: " + android.text.TextUtils.join(", ", res.skipped)));
                 play();
             });
         }, "fh-stream").start();
@@ -333,6 +338,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             : SourceGenerator.getTVSources(streamImdb, item.tmdbId, item.season, ep);
         final String pref = AppPreferences.getSource(this);
         final java.util.List<SourceGenerator.Source> order = com.fountainhome.streaming.service.SourceHealth.order(this, list, pref);
+        failedSources.clear();
         tryWebServer(order, 0, ep, token);
     }
 
@@ -346,24 +352,38 @@ public class OfflinePlayerActivity extends BaseActivity {
         }
         final SourceGenerator.Source src = order.get(i);
         b.prepareText.setText("Finding a stream\u2026 server " + (i + 1) + " of " + max + " (" + src.label + ")");
+        setSource("Trying " + src.label + " (" + (i + 1) + "/" + max + ")" + failedNote());
         if (webResolver != null) webResolver.cancel();
         webResolver = new com.fountainhome.streaming.download.StreamResolver();
         try {
             webResolver.resolve(this, src.url, 15000, found -> runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing() || token != streamToken) return;
-                if (found == null || found.url == null) { com.fountainhome.streaming.service.SourceHealth.bad(getApplicationContext(), src.url); tryWebServer(order, i + 1, ep, token); return; }
+                if (found == null || found.url == null) { com.fountainhome.streaming.service.SourceHealth.bad(getApplicationContext(), src.url); if (!failedSources.contains(src.label)) failedSources.add(src.label); tryWebServer(order, i + 1, ep, token); return; }
                 com.fountainhome.streaming.service.SourceHealth.good(getApplicationContext(), src.url);
                 com.fountainhome.streaming.anime.source.AnimeSource.Stream st =
                     new com.fountainhome.streaming.anime.source.AnimeSource.Stream(found.url, new java.util.HashMap<String, String>(found.headers));
                 try { st.subs.addAll(found.subs); } catch (Throwable ignored) { }
                 streamData = st;
                 streamDataEp = ep;
+                setSource("Source: " + src.label + failedNote());
                 b.preparePanel.setVisibility(View.GONE);
                 play();
             }));
         } catch (Throwable t) {
+            if (!failedSources.contains(src.label)) failedSources.add(src.label);
             tryWebServer(order, i + 1, ep, token);
         }
+    }
+
+    /** The line under the title: which source the stream comes from, and which ones failed before it. */
+    private void setSource(String text) {
+        if (b == null) return;
+        b.sourceText.setText(text == null ? "" : text);
+        b.sourceText.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+    private final java.util.List<String> failedSources = new java.util.ArrayList<>();
+    private String failedNote() {
+        return failedSources.isEmpty() ? "" : "  \u00B7  failed: " + android.text.TextUtils.join(", ", failedSources);
     }
 
     private void streamFailed(String why) {
