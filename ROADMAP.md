@@ -95,6 +95,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - AniPM now builds the series handle like the site's own extension (ani-<id> / set-<id> / route id) and tries every endpoint form; the 404 came from using the wrong id.
 - Anime streams that carry two audio tracks now start on the language chosen (English for dub, Japanese for sub).
 
+### Phase 5i: AniPM stream proxy (1.49)
+- AniPM streams (video, segments, keys, subtitles) go through a small loopback helper inside the app, like the site's own extension does, because the site rejects the player's direct requests (HTTP status error). Subtitle playlists are merged into one WebVTT file.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

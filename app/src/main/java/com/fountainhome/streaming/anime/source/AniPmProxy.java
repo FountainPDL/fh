@@ -1,0 +1,164 @@
+package com.fountainhome.streaming.anime.source;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+/**
+ * Loopback helper for ani.pm streams. The player asks 127.0.0.1, this fetches the real address with the headers the site
+ * wants (Referer ani.pm, Origin embed.settlar.io), rewrites playlists so every segment and key goes back through here,
+ * and turns subtitle playlists into one plain WebVTT file.
+ */
+public final class AniPmProxy {
+    private static AniPmProxy instance;
+    public static synchronized AniPmProxy get() throws IOException {
+        if (instance == null) instance = new AniPmProxy();
+        return instance;
+    }
+
+    private static final Pattern URI_ATTR = Pattern.compile("URI=\"(.*?)\"");
+    private final ServerSocket server;
+    private final ExecutorService pool = Executors.newCachedThreadPool();
+    private final OkHttpClient http = new OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true).followSslRedirects(true).build();
+
+    private AniPmProxy() throws IOException {
+        server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        Thread t = new Thread(() -> {
+            while (!server.isClosed()) {
+                try { final Socket s = server.accept(); pool.execute(() -> handle(s)); }
+                catch (IOException e) { break; }
+            }
+        }, "fh-anipm-proxy");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    public String proxyUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy?url=" + enc(url); }
+    public String subtitleUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/subtitle.vtt?url=" + enc(url); }
+
+    private static String enc(String s) { try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }
+    private static String dec(String s) { try { return URLDecoder.decode(s, "UTF-8"); } catch (Exception e) { return s; } }
+
+    private Request.Builder upstream(String url) {
+        return new Request.Builder().url(url)
+            .header("User-Agent", AnimeNet.UA)
+            .header("Referer", "https://ani.pm/")
+            .header("Origin", "https://embed.settlar.io");
+    }
+
+    private static void reply(OutputStream out, int code, String type, byte[] body) throws IOException {
+        String head = "HTTP/1.1 " + code + " " + (code == 200 ? "OK" : "Error") + "\r\nContent-Type: " + type
+            + "\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n";
+        out.write(head.getBytes(StandardCharsets.ISO_8859_1));
+        out.write(body);
+        out.flush();
+    }
+
+    private void handle(Socket s) {
+        try (Socket sock = s) {
+            sock.setSoTimeout(30000);
+            BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.ISO_8859_1));
+            String line = in.readLine();
+            if (line == null) return;
+            String range = null, h;
+            while ((h = in.readLine()) != null && !h.isEmpty()) if (h.toLowerCase().startsWith("range:")) range = h.substring(6).trim();
+            String[] parts = line.split(" ");
+            String path = parts.length > 1 ? parts[1] : "";
+            int q = path.indexOf("url=");
+            OutputStream out = sock.getOutputStream();
+            if (q < 0) { reply(out, 400, "text/plain", "Missing url".getBytes()); return; }
+            String url = dec(path.substring(q + 4));
+            if (!url.startsWith("https://")) { reply(out, 400, "text/plain", "Bad url".getBytes()); return; }
+            if (path.startsWith("/subtitle")) { reply(out, 200, "text/vtt", subtitle(url).getBytes(StandardCharsets.UTF_8)); return; }
+
+            Request.Builder rb = upstream(url);
+            if (range != null) rb.header("Range", range);
+            try (Response r = http.newCall(rb.build()).execute()) {
+                if (!r.isSuccessful() && r.code() != 206) { reply(out, r.code(), "text/plain", ("Upstream " + r.code()).getBytes()); return; }
+                String type = r.header("Content-Type", "");
+                boolean manifest = URI.create(url).getPath().toLowerCase().endsWith(".m3u8") || type.toLowerCase().contains("mpegurl");
+                if (manifest) {
+                    String text = r.body() != null ? r.body().string() : "";
+                    reply(out, 200, "application/vnd.apple.mpegurl", rewrite(text, url).getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                StringBuilder head = new StringBuilder("HTTP/1.1 ").append(r.code()).append(r.code() == 206 ? " Partial Content" : " OK")
+                    .append("\r\nContent-Type: ").append(type.isEmpty() ? "application/octet-stream" : type);
+                long len = r.body() != null ? r.body().contentLength() : -1;
+                if (len >= 0) head.append("\r\nContent-Length: ").append(len);
+                String cr = r.header("Content-Range");
+                if (cr != null) head.append("\r\nContent-Range: ").append(cr);
+                head.append("\r\nConnection: close\r\n\r\n");
+                out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+                if (r.body() != null) {
+                    InputStream bin = r.body().byteStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = bin.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                out.flush();
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private String abs(String parent, String ref) {
+        if (ref.startsWith("http://") || ref.startsWith("https://")) return ref;
+        try { return URI.create(parent).resolve(ref).toString(); } catch (Exception e) { return ref; }
+    }
+
+    private String rewrite(String text, String parent) {
+        StringBuilder sb = new StringBuilder();
+        for (String raw : text.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) { sb.append('\n'); continue; }
+            if (line.startsWith("#")) {
+                Matcher m = URI_ATTR.matcher(line);
+                if (m.find()) {
+                    String u = proxyUrl(abs(parent, m.group(1)));
+                    line = line.substring(0, m.start()) + "URI=\"" + u + "\"" + line.substring(m.end());
+                }
+                sb.append(line).append('\n');
+            } else sb.append(proxyUrl(abs(parent, line))).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private String subtitle(String url) throws IOException {
+        String text = fetch(url);
+        if (!text.startsWith("#EXTM3U")) return text.trim().isEmpty() ? "WEBVTT\n\n" : text;
+        StringBuilder all = new StringBuilder();
+        for (String raw : text.split("\n")) {
+            String l = raw.trim();
+            if (l.isEmpty() || l.startsWith("#")) continue;
+            try { String part = fetch(abs(url, l)); if (!part.trim().isEmpty()) all.append(part).append("\n\n"); } catch (IOException ignored) { }
+        }
+        return all.length() == 0 ? "WEBVTT\n\n" : all.toString();
+    }
+
+    private String fetch(String url) throws IOException {
+        try (Response r = http.newCall(upstream(url).build()).execute()) {
+            if (!r.isSuccessful()) throw new IOException("Upstream " + r.code());
+            return r.body() != null ? r.body().string() : "";
+        }
+    }
+}

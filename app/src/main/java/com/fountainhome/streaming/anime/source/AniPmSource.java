@@ -185,8 +185,9 @@ public class AniPmSource extends AnimeSource {
         String src = emb.optString("source");
         if (!src.startsWith("http")) throw new IOException("AniPM returned no stream");
 
-        Map<String, String> h = AnimeNet.map("Referer", BASE + "/", "Origin", EMBED);
-        Stream st = new Stream(src, h);
+        // the site rejects the player's own requests, so everything goes through the app's loopback helper
+        AniPmProxy px = AniPmProxy.get();
+        Stream st = new Stream(px.proxyUrl(src), new java.util.HashMap<String, String>());
         JSONArray subs = emb.optJSONArray("subtitles");
         if (subs != null) for (int i = 0; i < subs.length(); i++) {
             JSONObject s = subs.optJSONObject(i);
@@ -195,7 +196,7 @@ public class AniPmSource extends AnimeSource {
             if (!u.startsWith("http")) continue;
             String label = s.optString("label");
             if (label.isEmpty()) label = s.optString("srclang");
-            st.subs.add(new com.fountainhome.streaming.download.SubtitleFetcher.Track(u, label));
+            st.subs.add(new com.fountainhome.streaming.download.SubtitleFetcher.Track(px.subtitleUrl(u), label));
         }
         return st;
     }
