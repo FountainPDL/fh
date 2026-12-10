@@ -78,6 +78,8 @@ public class AnimeDetailActivity extends BaseActivity {
         AnimeLookup.Ref old = AnimeLookup.recall(this, anilistId, title);
         if (ref.romaji == null) ref.romaji = old.romaji;
         ref.pinSource = old.pinSource; ref.pinUrl = old.pinUrl;      // 18+ titles stay on the site they came from
+        java.util.ArrayList<String> passedAlts = getIntent().getStringArrayListExtra("alts");
+        if (passedAlts != null) ref.alts = passedAlts; else if (old.alts != null) ref.alts = old.alts;
         AnimeLookup.remember(this, ref);
 
         b.loadingView.setVisibility(View.GONE);
@@ -133,6 +135,7 @@ public class AnimeDetailActivity extends BaseActivity {
         setupDubSub();
         setupEpisodes();
         if (anilistId > 0 && (desc == null || desc.isEmpty() || totalEpisodes <= 0) && !getIntent().getBooleanExtra("offline", false)) fillMissing();
+        if (anilistId > 0 && (ref.alts == null || ref.alts.isEmpty()) && !getIntent().getBooleanExtra("offline", false)) fetchNames();
         loadRealEpisodes();
         loadEpisodeArt();
         if (ref.pinSource != null) b.sourceSpinner.setVisibility(View.GONE);
@@ -202,6 +205,21 @@ public class AnimeDetailActivity extends BaseActivity {
     }
 
     /** Opened from a list that only knows the cover (home, history, search): fetch the rest from AniList. */
+    /** Gets the English, romaji, native and synonym names so the title can be found on any site and shown with its other names. */
+    private void fetchNames() {
+        AniListClient.getById(anilistId, new AniListClient.Callback<AniListClient.AnimeItem>() {
+            @Override public void onSuccess(AniListClient.AnimeItem a) {
+                if (isDestroyed()) return;
+                ref.alts = a.alts();
+                if (a.titleEnglish != null && !a.titleEnglish.isEmpty()) ref.english = a.titleEnglish;
+                if (a.titleRomaji != null) { ref.romaji = a.titleRomaji; romaji = a.titleRomaji; item.romajiTitle = romaji; }
+                AnimeLookup.remember(AnimeDetailActivity.this, ref);
+                bindInfo();
+            }
+            @Override public void onError(String m) { }
+        });
+    }
+
     private void fillMissing() {
         AniListClient.getById(anilistId, new AniListClient.Callback<AniListClient.AnimeItem>() {
             @Override public void onSuccess(AniListClient.AnimeItem a) {
@@ -217,6 +235,7 @@ public class AnimeDetailActivity extends BaseActivity {
                 romaji = a.titleRomaji; item.romajiTitle = romaji;
                 ref.english = a.titleEnglish != null && !a.titleEnglish.isEmpty() ? a.titleEnglish : ref.english;
                 ref.romaji = romaji;
+                if (ref.alts == null || ref.alts.isEmpty()) ref.alts = a.alts();
                 if (a.episodes > 0 && totalEpisodes <= 0) { totalEpisodes = a.episodes; setupEpisodes(); }
                 ref.episodes = totalEpisodes;
                 AnimeLookup.remember(AnimeDetailActivity.this, ref);
@@ -322,8 +341,12 @@ public class AnimeDetailActivity extends BaseActivity {
         if (status != null && !status.isEmpty()) meta.append(meta.length() > 0 ? "  ·  " : "").append(status);
         if (format != null && !format.isEmpty()) meta.append(meta.length() > 0 ? "  ·  " : "").append(format);
         b.metaText.setText(meta);
-        if (desc != null && !desc.isEmpty()) {
-            b.overviewText.setText(Html.fromHtml(desc, Html.FROM_HTML_MODE_COMPACT));
+        CharSequence body = desc != null && !desc.isEmpty() ? Html.fromHtml(desc, Html.FROM_HTML_MODE_COMPACT) : "";
+        if (ref != null && ref.alts != null && !ref.alts.isEmpty()) {
+            body = android.text.TextUtils.concat(body, body.length() > 0 ? "\n\n" : "", "Also known as: ", android.text.TextUtils.join("  \u00B7  ", ref.alts));
+        }
+        if (body.length() > 0) {
+            b.overviewText.setText(body);
             b.overviewText.setVisibility(View.VISIBLE);
         }
 

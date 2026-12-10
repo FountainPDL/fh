@@ -25,6 +25,17 @@ public class AniListClient {
         /** From AniList "streamingEpisodes": real per-episode pictures and titles, by episode number. */
         public java.util.Map<Integer, String> episodeThumbs = new java.util.HashMap<>();
         public java.util.Map<Integer, String> episodeTitles = new java.util.HashMap<>();
+        public String titleNative;
+        public List<String> synonyms = new ArrayList<>();
+        /** Every other name (romaji, native, synonyms), without the one shown as the title. */
+        public List<String> alts() {
+            java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+            String shown = displayTitle();
+            for (String n : new String[]{titleEnglish, titleRomaji, titleNative}) if (n != null && !n.trim().isEmpty()) out.add(n.trim());
+            for (String n : synonyms) if (n != null && !n.trim().isEmpty()) out.add(n.trim());
+            out.remove(shown);
+            return new ArrayList<>(out);
+        }
         public String displayTitle() {
             return titleEnglish != null && !titleEnglish.isEmpty() ? titleEnglish : (titleRomaji != null ? titleRomaji : "");
         }
@@ -97,7 +108,9 @@ public class AniListClient {
                 AnimeItem a = new AnimeItem();
                 a.id = gi(o, "id", 0);
                 JsonObject t = o.has("title") && !o.get("title").isJsonNull() ? o.getAsJsonObject("title") : null;
-                if (t != null) { a.titleEnglish = gs(t, "english"); a.titleRomaji = gs(t, "romaji"); }
+                if (t != null) { a.titleEnglish = gs(t, "english"); a.titleRomaji = gs(t, "romaji"); a.titleNative = gs(t, "native"); }
+                if (o.has("synonyms") && o.get("synonyms").isJsonArray())
+                    for (JsonElement se : o.getAsJsonArray("synonyms")) if (!se.isJsonNull()) a.synonyms.add(se.getAsString());
                 JsonObject ci = o.has("coverImage") && !o.get("coverImage").isJsonNull() ? o.getAsJsonObject("coverImage") : null;
                 if (ci != null) a.coverImage = gs(ci, "large");
                 a.bannerImage = gs(o, "bannerImage");
@@ -151,7 +164,7 @@ public class AniListClient {
     }
     /** One title by AniList id (used when a page is opened from a list that only knows the cover). */
     public static void getById(int id, Callback<AnimeItem> cb) {
-        run("query{Page(page:1,perPage:1){media(id:" + id + ",type:ANIME){id title{english romaji}coverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres streamingEpisodes{title thumbnail}}}}", "{}",
+        run("query{Page(page:1,perPage:1){media(id:" + id + ",type:ANIME){id title{english romaji native}synonymscoverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres streamingEpisodes{title thumbnail}}}}", "{}",
             new Callback<List<AnimeItem>>() {
                 @Override public void onSuccess(List<AnimeItem> r) { if (r.isEmpty()) cb.onError("Not found"); else cb.onSuccess(r.get(0)); }
                 @Override public void onError(String e) { cb.onError(e); }
@@ -163,18 +176,18 @@ public class AniListClient {
         StringBuilder sb = new StringBuilder();
         for (int id : ids) sb.append(sb.length() > 0 ? "," : "").append(id);
         try {
-            String res = query("query{Page(page:1,perPage:50){media(id_in:[" + sb + "],type:ANIME){id title{english romaji}coverImage{large}bannerImage episodes nextAiringEpisode{episode airingAt} status format}}}", "{}");
+            String res = query("query{Page(page:1,perPage:50){media(id_in:[" + sb + "],type:ANIME){id title{english romaji native}synonymscoverImage{large}bannerImage episodes nextAiringEpisode{episode airingAt} status format}}}", "{}");
             JsonArray arr = JsonParser.parseString(res).getAsJsonObject().getAsJsonObject("data").getAsJsonObject("Page").getAsJsonArray("media");
             return parse(arr);
         } catch (Exception e) { return new ArrayList<>(); }
     }
     public static void getTrending(Callback<List<AnimeItem>> cb) { getTrending(1, cb); }
     public static void getTrending(int page, Callback<List<AnimeItem>> cb) {
-        run("query{Page(page:" + page + ",perPage:20){media(sort:TRENDING_DESC,type:ANIME,isAdult:false){id title{english romaji}coverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);
+        run("query{Page(page:" + page + ",perPage:20){media(sort:TRENDING_DESC,type:ANIME,isAdult:false){id title{english romaji native}synonymscoverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);
     }
     public static void getPopular(Callback<List<AnimeItem>> cb) { getPopular(1, cb); }
     public static void getPopular(int page, Callback<List<AnimeItem>> cb) {
-        run("query{Page(page:" + page + ",perPage:20){media(sort:POPULARITY_DESC,type:ANIME,isAdult:false){id title{english romaji}coverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);
+        run("query{Page(page:" + page + ",perPage:20){media(sort:POPULARITY_DESC,type:ANIME,isAdult:false){id title{english romaji native}synonymscoverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);
     }
     public static void getThisSeason(Callback<List<AnimeItem>> cb) { getThisSeason(1, cb); }
     public static void getThisSeason(int page, Callback<List<AnimeItem>> cb) {
@@ -182,12 +195,12 @@ public class AniListClient {
         int m = cal.get(java.util.Calendar.MONTH);          // 0 = January
         String season = m <= 2 ? "WINTER" : m <= 5 ? "SPRING" : m <= 8 ? "SUMMER" : "FALL";
         int year = cal.get(java.util.Calendar.YEAR);
-        run("query{Page(page:" + page + ",perPage:20){media(season:" + season + ",seasonYear:" + year + ",type:ANIME,sort:POPULARITY_DESC,isAdult:false){id title{english romaji}coverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);
+        run("query{Page(page:" + page + ",perPage:20){media(season:" + season + ",seasonYear:" + year + ",type:ANIME,sort:POPULARITY_DESC,isAdult:false){id title{english romaji native}synonymscoverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);
     }
     public static void search(String kw, Callback<List<AnimeItem>> cb) { search(kw, 1, cb); }
     public static void search(String kw, int page, Callback<List<AnimeItem>> cb) {
         String safeKw = kw.replace("\"", "").replace("\\", "");
-        run("query($s:String){Page(page:" + page + ",perPage:20){media(search:$s,type:ANIME,isAdult:false){id title{english romaji}coverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{\"s\":\"" + safeKw + "\"}", cb);
+        run("query($s:String){Page(page:" + page + ",perPage:20){media(search:$s,type:ANIME,isAdult:false){id title{english romaji native}synonymscoverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{\"s\":\"" + safeKw + "\"}", cb);
     }
     // Async version — hops back to the main thread for the callback (used from UI code).
     public static void getMalId(int anilistId, IntCallback cb) {

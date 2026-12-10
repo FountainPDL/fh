@@ -394,6 +394,7 @@ public class AnimeFragment extends Fragment {
         i.putExtra("rating", item.averageScore); i.putExtra("status", item.status);
         i.putExtra("format", item.format);
         i.putExtra("romaji", item.titleRomaji); i.putExtra("english", item.titleEnglish);
+        i.putStringArrayListExtra("alts", new java.util.ArrayList<>(item.alts()));
         startActivity(i);
     }
 

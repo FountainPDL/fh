@@ -35,6 +35,8 @@ public final class AnimeLookup {
         public String english, romaji;
         /** Set for 18+ titles that come straight from a site (they have no AniList entry). */
         public String pinSource, pinUrl;
+        /** Other names of the title (romaji, native, synonyms): used to find it on sites that list it differently. */
+        public List<String> alts = new ArrayList<>();
         public Ref(int id, String english, String romaji, int episodes) {
             this.id = id; this.english = english; this.romaji = romaji; this.episodes = episodes;
         }
@@ -45,6 +47,11 @@ public final class AnimeLookup {
                 q.add(t.trim());
                 int colon = t.indexOf(':');
                 if (colon > 3) q.add(t.substring(0, colon).trim());
+            }
+            int extra = 0;
+            if (alts != null) for (String t : alts) {
+                if (t == null || t.trim().length() < 2 || extra >= 4) continue;
+                if (q.add(t.trim())) extra++;
             }
             return new ArrayList<>(q);
         }
