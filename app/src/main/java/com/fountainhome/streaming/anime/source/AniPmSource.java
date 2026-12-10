@@ -58,14 +58,19 @@ public class AniPmSource extends AnimeSource {
         return out;
     }
 
+    /** Same rule as the site's own extension: AniList entries use ani-<id>, normal ids set-<id>, else the route id. */
     private static String handleOf(JSONObject it) {
-        String id = it.optString("id");
-        if (id.isEmpty() || "null".equals(id)) id = it.optString("routeId");
-        if (id.isEmpty() || "null".equals(id)) {
-            int al = it.optInt("anilistId", 0);
-            return al > 0 ? "ani-" + al : "";
-        }
-        return id;
+        long id = it.optLong("id", 0);
+        String src = it.optString("source");
+        String route = it.optString("routeId");
+        if ("null".equals(route)) route = "";
+        long al = 0;
+        try { al = Long.parseLong(it.optString("anilistId").trim()); } catch (Exception ignored) { }
+        if (al < 1 || al >= 800000000L) al = 0;
+        if ("anilist".equals(src) && al > 0) return "ani-" + al;
+        if (id >= 1 && id < 800000000L) return "set-" + id;
+        if (!route.isEmpty()) return route;
+        return al > 0 ? "ani-" + al : "";
     }
 
     private static String handle(String url) throws IOException {
@@ -76,8 +81,20 @@ public class AniPmSource extends AnimeSource {
     }
 
     private JSONObject series(String h) throws IOException {
-        if (h.startsWith("ani-")) return json(API + "/anime/ani/" + h.substring(4) + "?routes=e4");
-        return json(API + "/anime/series/" + AnimeNet.enc(h) + "?routes=e4");
+        String clean = h.replaceFirst("^(ani-|set-)", "");
+        String tail = clean.contains("-") ? clean.substring(clean.lastIndexOf('-') + 1) : clean;
+        List<String> urls = new ArrayList<>();
+        if (h.startsWith("ani-")) { urls.add("ani/" + clean); }
+        else if (h.startsWith("set-")) { urls.add("series/" + clean); }
+        else { urls.add("series/" + clean); urls.add("ani/" + clean); }
+        if (tail.matches("\\d+") && !tail.equals(clean)) { urls.add("series/" + tail); urls.add("ani/" + tail); }
+        if (clean.matches("\\d+")) { if (!urls.contains("series/" + clean)) urls.add("series/" + clean); if (!urls.contains("ani/" + clean)) urls.add("ani/" + clean); }
+        IOException last = null;
+        for (String u : urls) {
+            try { return json(API + "/anime/" + u.substring(0, u.indexOf('/') + 1) + AnimeNet.enc(u.substring(u.indexOf('/') + 1)) + "?routes=e4"); }
+            catch (IOException e) { last = e; }
+        }
+        throw last != null ? last : new IOException("AniPM series not found");
     }
 
     @Override public List<Ep> episodes(Entry s) throws IOException {

@@ -466,6 +466,12 @@ public class OfflinePlayerActivity extends BaseActivity {
                 .build();
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
+            if (streamMode && "anime".equals(streamKind)) {
+                // some streams carry both audio languages; pick the one chosen on the anime's page
+                boolean wantDub = "dub".equals(AppPreferences.getAnimeDubSub(this));
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .setPreferredAudioLanguages(wantDub ? new String[]{"en", "eng"} : new String[]{"ja", "jpn"}).build());
+            }
             b.playerView.setPlayer(player);
             applySubtitleStyle();
             player.addListener(new Player.Listener() {
