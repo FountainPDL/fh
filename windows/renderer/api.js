@@ -145,11 +145,11 @@ async function seasonDetail(id, n) {
 function movieSources(imdb, id) {
   const l = [
     ['VidSrc', 'https://vidsrc.sh/embed/movie/' + id], ['VidLink', 'https://vidlink.pro/movie/' + id], ['VidCore', 'https://vidcore.net/movie/' + id + '?autoPlay=true'],
-    ['VidRock', 'https://vidrock.ru/movie/' + id], ['VIDEASY', 'https://player.videasy.net/movie/' + id],
+    ['VidRock', 'https://vidrock.net/movie/' + id], ['VidRock', 'https://vidrock.ru/movie/' + id], ['VIDEASY', 'https://player.videasy.net/movie/' + id],
     ['VidFast', 'https://vidfast.vc/movie/' + id], ['VidKing', 'https://www.vidking.net/embed/movie/' + id + '?autoPlay=true'],
-    ['111Movies', 'https://111movies.net/movie/' + id], ['Peachify', 'https://peachify.pro/embed/movie/' + id],
+    ['111Movies', 'https://111movies.net/movie/' + id], ['Peachify', 'https://peachify.pro/embed/movie/' + id], ['Peachify', 'https://peachify.top/embed/movie/' + id],
     ['SuperFlix', 'https://superflixapi.pro/filme/' + id], ['VidNest', 'https://vidnest.fun/movie/' + id],
-    ['2Embed', 'https://www.2embed.online/embed/movie/' + id], ['AutoEmbed', 'https://autoembed.cc/movie/tmdb/' + id],
+    ['2Embed', 'https://www.2embed.online/embed/movie/' + id], ['AutoEmbed', 'https://autoembed.cc/movie/tmdb/' + id], ['AutoEmbed', 'https://autoembed.me/movie/tmdb/' + id],
     ['SuperEmbed VIP', 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=1'],
     ['SuperEmbed', 'https://multiembed.mov/?video_id=' + id + '&tmdb=1']
   ];
@@ -163,11 +163,11 @@ function tvSources(imdb, id, s, e) {
   const t = '/' + id + '/' + s + '/' + e;
   const l = [
     ['VidSrc', 'https://vidsrc.sh/embed/tv/' + id + '/' + s + '/' + e], ['VidLink', 'https://vidlink.pro/tv' + t], ['VidCore', 'https://vidcore.net/tv' + t + '?autoPlay=true'],
-    ['VidRock', 'https://vidrock.ru/tv' + t], ['VIDEASY', 'https://player.videasy.net/tv' + t],
+    ['VidRock', 'https://vidrock.net/tv' + t], ['VidRock', 'https://vidrock.ru/tv' + t], ['VIDEASY', 'https://player.videasy.net/tv' + t],
     ['VidFast', 'https://vidfast.vc/tv' + t], ['VidKing', 'https://www.vidking.net/embed/tv' + t + '?autoPlay=true'],
-    ['111Movies', 'https://111movies.net/tv' + t], ['Peachify', 'https://peachify.pro/embed/tv' + t],
+    ['111Movies', 'https://111movies.net/tv' + t], ['Peachify', 'https://peachify.pro/embed/tv' + t], ['Peachify', 'https://peachify.top/embed/tv' + t],
     ['SuperFlix', 'https://superflixapi.pro/serie' + t], ['VidNest', 'https://vidnest.fun/tv' + t],
-    ['2Embed', 'https://www.2embed.online/embed/tv' + t], ['AutoEmbed', 'https://autoembed.cc/tv/tmdb' + t],
+    ['2Embed', 'https://www.2embed.online/embed/tv' + t], ['AutoEmbed', 'https://autoembed.cc/tv/tmdb' + t], ['AutoEmbed', 'https://autoembed.me/tv/tmdb/' + id + '-' + s + '-' + e],
     ['SuperEmbed VIP', 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=1&s=' + s + '&e=' + e],
     ['SuperEmbed', 'https://multiembed.mov/?video_id=' + id + '&tmdb=1&s=' + s + '&e=' + e]
   ];

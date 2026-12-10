@@ -77,6 +77,12 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 
 ## Where we are going
 
+### Phase 5e: Sources, speed, AniPM (1.45)
+- Embed servers: VidRock `.net`, Peachify `.top`, AutoEmbed `.me` (dash TV format) added as fallbacks; old domains kept until confirmed dead.
+- Library page: data is loaded off the main thread (it used to parse the lists twice per title and read every saved page on the UI thread).
+- New anime source **AniPM** (ani.pm, the app's own): catalog search, episodes, SUB/DUB, subtitles. Windows has no AniPM yet.
+- Untested on a real device.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

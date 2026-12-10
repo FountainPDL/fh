@@ -1,0 +1,178 @@
+package com.fountainhome.streaming.anime.source;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.net.URLDecoder;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * ani.pm (the app's own source). JSON API: catalog search, series with episodes, then a playback chain
+ * (bootstrap, settlar session, embed session) that ends in a signed HLS manifest plus subtitle files.
+ */
+public class AniPmSource extends AnimeSource {
+    private static final String HOST = "ani.pm";
+    private static final String BASE = "https://" + HOST;
+    private static final String API = BASE + "/api";
+    private static final String EMBED = "https://embed.settlar.io";
+    private static final String SCHEME = "anipm::";
+
+    @Override public String id() { return "anipm"; }
+    @Override public String name() { return "AniPM"; }
+
+    private static Map<String, String> hdr() { return AnimeNet.map("Referer", BASE + "/", "Accept", "application/json"); }
+
+    private static JSONObject json(String url) throws IOException {
+        try { return new JSONObject(AnimeNet.get(url, hdr())); }
+        catch (JSONException e) { throw new IOException("AniPM sent an unexpected answer"); }
+    }
+
+    @Override public List<Entry> search(String q) throws IOException {
+        JSONArray items = json(API + "/anime/catalog?page=1&limit=30&q=" + AnimeNet.enc(q.trim())).optJSONArray("items");
+        if (items == null) items = json(API + "/anime/search?q=" + AnimeNet.enc(q.trim())).optJSONArray("items");
+        List<Entry> out = new ArrayList<>();
+        if (items == null) return out;
+        Map<String, Entry> seen = new LinkedHashMap<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.optJSONObject(i);
+            if (it == null) continue;
+            String handle = handleOf(it);
+            String title = it.optString("title").trim();
+            if (handle.isEmpty() || title.isEmpty()) continue;
+            String poster = it.optString("poster");
+            String u = BASE + "/anime/" + handle;
+            if (!seen.containsKey(u)) seen.put(u, new Entry(title, u, poster.isEmpty() || "null".equals(poster) ? null : poster));
+        }
+        out.addAll(seen.values());
+        return out;
+    }
+
+    private static String handleOf(JSONObject it) {
+        String id = it.optString("id");
+        if (id.isEmpty() || "null".equals(id)) id = it.optString("routeId");
+        if (id.isEmpty() || "null".equals(id)) {
+            int al = it.optInt("anilistId", 0);
+            return al > 0 ? "ani-" + al : "";
+        }
+        return id;
+    }
+
+    private static String handle(String url) throws IOException {
+        if (!AnimeNet.sameSite(url, HOST)) throw new IOException("Invalid AniPM URL");
+        String h = url.substring(url.lastIndexOf('/') + 1);
+        if (!h.matches("[A-Za-z0-9_.:-]+")) throw new IOException("Invalid AniPM series");
+        return h;
+    }
+
+    private JSONObject series(String h) throws IOException {
+        if (h.startsWith("ani-")) return json(API + "/anime/ani/" + h.substring(4) + "?routes=e4");
+        return json(API + "/anime/series/" + AnimeNet.enc(h) + "?routes=e4");
+    }
+
+    @Override public List<Ep> episodes(Entry s) throws IOException {
+        JSONObject d = series(handle(s.url));
+        JSONArray eps = d.optJSONArray("episodes");
+        if (eps == null || eps.length() == 0) throw new IOException("AniPM returned no episodes");
+        String source = d.optString("source");
+        if (source.isEmpty() || "null".equals(source)) source = "settlar";
+        String sid = d.optString("id");
+        if (sid.isEmpty() || "null".equals(sid)) sid = d.optString("routeId");
+        if (sid.isEmpty() || "null".equals(sid)) sid = handle(s.url);
+        List<Ep> out = new ArrayList<>();
+        for (int i = 0; i < eps.length(); i++) {
+            JSONObject e = eps.optJSONObject(i);
+            if (e == null) continue;
+            double num = e.optDouble("number", -1);
+            if (num < 0) continue;
+            String numS = num == Math.floor(num) ? String.valueOf((long) num) : String.valueOf(num);
+            String title = e.optString("title").trim();
+            if ("null".equals(title)) title = "";
+            StringBuilder flags = new StringBuilder();
+            if (e.optBoolean("sub", true)) flags.append('s');
+            if (e.optBoolean("dub", false)) flags.append('d');
+            if (e.optBoolean("subhard", false)) flags.append('h');
+            if (e.optBoolean("dubhard", false)) flags.append('H');
+            // internal episode URL: provider / series id / number / language flags
+            String url = SCHEME + AnimeNet.enc(source) + "/" + AnimeNet.enc(sid) + "/" + numS + "/" + flags;
+            out.add(new Ep("Episode " + numS + (title.isEmpty() ? "" : " - " + title), url, (float) num));
+        }
+        if (out.isEmpty()) throw new IOException("AniPM returned no episodes");
+        Collections.sort(out, (a, b) -> Float.compare(a.number, b.number));
+        return out;
+    }
+
+    @Override public List<Option> options(Ep ep) throws IOException {
+        if (!ep.url.startsWith(SCHEME)) throw new IOException("Invalid AniPM episode");
+        String flags = ep.url.substring(ep.url.lastIndexOf('/') + 1);
+        List<Option> o = new ArrayList<>();
+        if (flags.indexOf('s') >= 0 || flags.isEmpty()) o.add(new Option("SUB", false, ep.url + "#sub", BASE + "/"));
+        if (flags.indexOf('d') >= 0) o.add(new Option("DUB", true, ep.url + "#dub", BASE + "/"));
+        if (flags.indexOf('h') >= 0) o.add(new Option("SUB (hardsub)", false, ep.url + "#subhard", BASE + "/"));
+        if (flags.indexOf('H') >= 0) o.add(new Option("DUB (hardsub)", true, ep.url + "#dubhard", BASE + "/"));
+        if (o.isEmpty()) o.add(new Option("SUB", false, ep.url + "#sub", BASE + "/"));
+        return o;
+    }
+
+    @Override public Stream resolve(Option o) throws IOException {
+        int hash = o.url.lastIndexOf('#');
+        if (!o.url.startsWith(SCHEME) || hash < 0) throw new IOException("Invalid AniPM option");
+        String channel = o.url.substring(hash + 1);
+        String[] p = o.url.substring(SCHEME.length(), hash).split("/");
+        if (p.length < 3) throw new IOException("Invalid AniPM option");
+        String provider = dec(p[0]), sid = dec(p[1]), ep = p[2];
+        String lang = channel.startsWith("dub") ? "dub" : "sub";
+
+        JSONObject boot = json(API + "/anime/playback-bootstrap/" + AnimeNet.enc(provider) + "/" + AnimeNet.enc(sid)
+            + "?ep=" + ep + "&lang=" + lang);
+        String selection = boot.optString("settlarSelection");
+        if (selection.isEmpty() || "null".equals(selection)) throw new IOException("AniPM has no stream for this episode");
+
+        JSONObject sess = json(API + "/anime/settlar/session?selection=" + AnimeNet.enc(selection)
+            + "&provider=anipm&ep=" + ep + "&channel=" + channel + "&telemetry=0");
+        String embedUrl = sess.optString("embedUrl");
+        String token = queryParam(embedUrl, "t");
+        if (token.isEmpty()) throw new IOException("AniPM did not give a playback token");
+
+        JSONObject emb;
+        try {
+            emb = new JSONObject(AnimeNet.get(EMBED + "/api/embed/session?t=" + AnimeNet.enc(token),
+                AnimeNet.map("Referer", BASE + "/", "Accept", "application/json")));
+        } catch (JSONException e) { throw new IOException("AniPM sent an unexpected answer"); }
+        String src = emb.optString("source");
+        if (!src.startsWith("http")) throw new IOException("AniPM returned no stream");
+
+        Map<String, String> h = AnimeNet.map("Referer", BASE + "/", "Origin", EMBED);
+        Stream st = new Stream(src, h);
+        JSONArray subs = emb.optJSONArray("subtitles");
+        if (subs != null) for (int i = 0; i < subs.length(); i++) {
+            JSONObject s = subs.optJSONObject(i);
+            if (s == null) continue;
+            String u = s.optString("url");
+            if (!u.startsWith("http")) continue;
+            String label = s.optString("label");
+            if (label.isEmpty()) label = s.optString("srclang");
+            st.subs.add(new com.fountainhome.streaming.download.SubtitleFetcher.Track(u, label));
+        }
+        return st;
+    }
+
+    private static String dec(String s) {
+        try { return URLDecoder.decode(s, "UTF-8"); } catch (Exception e) { return s; }
+    }
+
+    private static String queryParam(String url, String key) {
+        int q = url.indexOf('?');
+        if (q < 0) return "";
+        for (String kv : url.substring(q + 1).split("&")) {
+            int eq = kv.indexOf('=');
+            if (eq > 0 && kv.substring(0, eq).equals(key)) return dec(kv.substring(eq + 1));
+        }
+        return "";
+    }
+}

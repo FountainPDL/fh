@@ -286,6 +286,7 @@ public class LibraryFragment extends Fragment {
             note.setVisibility(View.VISIBLE);
         } else note.setVisibility(View.GONE);
         keepScroll();
+        gen++;
         body.removeAllViews();
         shownKey = viewKey();
         final int y = SCROLL[shownKey];
@@ -337,62 +338,108 @@ public class LibraryFragment extends Fragment {
         });
 
         if ("Downloaded".equals(filter)) { renderDownloaded(c, false); return; }
-        List<ContentItem> all = ReleaseTracker.libraryItems(c);
-        List<ContentItem> shown = new ArrayList<>();
-        for (ContentItem it : all) {
-            boolean wl = LibraryManager.isIn(c, it.id, it.mediaType, LibraryManager.WATCHLIST);
-            boolean fav = LibraryManager.isIn(c, it.id, it.mediaType, LibraryManager.FAVORITES);
-            boolean keep;
-            switch (filter) {
-                case "Watch list": keep = wl; break;
-                case "Favorites": keep = fav; break;
-                case "Saved": keep = !wl && !fav && OfflineStore.isSaved(c, it.mediaType, it.id); break;
-                case "Anime": keep = "anime".equals(it.mediaType); break;
-                case "Movies": keep = "movie".equals(it.mediaType); break;
-                case "TV": keep = "tv".equals(it.mediaType); break;
-                default: keep = true;
-            }
-            if (keep) shown.add(it);
-        }
-        if (shown.isEmpty()) { empty("Nothing here yet.\nAdd titles to your watch list or favorites and they show up here."); return; }
-        for (final ContentItem it : shown) {
-            int total = it.episodeCount;
-            EpisodeTracker.Summary sm = EpisodeTracker.summary(c, it.id, it.mediaType, total);
-            String info = typeName(it.mediaType);
-            if (!"movie".equals(it.mediaType)) {
-                info += "  ·  " + sm.watched + (total > 0 ? "/" + total : "") + " watched";
-                if (sm.watching > 0) info += "  ·  " + sm.watching + " in progress";
-            }
-            if (LibraryManager.isIn(c, it.id, it.mediaType, LibraryManager.FAVORITES)) info += "  ★";
-            body.addView(row(it.posterPath, it.displayTitle(), info, v -> open(it), v -> { libraryMenu(it); return true; }));
-        }
+        // everything below reads disk and parses JSON, so it runs off the main thread and the page opens at once
+        final int myGen = ++gen;
+        final String flt = filter;
+        final Context app = c.getApplicationContext();
+        BG.execute(() -> {
+            final List<Object[]> rows = new ArrayList<>();
+            try {
+                java.util.Set<String> wlKeys = keys(LibraryManager.get(app, LibraryManager.WATCHLIST));
+                List<ContentItem> favs = LibraryManager.get(app, LibraryManager.FAVORITES);
+                java.util.Set<String> favKeys = keys(favs);
+                List<ContentItem> all = new ArrayList<>(LibraryManager.get(app, LibraryManager.WATCHLIST));
+                all.addAll(favs);
+                java.util.Set<String> savedKeys = new java.util.HashSet<>();
+                try { for (OfflineStore.Saved sv : OfflineStore.list(app)) if (sv.item != null) { all.add(sv.item); savedKeys.add(sv.item.mediaType + "_" + sv.item.id); } } catch (Throwable ignored) { }
+                java.util.Set<String> hidden = keys(PrivateLibrary.items(app));
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (ContentItem it : all) {
+                    if (it == null) continue;
+                    String k = it.mediaType + "_" + it.id;
+                    if (hidden.contains(k) || !seen.add(k)) continue;
+                    boolean wl = wlKeys.contains(k), fav = favKeys.contains(k);
+                    boolean keep;
+                    switch (flt) {
+                        case "Watch list": keep = wl; break;
+                        case "Favorites": keep = fav; break;
+                        case "Saved": keep = !wl && !fav && savedKeys.contains(k); break;
+                        case "Anime": keep = "anime".equals(it.mediaType); break;
+                        case "Movies": keep = "movie".equals(it.mediaType); break;
+                        case "TV": keep = "tv".equals(it.mediaType); break;
+                        default: keep = true;
+                    }
+                    if (!keep) continue;
+                    int total = it.episodeCount;
+                    String info = typeName(it.mediaType);
+                    if (!"movie".equals(it.mediaType)) {
+                        EpisodeTracker.Summary sm = EpisodeTracker.summary(app, it.id, it.mediaType, total);
+                        info += "  \u00B7  " + sm.watched + (total > 0 ? "/" + total : "") + " watched";
+                        if (sm.watching > 0) info += "  \u00B7  " + sm.watching + " in progress";
+                    }
+                    if (fav) info += "  \u2605";
+                    rows.add(new Object[]{it, info});
+                }
+            } catch (Throwable ignored) { }
+            if (getActivity() == null) return;
+            getActivity().runOnUiThread(() -> {
+                if (myGen != gen || !isAdded() || body == null || privateMode || tab != 0 || !flt.equals(filter)) return;
+                if (rows.isEmpty()) { empty("Nothing here yet.\nAdd titles to your watch list or favorites and they show up here."); }
+                for (Object[] r : rows) {
+                    final ContentItem it = (ContentItem) r[0];
+                    body.addView(row(it.posterPath, it.displayTitle(), (String) r[1], v -> open(it), v -> { libraryMenu(it); return true; }));
+                }
+                final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
+                scroll.post(() -> scroll.scrollTo(0, y));
+            });
+        });
+    }
+
+    private static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** Bumped by every render so a slow, outdated background load never paints over a newer page. */
+    private volatile int gen = 0;
+
+    private static java.util.Set<String> keys(List<ContentItem> l) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (l != null) for (ContentItem i : l) if (i != null) out.add(i.mediaType + "_" + i.id);
+        return out;
     }
 
     /** Videos saved on the phone, one row per movie or show. Tap a movie to play it; shows open their page, where each downloaded episode plays directly. */
     private void renderDownloaded(final Context c, final boolean priv) {
-        List<com.fountainhome.streaming.download.DownloadItem> done;
-        try { done = com.fountainhome.streaming.download.AppDatabase.get(c).downloadDao().getCompletedNow(); }
-        catch (Throwable t) { done = new ArrayList<>(); }
-        java.util.LinkedHashMap<String, List<com.fountainhome.streaming.download.DownloadItem>> groups = new java.util.LinkedHashMap<>();
-        for (com.fountainhome.streaming.download.DownloadItem d : done) {
-            if (PrivateLibrary.isHidden(d.tmdbId, d.type) != priv) continue;
-            if (d.localPath == null || !new java.io.File(d.localPath).isFile()) continue;
-            String k = d.type + ":" + d.tmdbId;
-            List<com.fountainhome.streaming.download.DownloadItem> g = groups.get(k);
-            if (g == null) { g = new ArrayList<>(); groups.put(k, g); }
-            g.add(d);
-        }
-        if (groups.isEmpty()) { empty("No downloads yet.\nDownload movies and episodes from their pages and they play here without internet."); return; }
-        for (final List<com.fountainhome.streaming.download.DownloadItem> g : groups.values()) {
-            final com.fountainhome.streaming.download.DownloadItem f = g.get(0);
-            long bytes = 0;
-            for (com.fountainhome.streaming.download.DownloadItem d : g) bytes += d.totalBytes;
-            final boolean movie = "movie".equals(f.type);
-            String info = (movie ? "Movie" : g.size() + (g.size() == 1 ? " episode" : " episodes")) + (bytes > 0 ? "  \u00B7  " + (bytes >> 20) + " MB" : "");
-            body.addView(row(f.posterPath, f.title, info,
-                v -> { if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(requireContext(), f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); },
-                v -> { downloadedMenu(g); return true; }));
-        }
+        final int myGen = ++gen;
+        final Context app = c.getApplicationContext();
+        BG.execute(() -> {
+            List<com.fountainhome.streaming.download.DownloadItem> done;
+            try { done = com.fountainhome.streaming.download.AppDatabase.get(app).downloadDao().getCompletedNow(); }
+            catch (Throwable t) { done = new ArrayList<>(); }
+            final java.util.LinkedHashMap<String, List<com.fountainhome.streaming.download.DownloadItem>> groups = new java.util.LinkedHashMap<>();
+            for (com.fountainhome.streaming.download.DownloadItem d : done) {
+                if (PrivateLibrary.isHidden(d.tmdbId, d.type) != priv) continue;
+                if (d.localPath == null || !new java.io.File(d.localPath).isFile()) continue;
+                String k = d.type + ":" + d.tmdbId;
+                List<com.fountainhome.streaming.download.DownloadItem> g = groups.get(k);
+                if (g == null) { g = new ArrayList<>(); groups.put(k, g); }
+                g.add(d);
+            }
+            if (getActivity() == null) return;
+            getActivity().runOnUiThread(() -> {
+                if (myGen != gen || !isAdded() || body == null) return;
+                if (groups.isEmpty()) { empty("No downloads yet.\nDownload movies and episodes from their pages and they play here without internet."); return; }
+                for (final List<com.fountainhome.streaming.download.DownloadItem> g : groups.values()) {
+                    final com.fountainhome.streaming.download.DownloadItem f = g.get(0);
+                    long bytes = 0;
+                    for (com.fountainhome.streaming.download.DownloadItem d : g) bytes += d.totalBytes;
+                    final boolean movie = "movie".equals(f.type);
+                    String info = (movie ? "Movie" : g.size() + (g.size() == 1 ? " episode" : " episodes")) + (bytes > 0 ? "  \u00B7  " + (bytes >> 20) + " MB" : "");
+                    body.addView(row(f.posterPath, f.title, info,
+                        v -> { if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(requireContext(), f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); },
+                        v -> { downloadedMenu(g); return true; }));
+                }
+                final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
+                scroll.post(() -> scroll.scrollTo(0, y));
+            });
+        });
     }
 
     private void downloadedMenu(final List<com.fountainhome.streaming.download.DownloadItem> g) {
