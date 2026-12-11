@@ -19,6 +19,16 @@ public class SearchViewModel extends AndroidViewModel {
 
     public SearchViewModel(@NonNull Application app) { super(app); }
 
+    private static final java.util.regex.Pattern EP = java.util.regex.Pattern.compile(
+        "(?i)(\\bS\\d{1,2}\\s?E\\d{1,3}\\b|\\bepisode\\s*\\d+\\b|\\bep\\.?\\s*\\d+\\b|\\bE\\d{1,3}\\s*[:\\-]|\\b\\d+x\\d{1,3}\\b)");
+    private static final java.util.regex.Pattern SEASON = java.util.regex.Pattern.compile(
+        "(?i)[:\\-\\u2013(]\\s*(season|series|saison|staffel|temporada|stagione)\\s*\\d+\\b|\\b(season|saison|staffel|temporada)\\s*\\d+\\s*(episode|ep)\\b|\\b(S\\d{1,2})\\s*$");
+    /** Single episodes and seasons that show up as their own entries and have no video of their own. */
+    static boolean isPart(String title, boolean checkSeasons) {
+        if (title == null) return false;
+        return EP.matcher(title).find() || (checkSeasons && SEASON.matcher(title).find());
+    }
+
     public void search(String q) {
         if (q.equals(query) && (busy || !all.isEmpty())) return;
         query = q; gen++; page = 0; tmdbMore = true; animeMore = true; busy = false;
@@ -60,6 +70,7 @@ public class SearchViewModel extends AndroidViewModel {
                             synchronized (got) {
                                 if (body.results != null) for (Models.SearchResult sr : body.results) {
                                     if ("person".equals(sr.media_type)) continue;
+                                    if (isPart(sr.title != null ? sr.title : sr.name, true)) continue;
                                     ContentItem ci = new ContentItem();
                                     ci.id = sr.id; ci.title = sr.title; ci.name = sr.name; ci.posterPath = sr.poster_path;
                                     ci.mediaType = sr.media_type != null ? sr.media_type : "movie"; ci.rating = sr.vote_average;
@@ -83,6 +94,7 @@ public class SearchViewModel extends AndroidViewModel {
                     if (g == gen) {
                         synchronized (got) {
                             for (AniListClient.AnimeItem a : r) {
+                                if ("MUSIC".equals(a.format) || isPart(a.displayTitle(), false)) continue;
                                 ContentItem ci = new ContentItem();
                                 ci.id = a.id; ci.mediaType = "anime"; ci.title = a.displayTitle();
                                 ci.posterPath = a.coverImage; ci.backdropPath = a.bannerImage;

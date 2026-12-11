@@ -63,7 +63,11 @@ public class WatchActivity extends BaseActivity {
         populateMeta(ci);
         if(ci.overview!=null){b.overviewText.setText(ci.overview);b.overviewText.setVisibility(View.VISIBLE);}
         if("tv".equals(type))loadNextEpisode();
-        if(!"tv".equals(type)){try{setupMovieRow(ci);}catch(Throwable t){android.util.Log.w("Watch","movie row",t);}}
+        if(!"tv".equals(type)){
+            String rel=futureRelease(ci.releaseDate);
+            if(rel!=null)showNotReleased(rel);
+            else try{setupMovieRow(ci);}catch(Throwable t){android.util.Log.w("Watch","movie row",t);}
+        }
         if("tv".equals(type)){b.tvSection.setVisibility(View.VISIBLE);setupSeasons(WatchViewModel.releasedSeasons(ci));vm.loadSeason(tmdbId,selSeason);b.epSearchBar.setVisibility(View.VISIBLE);b.epSearchBar.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int t){}public void onTextChanged(CharSequence s,int a,int b,int c){filterEps(s.toString());}public void afterTextChanged(Editable s){}});}
         String[]srcs={"VidSrc","VidLink","VidCore","VidRock","VIDEASY","VidFast","VidKing","111Movies","Peachify","SuperFlix","VidNest","2Embed","AutoEmbed","SuperEmbed VIP","SuperEmbed"};
         ArrayAdapter<String>sa=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,srcs);sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);b.sourceSpinner.setAdapter(sa);
@@ -77,9 +81,26 @@ public class WatchActivity extends BaseActivity {
         b.shareBtn.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,ci.displayTitle()+" — Fountain Home");startActivity(Intent.createChooser(i,"Share via"));});
         b.playBtn.setOnClickListener(v->openPlayer(ci));
         long pos=WatchProgress.get(this,tmdbId,type,selSeason,selEpisode);
-        if(pos>10000){b.resumeBtn.setVisibility(View.VISIBLE);b.resumeBtn.setOnClickListener(v->openPlayer(ci));}
+        if(pos>10000&&("tv".equals(type)||futureRelease(ci.releaseDate)==null)){b.resumeBtn.setVisibility(View.VISIBLE);b.resumeBtn.setOnClickListener(v->openPlayer(ci));}
         b.downloadMovieBtn.setOnClickListener(v->startDownload(ci,selSeason,selEpisode));
         if("tv".equals(type)){b.episodeMenuBtn.setVisibility(View.VISIBLE);b.episodeMenuBtn.setOnClickListener(v->showMenu(ci));}
+    }
+    /** The release date to show ("12 Mar 2027") when the movie is not out yet, otherwise null. */
+    private static String futureRelease(String date){
+        try{
+            if(date==null||date.length()<10)return null;
+            java.text.SimpleDateFormat df=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US);
+            java.util.Date d=df.parse(date.substring(0,10));
+            if(d==null||!d.after(new java.util.Date()))return null;
+            return new java.text.SimpleDateFormat("d MMM yyyy",java.util.Locale.getDefault()).format(d);
+        }catch(Throwable t){return null;}
+    }
+    /** Nothing to play yet: hide the play and download buttons and say when it comes out. */
+    private void showNotReleased(String when){
+        b.playBtn.setVisibility(View.GONE);b.resumeBtn.setVisibility(View.GONE);
+        b.downloadMovieBtn.setVisibility(View.GONE);b.tvSection.setVisibility(View.GONE);
+        b.trackText.setText("Not released yet  \u00B7  Releases "+when);
+        b.trackText.setVisibility(View.VISIBLE);
     }
     /** Movies get the same layout as a series: one row, like an episode, with play and download. */
     private void setupMovieRow(ContentItem ci){
@@ -102,6 +123,7 @@ public class WatchActivity extends BaseActivity {
     @Override protected void onDestroy(){countdown.stop();super.onDestroy();}
     /** Watched / watching / not watched for the season on screen. */
     private void refreshTracking(){
+        if(!"tv".equals(type)&&item!=null&&futureRelease(item.releaseDate)!=null)return;   // keeps the "Releases …" line
         if(!"tv".equals(type)||eps==null||eps.isEmpty()){b.trackText.setVisibility(View.GONE);return;}
         java.util.Set<String> prog=WatchProgress.inProgress(this,tmdbId,type);
         int w=0,g=0,n=0;
