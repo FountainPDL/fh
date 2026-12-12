@@ -438,7 +438,7 @@ public class DownloadService extends Service {
             list = SourceGenerator.getTVSources(it.imdbId, it.tmdbId, Math.max(1, it.season), Math.max(1, it.episode));
         }
         String pref = "anime".equals(it.type) ? AppPreferences.getAnimeSource(this) : AppPreferences.getSource(this);
-        return new ArrayList<>(SourceHealth.order(this, list, pref));
+        return new ArrayList<>(SourceHealth.order(this, list, pref, "movie".equals(it.type) ? "movie" : "tv", it.tmdbId));
     }
 
     private void cacheArtwork(DownloadItem it) {

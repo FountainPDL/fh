@@ -53,6 +53,29 @@ public final class SourceHealth {
         return a;
     }
 
+    // ---- servers the user marked as playing the wrong video for one title (kept until cleared)
+    private static String wrongKey(String type, int tmdbId) { return type + ":" + tmdbId; }
+    public static void markWrong(Context c, String type, int tmdbId, String label) {
+        try {
+            android.content.SharedPreferences sp = c.getSharedPreferences("wrong_video", Context.MODE_PRIVATE);
+            java.util.Set<String> cur = new java.util.HashSet<>(sp.getStringSet(wrongKey(type, tmdbId), new java.util.HashSet<String>()));
+            cur.add(label);
+            sp.edit().putStringSet(wrongKey(type, tmdbId), cur).apply();
+        } catch (Throwable ignored) { }
+    }
+    public static boolean isWrong(Context c, String type, int tmdbId, String label) {
+        try {
+            return c.getSharedPreferences("wrong_video", Context.MODE_PRIVATE)
+                .getStringSet(wrongKey(type, tmdbId), java.util.Collections.<String>emptySet()).contains(label);
+        } catch (Throwable t) { return false; }
+    }
+    /** Like order(), but servers marked "wrong video" for this title are left out (unless that would leave none). */
+    public static List<SourceGenerator.Source> order(Context c, List<SourceGenerator.Source> list, String pref, String type, int tmdbId) {
+        List<SourceGenerator.Source> keep = new ArrayList<>();
+        for (SourceGenerator.Source s : list) if (!isWrong(c, type, tmdbId, s.label)) keep.add(s);
+        return order(c, keep.isEmpty() ? list : keep, pref);
+    }
+
     // ---- which source a download is currently using (shown in the notification and the Downloads list)
     private static final java.util.Map<Integer, String> DL = new java.util.concurrent.ConcurrentHashMap<>();
     public static void setDownloadSource(Context c, int id, String name) {

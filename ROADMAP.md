@@ -109,6 +109,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - A movie with a future release date no longer shows play/download; the page says "Not released yet · Releases <date>".
 - Search drops entries that are single episodes or seasons of a series (e.g. "Show S2E4", "Show: Season 2", "Episode 5") and AniList music entries.
 
+### Phase 5m: Wrong video on a server (1.54)
+- Player menu (movies/TV streams): "Wrong video? Try another server" marks that server as wrong for this title; it is skipped for streaming and downloading of that title from then on.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

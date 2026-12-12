@@ -328,6 +328,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     }
 
     private com.fountainhome.streaming.download.StreamResolver webResolver;
+    private String currentLabel = "";
 
     /**
      * Movies and TV: the same finder the downloads use. It opens each server's page invisibly, waits for the real
@@ -338,7 +339,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             ? SourceGenerator.getMovieSources(streamImdb, item.tmdbId)
             : SourceGenerator.getTVSources(streamImdb, item.tmdbId, item.season, ep);
         final String pref = AppPreferences.getSource(this);
-        final java.util.List<SourceGenerator.Source> order = com.fountainhome.streaming.service.SourceHealth.order(this, list, pref);
+        final java.util.List<SourceGenerator.Source> order = com.fountainhome.streaming.service.SourceHealth.order(this, list, pref, "movie".equals(item.type) ? "movie" : "tv", item.tmdbId);
         failedSources.clear();
         tryWebServer(order, 0, ep, token);
     }
@@ -366,6 +367,7 @@ public class OfflinePlayerActivity extends BaseActivity {
                 try { st.subs.addAll(found.subs); } catch (Throwable ignored) { }
                 streamData = st;
                 streamDataEp = ep;
+                currentLabel = src.label;
                 setSource("Source: " + src.label + failedNote());
                 b.preparePanel.setVisibility(View.GONE);
                 play();
@@ -683,6 +685,14 @@ public class OfflinePlayerActivity extends BaseActivity {
             Toast.makeText(this, loop ? "Loop off" : "Loop on", Toast.LENGTH_SHORT).show();
         });
         names.add("Picture-in-picture"); acts.add(this::enterPip);
+        if (streamMode && "web".equals(streamKind) && !currentLabel.isEmpty()) {
+            names.add("Wrong video? Try another server");
+            acts.add(() -> {
+                com.fountainhome.streaming.service.SourceHealth.markWrong(this, "movie".equals(item.type) ? "movie" : "tv", item.tmdbId, currentLabel);
+                Toast.makeText(this, currentLabel + " won't be used for this title again", Toast.LENGTH_LONG).show();
+                openStream(item.episode);
+            });
+        }
         if (!streamMode) {
             if (Remuxer.canConvert(new File(item.localPath))) { names.add("Convert to MP4\u2026"); acts.add(this::convertCurrent); }
             names.add("Play in another app"); acts.add(this::playElsewhere);
