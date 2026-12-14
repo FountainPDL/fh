@@ -13,6 +13,10 @@ async function fullItem(it) {
 async function nextEpisode(it, s, e) {
   if (it.type === 'movie') return null;
   if (it.type === 'anime') {
+    try {
+      const r = await window.fh.anime.series(S.settings.stream.animeSite, animeRef(it));
+      if (r && r.ok) { const nx = r.series.episodes.map((x) => x.number).filter((n) => n > e).sort((a, b) => a - b)[0]; return nx != null ? { s: 1, e: nx, title: 'Episode ' + nx } : null; }
+    } catch (err) { /* count instead */ }
     const d = it.episodes ? it : await fullItem(it);
     const n = animeEpCount(d);
     return e < n ? { s: 1, e: e + 1, title: 'Episode ' + (e + 1) } : null;
@@ -38,7 +42,8 @@ function titleLine(it, s, e, epTitle) {
   return it.title + ' · ' + (it.type === 'anime' ? 'Episode ' + e : 'S' + s + ' E' + e) + (epTitle && it.type === 'tv' ? ' · ' + epTitle : '');
 }
 
-async function startPlay(it, s, e, epTitle) {
+async function startPlay(it, s, e, epTitle, opts) {
+  opts = opts || {};
   if (P) closePlayer(true);
   s = s || 1; e = e || 1;
   const token = ++playToken;
@@ -46,7 +51,7 @@ async function startPlay(it, s, e, epTitle) {
   el.hidden = false;
   el.className = '';
   el.innerHTML = '<video id="pv" playsinline></video><div class="pload" id="pload"><div class="spin"></div><div id="pstat" style="font-size:17px">Getting ready…</div><div class="small" id="psub"></div><div id="pfail" class="acts" style="justify-content:center"></div><button class="btn" id="pcancel">Cancel</button></div>';
-  P = { it, s, e, epTitle: epTitle || '', token, video: $('#pv'), hls: null, ready: false, lastSave: 0, lastT: 0, ctlTimer: null, menu: null, subs: [], skipShown: false };
+  P = { it, s, e, epTitle: epTitle || '', token, video: $('#pv'), hls: null, exclude: opts.exclude || [], ready: false, lastSave: 0, lastT: 0, ctlTimer: null, menu: null, subs: [], skipShown: false };
   $('#pcancel').onclick = () => closePlayer();
   document.addEventListener('keydown', onPlayerKey, true);
   recordHistory(it, s, e);
@@ -60,26 +65,47 @@ async function startPlay(it, s, e, epTitle) {
   const full = await fullItem(it);
   if (token !== playToken) return;
   P.full = full;
-  const sources = byHealth(sourcesFor(full, s, e));
+  let animeWhy = [];
+  if (it.type === 'anime') {
+    $('#pstat').textContent = 'Finding the episode…';
+    $('#psub').textContent = (opts.only ? 'Trying ' + opts.only : 'Searching the anime sites') + (animeDub() ? ' · dubbed' : ' · subtitled');
+    let r = null;
+    try { r = await window.fh.anime.stream(animeRef(full), e, animeDub(), { pref: S.settings.stream.animeSite, exclude: P.exclude, only: opts.only }); } catch (err) { r = null; }
+    if (token !== playToken) return;
+    if (r && r.ok) {
+      return begin({ kind: 'stream', anime: true, url: r.url, headers: r.headers || {}, subs: r.subs || [], site: r.site, note: r.note || '', skipped: r.skipped || [], failed: P.exclude.slice(), server: r.site + (r.serverLabel ? ' · ' + r.serverLabel : '') + (r.dub ? ' (Dub)' : ' (Sub)') });
+    }
+    animeWhy = (r && r.skipped) || [];
+    if (opts.only) {                                     // the user chose one site by hand: do not wander off to others
+      $('.spin', el).style.display = 'none';
+      $('#pstat').textContent = opts.only + ' has no stream for this episode';
+      $('#psub').textContent = (r && r.error) || '';
+      $('#pfail').innerHTML = '<button class="btn primary" id="pretry">Back to automatic</button>';
+      $('#pretry').onclick = () => startPlay(it, s, e, epTitle);
+      return;
+    }
+  }
+  const sources = it.type === 'anime' ? byHealth(sourcesFor(full, s, e)) : webOrder(sourcesFor(full, s, e), full);
   const sec = S.settings.stream.timeoutSec * 1000;
+  const failedServers = [];
   for (let i = 0; i < sources.length; i++) {
     if (token !== playToken) return;
     $('#pstat').textContent = 'Finding a stream…';
-    $('#psub').textContent = 'Trying ' + sources[i].label + ' (' + (i + 1) + ' of ' + sources.length + ')';
+    $('#psub').textContent = 'Trying ' + sources[i].label + ' (' + (i + 1) + ' of ' + sources.length + ')' + (failedServers.length ? ' · failed: ' + failedServers.join(', ') : '');
     let found = null;
     try { found = await window.fh.resolve(sources[i].url, sec); } catch (err) { found = null; }
     if (token !== playToken) return;
-    if (!found || !found.url) markServer(sources[i].url, true);
+    if (!found || !found.url) { markServer(sources[i].url, true); if (!failedServers.includes(sources[i].label)) failedServers.push(sources[i].label); }
     if (found && found.url) {
       markServer(sources[i].url, false);
       S.settings.stream.last = sources[i].label; save();
-      return begin({ kind: 'stream', url: found.url, headers: found.headers, subs: found.subs || [], server: sources[i].label });
+      return begin({ kind: 'stream', url: found.url, headers: found.headers, subs: found.subs || [], server: sources[i].label, label: sources[i].label, skipped: animeWhy, failed: failedServers });
     }
   }
   // nothing worked
   $('.spin', el).style.display = 'none';
   $('#pstat').textContent = 'No working stream was found';
-  $('#psub').textContent = 'The servers may be busy. Try again, or open a server’s own web player.';
+  $('#psub').textContent = (animeWhy.length ? 'Skipped: ' + animeWhy.join('; ') + '. ' : '') + 'The servers may be busy. Try again, or open a server’s own web player.';
   const f = $('#pfail');
   f.innerHTML = '<button class="btn primary" id="pretry">Try again</button><button class="btn" id="pweb">Web player…</button>';
   $('#pretry').onclick = () => startPlay(it, s, e, epTitle);
@@ -94,7 +120,7 @@ async function begin(src) {
   P.src = src;
   const hasPrev = it.type !== 'movie' && P.e > 1;
   el.innerHTML = '<video id="pv" playsinline></video>' +
-    '<div class="ctl" id="ctl"><div class="tb"><button id="pBack" title="Back (Esc)">‹</button><div class="ttl">' + esc(titleLine(it, P.s, P.e, P.epTitle)) + '</div><button id="pServer" title="Other servers" ' + (src.kind === 'stream' ? '' : 'hidden') + '>⇄</button></div>' +
+    '<div class="ctl" id="ctl"><div class="tb"><button id="pBack" title="Back (Esc)">‹</button><div class="ttl"><div>' + esc(titleLine(it, P.s, P.e, P.epTitle)) + '</div><div class="srcline" id="pSrc">' + esc(sourceLine(src)) + '</div></div><button id="pServer" title="Other servers" ' + (src.kind === 'stream' ? '' : 'hidden') + '>⇄</button></div>' +
     '<div class="mid"><button id="pPrev" ' + (hasPrev ? '' : 'hidden') + ' title="Previous episode">⏮</button><button id="pBk" title="Back 10 s">⟲</button><button class="big" id="pPlay">⏸</button><button id="pFw" title="Forward 10 s">⟳</button><button id="pNext" ' + (it.type === 'movie' ? 'hidden' : '') + ' title="Next episode (N)">⏭</button></div>' +
     '<div class="bb"><button class="skip" id="pSkip" hidden></button><div class="seek" id="seek"><div class="trk"></div><div class="buf" id="sBuf"></div><div class="cur" id="sCur"></div><div class="tip" id="sTip"></div></div>' +
     '<div class="bbrow"><button id="pPlay2">⏸</button><button id="pMute" title="Mute (M)">🔊</button><input type="range" id="pVol" min="0" max="1" step="0.05" value="1"><span class="time" id="pTime">0:00 / 0:00</span><span class="grow" style="flex:1"></span><button id="pCC" title="Subtitles (C)">CC</button><button id="pSet" title="Speed and quality">⚙</button><button id="pPip" title="Picture in picture">⧉</button><button id="pFs" title="Full screen (F)">⛶</button></div></div></div>' +
@@ -112,12 +138,18 @@ async function begin(src) {
   v.playbackRate = S.settings.play.speed || 1;
   const fail = (msg) => {
     if (token !== playToken) return;
+    if (src.anime && src.site && !P.exclude.includes(src.site) && P.exclude.length < 6) {
+      toast(src.site + ' did not play, trying the next site');
+      return startPlay(it, P.s, P.e, P.epTitle, { exclude: P.exclude.concat(src.site) });
+    }
     $('#pload').innerHTML = '<div id="pstat" style="font-size:17px">' + esc(msg) + '</div><div class="acts" style="justify-content:center"><button class="btn primary" id="pretry">Try again</button><button class="btn" id="pclose">Close</button></div>';
     $('#pretry').onclick = () => startPlay(it, P.s, P.e, P.epTitle);
     $('#pclose').onclick = () => closePlayer();
   };
   v.addEventListener('error', () => { if (!P.ready) fail(src.kind === 'file' ? 'This file could not be played.' : 'The stream could not be played.'); });
-  v.addEventListener('loadedmetadata', () => { P.ready = true; $('#pload') && $('#pload').remove(); if (startPos) v.currentTime = startPos; v.play().catch(() => {}); showCtl(); });
+  v.addEventListener('loadedmetadata', () => { P.ready = true; $('#pload') && $('#pload').remove(); if (startPos) v.currentTime = startPos; else if (S.settings.play.autoSkipIntro && it.type !== 'movie' && S.settings.play.skipIntro > 0 && v.duration > 600) v.currentTime = S.settings.play.skipIntro; if (S.settings.play.autoplay !== false) v.play().catch(() => {}); showCtl(); });
+  v.style.objectFit = ({ fit: 'contain', stretch: 'fill', crop: 'cover' })[S.settings.play.resize] || 'contain';
+  if (S.settings.play.keepAwake !== false) window.fh.keepAwake(true);
 
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const hls = new window.Hls({ enableWorker: false, maxBufferLength: 40, startLevel: -1 });
@@ -157,9 +189,17 @@ async function loadSubtitles() {
   P0.video.appendChild(tr);
   P0.track = tr;
   tr.track.mode = S.settings.sub.auto ? 'showing' : 'disabled';
-  tr.addEventListener('load', () => { tr.track.mode = S.settings.sub.auto ? 'showing' : 'disabled'; });
+  tr.addEventListener('load', () => { tr.track.mode = S.settings.sub.auto ? 'showing' : 'disabled'; placeCues(tr); });
   P0.hasSubs = true;
   paintCC();
+}
+function placeCues(tr) {
+  try {
+    const bottom = S.settings.sub.bottom == null ? 8 : S.settings.sub.bottom;
+    const cues = tr.track.cues;
+    if (!cues) return;
+    for (const c of cues) { c.snapToLines = false; c.line = 100 - bottom - 4; }
+  } catch (e) { /* ignore */ }
 }
 function paintCC() { const b = $('#pCC'); if (b && P) b.style.opacity = P.hasSubs ? '1' : '.4'; if (b && P && P.track) b.style.color = P.track.track.mode === 'showing' ? 'var(--accent)' : ''; }
 
@@ -172,7 +212,7 @@ function wirePlayer() {
   q('#pPlay').onclick = toggle; q('#pPlay2').onclick = toggle;
   v.addEventListener('click', toggle);
   v.addEventListener('dblclick', () => toggleFs());
-  q('#pBk').onclick = () => seekBy(-10); q('#pFw').onclick = () => seekBy(10);
+  q('#pBk').onclick = () => seekBy(-(S.settings.play.seek || 10)); q('#pFw').onclick = () => seekBy(S.settings.play.seek || 10);
   q('#pNext').onclick = () => playNext(); q('#pPrev').onclick = () => playPrev();
   q('#pFs').onclick = () => toggleFs();
   q('#pMute').onclick = () => { v.muted = !v.muted; q('#pMute').textContent = v.muted ? '🔇' : '🔊'; };
@@ -302,33 +342,86 @@ function openMenu(items) {
 function settingsMenu() {
   const v = P.video;
   const items = [{ head: 'Speed' }];
-  [0.5, 0.75, 1, 1.25, 1.5, 2].forEach((s) => items.push({ label: s + '×', on: v.playbackRate === s, run: () => { v.playbackRate = s; } }));
+  [0.5, 0.75, 1, 1.25, 1.5, 2, 3].forEach((x) => items.push({ label: x + '×', on: v.playbackRate === x, run: () => { v.playbackRate = x; } }));
   if (P.hls && P.hls.levels && P.hls.levels.length > 1) {
-    items.push({ head: 'Quality' });
+    items.push({ head: 'Video quality' });
     items.push({ label: 'Auto', on: P.hls.currentLevel === -1, run: () => { P.hls.currentLevel = -1; } });
     P.hls.levels.map((l, i) => ({ h: l.height || 0, i })).sort((a, b) => b.h - a.h).forEach((l) => items.push({ label: l.h ? l.h + 'p' : 'Level ' + l.i, on: P.hls.currentLevel === l.i, run: () => { P.hls.currentLevel = l.i; } }));
   }
+  if (P.hls && P.hls.audioTracks && P.hls.audioTracks.length > 1) {
+    items.push({ head: 'Audio track' });
+    P.hls.audioTracks.forEach((t, i) => items.push({ label: t.name || t.lang || ('Track ' + (i + 1)), on: P.hls.audioTrack === i, run: () => { P.hls.audioTrack = i; } }));
+  }
+  items.push({ head: 'Picture size' });
+  [['fit', 'Fit'], ['stretch', 'Stretch'], ['crop', 'Crop']].forEach((x) => items.push({ label: x[1], on: S.settings.play.resize === x[0], run: () => { S.settings.play.resize = x[0]; v.style.objectFit = ({ fit: 'contain', stretch: 'fill', crop: 'cover' })[x[0]]; save(); } }));
   items.push({ head: 'Subtitles' });
   items.push({ label: 'Choose a subtitle file…', run: async () => { const vtt = await window.fh.pickSubs(); if (vtt) addSubtitleText(vtt); else toast('That file could not be read'); } });
+  items.push({ label: 'Search subtitles in another language…', run: () => searchSubsMenu() });
+  items.push({ label: 'Turn subtitles off', run: () => { if (P.track) { P.track.track.mode = 'disabled'; paintCC(); } } });
+  items.push({ head: 'More' });
+  items.push({ label: P.loop ? 'Loop: on (click to turn off)' : 'Loop this video', run: () => { P.loop = !P.loop; v.loop = P.loop; toast(P.loop ? 'Loop on' : 'Loop off'); } });
+  items.push({ label: 'Sleep timer…', run: () => sleepMenu() });
+  if (P.src && P.src.kind === 'stream') {
+    items.push({ label: 'Choose a server…', run: () => serverMenu() });
+    if (P.src.label && P.it.type !== 'anime') items.push({ label: 'Wrong video? Try another server', run: () => wrongVideo() });
+  }
+  if (P.src && P.src.kind === 'file') {
+    items.push({ label: 'Play in another app', run: () => { window.fh.openPath(P.src.file); toast('Opened in your default video app'); } });
+    items.push({ label: 'File info', run: () => fileInfo() });
+  }
   openMenu(items);
 }
-function addSubtitleText(vtt) {
-  if (P.track) P.track.remove();
-  const tr = document.createElement('track');
-  tr.kind = 'subtitles'; tr.label = 'Subtitles'; tr.src = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-  P.video.appendChild(tr);
-  P.track = tr; P.hasSubs = true;
-  tr.track.mode = 'showing';
-  paintCC();
+async function sleepMenu() {
+  const opts = ['5 min', '10 min', '15 min', '30 min', '1 hour', 'Cancel timer'];
+  const ms = [5, 10, 15, 30, 60, 0];
+  const i = await choose('Sleep timer', opts);
+  if (i < 0) return;
+  clearTimeout(P.sleep);
+  if (ms[i]) { const pp = P; P.sleep = setTimeout(() => { if (P === pp && P.video) P.video.pause(); }, ms[i] * 60000); toast('Pausing in ' + opts[i]); } else toast('Timer cancelled');
+}
+async function searchSubsMenu() {
+  const langs = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['it', 'Italian'], ['ar', 'Arabic'], ['ru', 'Russian'], ['tr', 'Turkish'], ['id', 'Indonesian'], ['hi', 'Hindi'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese']];
+  const k = await choose('Subtitle language', langs.map((l) => l[1]));
+  if (k < 0 || !P) return;
+  const pp = P;
+  toast('Looking for ' + langs[k][1] + ' subtitles…');
+  const full = P.full || P.it;
+  let vtt = null;
+  try { vtt = await window.fh.findSubs({ type: P.it.type, tmdbId: P.it.id, imdbId: full.imdbId || '', title: P.it.title, season: P.s, episode: P.e, lang: langs[k][0], pageTracks: (P.src && P.src.subs) || [], headers: (P.src && P.src.headers) || {} }); } catch (err) { vtt = null; }
+  if (P !== pp) return;
+  if (vtt) { addSubtitleText(vtt); toast(langs[k][1] + ' subtitles loaded'); } else toast('No ' + langs[k][1] + ' subtitles found');
+}
+async function fileInfo() {
+  const f = P.src.file;
+  const v = P.video;
+  const d = DL.get(dlKey(P.it, P.s, P.e));
+  await ask('File info', f + '\n' + (v.videoWidth ? v.videoWidth + '×' + v.videoHeight + ' · ' : '') + fmtTime(v.duration || 0) + (d && d.size ? ' · ' + fmtSize(d.size) : '') + (d && d.source ? '\nDownloaded from ' + d.source : ''), 'OK', 'Close');
+}
+/** The server played another show: never use it for this title again, and start over. */
+function wrongVideo() {
+  const it = P.it, s = P.s, e = P.e, ep = P.epTitle, label = P.src.label;
+  markWrong(it, label);
+  toast(label + ' won’t be used for this title again', 4500);
+  startPlay(it, s, e, ep);
 }
 async function serverMenu() {
   const full = P.full || P.it;
-  const src = sourcesFor(full, P.s, P.e);
-  const i = await choose('Try another server', src.map((x) => x.label), 'The player restarts on the server you choose.');
-  if (i < 0) return;
   const it = P.it, s = P.s, e = P.e, ep = P.epTitle;
+  if (it.type === 'anime') {
+    const names = ANIME_SITES.filter((x) => x !== 'Auto');
+    const i = await choose('Choose an anime site', ['Automatic (the next one that works)'].concat(names), 'The episode restarts on the site you choose. Others are skipped.');
+    if (i < 0) return;
+    if (i === 0) return startPlay(it, s, e, ep, { exclude: P.exclude.concat(P.src.site ? [P.src.site] : []) });
+    return startPlay(it, s, e, ep, { only: names[i - 1] });
+  }
+  const src = webOrder(sourcesFor(full, s, e), full);
+  const i = await choose('Try another server', src.map((x) => x.label + (wrongLabels(it).includes(x.label) ? ' (marked wrong)' : '')), 'The player restarts on the server you choose.');
+  if (i < 0) return;
   S.settings.stream.last = src[i].label; save();
-  startPlay(it, s, e, ep);
+  // remove it from the wrong list so a deliberate pick is honoured, and put it first
+  const w = wrongLabels(it); const k = w.indexOf(src[i].label); if (k >= 0) { w.splice(k, 1); save(); }
+  const old = S.settings.stream.server; S.settings.stream.server = src[i].label;
+  try { await startPlay(it, s, e, ep); } finally { S.settings.stream.server = old; }
 }
 
 // ---- keyboard
@@ -340,7 +433,7 @@ function onPlayerKey(e) {
   if (!v || !P.ready) return;
   if (k === ' ' || k === 'k') { v.paused ? v.play() : v.pause(); }
   else if (k === 'ArrowLeft') seekBy(-5); else if (k === 'ArrowRight') seekBy(5);
-  else if (k === 'j') seekBy(-10); else if (k === 'l') seekBy(10);
+  else if (k === 'j') seekBy(-(S.settings.play.seek || 10)); else if (k === 'l') seekBy(S.settings.play.seek || 10);
   else if (k === 'ArrowUp') { v.volume = Math.min(1, v.volume + 0.05); P.vol = v.volume; }
   else if (k === 'ArrowDown') { v.volume = Math.max(0, v.volume - 0.05); P.vol = v.volume; }
   else if (k === 'f') toggleFs();
@@ -360,6 +453,7 @@ function closePlayer(silent) {
   try { P.video.pause(); P.video.removeAttribute('src'); P.video.load(); } catch (e) { /* ignore */ }
   document.removeEventListener('keydown', onPlayerKey, true);
   window.fh.setMediaHeaders({});
+  window.fh.keepAwake(false);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
   const el = $('#player');

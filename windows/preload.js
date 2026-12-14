@@ -31,6 +31,15 @@ contextBridge.exposeInMainWorld('fh', {
     exists: call('dl:exists'),
     onUpdate: (fn) => ipcRenderer.on('dl:update', (e, item) => fn(item))
   },
+  anime: {
+    sites: call('anime:sites'), series: call('anime:series'), stream: call('anime:stream'), sitesFor: call('anime:sitesFor'),
+    forget: call('anime:forget'), countCached: call('anime:countCached'), countStart: call('anime:countStart'), countStop: call('anime:countStop'),
+    onCount: (fn) => ipcRenderer.on('anime:count', (e, c) => fn(c))
+  },
+  adult: { latest: call('adult:latest'), search: call('adult:search'), recall: call('adult:recall') },
+  keepAwake: call('power:keepAwake'),
+  notify: call('app:notify'),
+  clearCache: call('app:clearCache'),
   dirSize: call('fs:dirsize'),
   openPath: call('fs:open')
 });

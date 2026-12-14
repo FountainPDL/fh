@@ -40,10 +40,13 @@ PAGES.more = async () => {
   const info = await window.fh.info();
   const rows = [
     ['set-appearance', 'Appearance', 'Theme, colours, text size, title animation'],
+    ['set-home', 'Home and lists', 'Start screen, rows, grid size, ratings'],
     ['set-playback', 'Player', 'Skip button, autoplay next, resume, speed'],
     ['set-streaming', 'Streaming', 'Anime language, server wait time'],
     ['set-downloads', 'Downloads', 'Folder, quality, parallel downloads'],
     ['set-subtitles', 'Subtitles', 'Language and look'],
+    ['set-newep', 'New episodes', 'Notifications and automatic downloads'],
+    ['set-adult', 'Anime 18+', 'Adults only, off by default'],
     ['set-privacy', 'Private library', 'PIN for hidden titles'],
     ['stats', 'Stats', 'Watch time, streak, most watched'],
     ['storage', 'Storage manager', 'See what downloads use and clean up'],
@@ -85,38 +88,87 @@ PAGES['set-appearance'] = async () => {
   );
 };
 
+PAGES['set-home'] = async () => {
+  const g = S.settings.general;
+  return page('Home and lists', panel([
+    line({ title: 'Start screen', sub: 'What opens when you launch the app', select: { opts: [['home', 'Home'], ['movies', 'Movies'], ['tv', 'TV Shows'], ['anime', 'Anime'], ['library', 'Library']], get: () => g.startTab || 'home', set: (v) => { g.startTab = v; save(); } } }),
+    line({ title: 'Poster grid columns', sub: 'Used in lists and search. Automatic fits the window.', select: { opts: [[0, 'Automatic'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8']], get: () => g.gridCols || 0, set: (v) => { g.gridCols = +v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Show ratings on posters', toggle: { get: () => g.showRating !== false, set: (v) => { g.showRating = v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Continue watching row', sub: 'Pick up where you left off', toggle: { get: () => g.showContinue !== false, set: (v) => { g.showContinue = v; save(); } } }),
+    line({ title: 'Top 10 row', sub: 'The numbered trending row', toggle: { get: () => g.showTop10 !== false, set: (v) => { g.showTop10 = v; save(); } } }),
+    line({ title: 'My list row', toggle: { get: () => g.showMyList !== false, set: (v) => { g.showMyList = v; save(); } } })
+  ]));
+};
+
+PAGES['set-newep'] = async () => {
+  const d = S.settings.dl;
+  return page('New episodes', panel([
+    line({ title: 'New episode notifications', sub: 'While the app is open, checks every few hours and tells you when a title in your list has a new episode', toggle: { get: () => d.notifyNew !== false, set: (v) => { d.notifyNew = v; save(); if (v) checkNewEpisodes(true); } } }),
+    line({ title: 'Download new episodes automatically', sub: 'Downloads new episodes of titles you have started watching, using your quality and folder settings. Uses storage and data', toggle: { get: () => !!d.autoNew, set: (v) => { d.autoNew = v; save(); } } }),
+    line({ title: 'Check now', click: () => checkNewEpisodes(true) })
+  ]), 'The app has to be running to check. Leave it open in the background, or open it now and then.');
+};
+
+PAGES['set-adult'] = async () => {
+  const a = S.settings.adult;
+  return page('Anime 18+', panel([
+    line({ title: 'Enable 18+ content', sub: 'Adds an 18+ button on the Anime page. Off by default. Adults only.', toggle: { get: () => a.enabled, set: async (v) => {
+      if (v && !(await ask('Adults only', 'This turns on a section with adult (18+) anime. Only continue if you are 18 or older.', 'I am 18 or older'))) { go('set-adult', {}, { replace: true }); return; }
+      a.enabled = v; if (!v) a.mode = false; save(); go('set-adult', {}, { replace: true });
+    } } })
+  ]), 'Titles that depict minors are always hidden.');
+};
+
 PAGES['set-playback'] = async () => {
   const p = S.settings.play;
+  const sp = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
   return page('Player', panel([
-    line({ title: 'Show the skip button', sub: 'One button: skips the intro near the start and the outro near the end', toggle: { get: () => p.showSkip, set: (v) => { p.showSkip = v; save(); } } }),
-    line({ title: 'Skip intro length', range: { min: 10, max: 180, step: 5, get: () => p.skipIntro, set: (v) => { p.skipIntro = v; save(); }, fmt: (v) => v + ' s' } }),
-    line({ title: 'Skip outro length', range: { min: 10, max: 180, step: 5, get: () => p.skipOutro, set: (v) => { p.skipOutro = v; save(); }, fmt: (v) => v + ' s' } }),
-    line({ title: 'Play the next episode by itself', toggle: { get: () => p.autoNext, set: (v) => { p.autoNext = v; save(); } } }),
+    line({ title: 'Start playing as soon as it loads', toggle: { get: () => p.autoplay !== false, set: (v) => { p.autoplay = v; save(); } } }),
     line({ title: 'Continue where I stopped', toggle: { get: () => p.resume, set: (v) => { p.resume = v; save(); } } }),
-    line({ title: 'Hide the buttons after', range: { min: 2, max: 10, get: () => p.hideAfter, set: (v) => { p.hideAfter = v; save(); }, fmt: (v) => v + ' s' } }),
-    line({ title: 'Default speed', select: { opts: [0.5, 0.75, 1, 1.25, 1.5, 2].map((x) => [x, x + '×']), get: () => p.speed, set: (v) => { p.speed = +v; save(); } } })
+    line({ title: 'Play the next episode by itself', toggle: { get: () => p.autoNext, set: (v) => { p.autoNext = v; save(); } } }),
+    line({ title: 'Keep the screen on while watching', toggle: { get: () => p.keepAwake !== false, set: (v) => { p.keepAwake = v; save(); } } }),
+    line({ title: 'Show the skip button', sub: 'One button: skips the intro near the start and the outro near the end', toggle: { get: () => p.showSkip, set: (v) => { p.showSkip = v; save(); } } }),
+    line({ title: 'Skip the intro automatically', sub: 'Jumps ahead by the intro length when an episode starts', toggle: { get: () => !!p.autoSkipIntro, set: (v) => { p.autoSkipIntro = v; save(); } } }),
+    line({ title: 'Skip intro length', range: { min: 5, max: 180, step: 5, get: () => p.skipIntro, set: (v) => { p.skipIntro = v; save(); }, fmt: (v) => v + ' s' } }),
+    line({ title: 'Skip outro length', range: { min: 5, max: 180, step: 5, get: () => p.skipOutro, set: (v) => { p.skipOutro = v; save(); }, fmt: (v) => v + ' s' } }),
+    line({ title: 'Jump buttons', sub: 'Seconds to jump with the ⟲ ⟳ buttons and the J and L keys', select: { opts: [5, 10, 15, 30].map((x) => [x, x + ' seconds']), get: () => p.seek || 10, set: (v) => { p.seek = +v; save(); } } }),
+    line({ title: 'Default speed', select: { opts: sp.map((x) => [x, x + '×']), get: () => p.speed, set: (v) => { p.speed = +v; save(); } } }),
+    line({ title: 'Default picture size', sub: 'Fit shows everything, Crop fills the window', select: { opts: [['fit', 'Fit'], ['stretch', 'Stretch'], ['crop', 'Crop']], get: () => p.resize || 'fit', set: (v) => { p.resize = v; save(); } } }),
+    line({ title: 'Hide the buttons after', range: { min: 2, max: 10, get: () => p.hideAfter, set: (v) => { p.hideAfter = v; save(); }, fmt: (v) => v + ' s' } })
   ]));
 };
 
 PAGES['set-streaming'] = async () => {
   const s = S.settings.stream;
+  const wrongCount = Object.keys(s.wrong || {}).length;
   return page('Streaming', panel([
-    line({ title: 'Anime language', sub: 'Which version is tried first', select: { opts: [['sub', 'Subtitled'], ['dub', 'Dubbed']], get: () => s.animeLang, set: (v) => { s.animeLang = v; save(); } } }),
+    line({ title: 'Anime language', sub: 'Subtitled or dubbed, where the site offers both', select: { opts: [['sub', 'Subbed'], ['dub', 'Dubbed']], get: () => s.animeLang, set: (v) => { s.animeLang = v; save(); } } }),
+    line({ title: 'Anime site', sub: 'Which site is tried first for streaming and downloads', select: { opts: ANIME_SITES.map((x) => [x, x]), get: () => s.animeSite || 'Auto', set: (v) => { s.animeSite = v; save(); } } }),
+    line({ title: 'Default server (movies and TV)', sub: 'The server that is tried first', select: { opts: [['', 'Automatic']].concat(DEFAULT_SERVERS.map((x) => [x, x])), get: () => s.server || '', set: (v) => { s.server = v; save(); } } }),
     line({ title: 'Wait for each server', sub: 'How long to wait before trying the next server', range: { min: 8, max: 40, get: () => s.timeoutSec, set: (v) => { s.timeoutSec = v; save(); }, fmt: (v) => v + ' s' } }),
-    line({ title: 'Forget the server that worked last', value: s.last || 'none', click: () => { s.last = ''; save(); toast('Done'); go('set-streaming', {}, { replace: true }); } })
-  ]));
+    line({ title: 'Forget the server that worked last', value: s.last || 'none', click: () => { s.last = ''; s.bad = {}; save(); toast('Done'); go('set-streaming', {}, { replace: true }); } }),
+    line({ title: 'Forget “wrong video” marks', sub: 'Servers you marked as showing the wrong show', value: wrongCount ? wrongCount + ' title' + (wrongCount === 1 ? '' : 's') : 'none', click: () => { s.wrong = {}; save(); toast('Done'); go('set-streaming', {}, { replace: true }); } })
+  ]), 'While watching, open the ⋯ menu to choose a site or server by hand, or tell the app a server showed the wrong video.');
 };
 
 PAGES['set-downloads'] = async () => {
   const d = S.settings.dl;
   const info = await window.fh.info();
+  const used = await window.fh.dirSize(d.dir || info.videos).catch(() => 0);
+  const count = Array.from(DL.values()).filter((x) => x.status === 'done').length;
   return page('Downloads', panel([
     line({ title: 'Download folder', sub: d.dir || info.videos, click: async () => { const p = await window.fh.pickDir(); if (p) { d.dir = p; save(); go('set-downloads', {}, { replace: true }); } } }),
     line({ title: 'Use the standard folder', sub: info.videos, click: () => { d.dir = ''; save(); go('set-downloads', {}, { replace: true }); } }),
-    line({ title: 'Quality', sub: 'Highest available, or the best that is not above this', select: { opts: [['best', 'Best available'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], get: () => d.quality, set: (v) => { d.quality = v; save(); } } }),
-    line({ title: 'Downloads at the same time', range: { min: 1, max: 4, get: () => d.parallel, set: (v) => { d.parallel = v; save(); }, fmt: (v) => String(v) } }),
-    line({ title: 'Get subtitles with downloads', toggle: { get: () => d.subs, set: (v) => { d.subs = v; save(); } } }),
-    line({ title: 'Open the download folder', click: () => window.fh.openPath(d.dir || info.videos) })
+    line({ title: 'Download quality', sub: 'Picks the closest quality the server offers (some servers offer only one)', select: { opts: [['ask', 'Ask every time'], ['best', 'Best available'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']], get: () => d.quality, set: (v) => { d.quality = v; save(); } } }),
+    line({ title: 'Simultaneous downloads', sub: 'How many videos download at the same time', select: { opts: [1, 2, 3, 4, 5].map((x) => [x, String(x)]), get: () => d.parallel, set: (v) => { d.parallel = +v; save(); } } }),
+    line({ title: 'Download subtitles', sub: 'Saved next to the video with the same name', toggle: { get: () => d.subs, set: (v) => { d.subs = v; save(); } } }),
+    line({ title: 'Downloaded videos', sub: count + ' video' + (count === 1 ? '' : 's'), value: fmtSize(used) }),
+    line({ title: 'Open the download folder', click: () => window.fh.openPath(d.dir || info.videos) }),
+    line({ title: 'Delete all downloads', sub: 'Removes every downloaded video from this computer', click: async () => {
+      if (!(await ask('Delete all downloads?', 'Every downloaded video and its subtitles are removed. This cannot be undone.', 'Delete'))) return;
+      for (const x of Array.from(DL.values())) { await window.fh.dl.remove(x.key, true); DL.delete(x.key); }
+      updateDlBadge(); toast('Deleted'); go('set-downloads', {}, { replace: true });
+    } })
   ]), 'Videos are saved as MP4 files. A title page can play them straight from there.');
 };
 
@@ -124,11 +176,13 @@ PAGES['set-subtitles'] = async () => {
   const s = S.settings.sub;
   const langs = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['it', 'Italian'], ['ar', 'Arabic'], ['ru', 'Russian'], ['tr', 'Turkish'], ['id', 'Indonesian'], ['hi', 'Hindi'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese']];
   return page('Subtitles', panel([
-    line({ title: 'Language', select: { opts: langs, get: () => s.lang, set: (v) => { s.lang = v; save(); } } }),
+    line({ title: 'Subtitle language', sub: 'Used for downloads and as the language the player turns on', select: { opts: langs, get: () => s.lang, set: (v) => { s.lang = v; save(); } } }),
     line({ title: 'Turn on automatically', sub: 'When a subtitle is found for the video', toggle: { get: () => s.auto, set: (v) => { s.auto = v; save(); } } }),
-    line({ title: 'Size', range: { min: 60, max: 220, step: 10, get: () => s.size, set: (v) => { s.size = v; save(); applySubtitleStyle(); }, fmt: (v) => v + '%' } }),
-    line({ title: 'Colour', select: { opts: [['#ffffff', 'White'], ['#ffe14d', 'Yellow'], ['#7dff9a', 'Green'], ['#6fe3ff', 'Cyan']], get: () => s.color, set: (v) => { s.color = v; save(); applySubtitleStyle(); } } }),
-    line({ title: 'Background', select: { opts: [['semi', 'Dark, see-through'], ['solid', 'Solid black'], ['none', 'None']], get: () => s.bg, set: (v) => { s.bg = v; save(); applySubtitleStyle(); } } })
+    line({ title: 'Text size', range: { min: 60, max: 250, step: 10, get: () => s.size, set: (v) => { s.size = v; save(); applySubtitleStyle(); }, fmt: (v) => v + '%' } }),
+    line({ title: 'Text colour', select: { opts: [['#ffffff', 'White'], ['#ffe14d', 'Yellow'], ['#6fe3ff', 'Cyan'], ['#7dff9a', 'Green']], get: () => s.color, set: (v) => { s.color = v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Background', sub: 'Box behind the text', select: { opts: [['none', 'None'], ['semi', 'Dark, see-through'], ['solid', 'Solid black']], get: () => s.bg, set: (v) => { s.bg = v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Text edge', select: { opts: [['none', 'None'], ['outline', 'Outline'], ['shadow', 'Shadow']], get: () => s.edge || 'outline', set: (v) => { s.edge = v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Position', sub: 'How high the subtitles sit', select: { opts: [[3, 'Lowest'], [8, 'Low'], [15, 'Higher'], [25, 'High']], get: () => s.bottom == null ? 8 : s.bottom, set: (v) => { s.bottom = +v; save(); } } })
   ]));
 };
 
@@ -156,9 +210,12 @@ PAGES['set-data'] = async () => {
   const info = await window.fh.info();
   return page('Data and reset', panel([
     line({ title: 'Where the app keeps its data', sub: info.userData, click: () => window.fh.openPath(info.userData) }),
-    line({ title: 'Clear history', click: async () => { if (await ask('Clear history?', 'Progress stays.', 'Clear')) { S.hist = []; save(); toast('Cleared'); } } }),
+    line({ title: 'Clear cache', sub: 'Frees saved pictures and the remembered anime episode lists', click: async () => { await window.fh.clearCache(); cache.clear(); toast('Cache cleared'); } }),
+    line({ title: 'Clear history', sub: 'Empties Continue watching', click: async () => { if (await ask('Clear history?', 'Progress stays.', 'Clear')) { S.hist = []; save(); toast('Cleared'); } } }),
     line({ title: 'Clear watch progress', sub: 'Everything becomes unwatched', click: async () => { if (await ask('Clear all watch progress?', 'Watched marks and resume points are removed.', 'Clear')) { S.prog = {}; save(); toast('Cleared'); } } }),
-    line({ title: 'Reset everything', sub: 'Library, history, progress, settings and PIN. Downloaded videos are kept.', click: async () => { if (await ask('Reset everything?', 'This cannot be undone. Make a backup first if unsure.', 'Reset')) { const keep = S.pin; void keep; window.fh.saveStore({}); location.reload(); } } })
+    line({ title: 'Clear My list and favourites', click: async () => { if (await ask('Clear your list and favourites?', 'Titles saved with “+ My list” and ♡ are removed.', 'Clear')) { S.list = {}; save(); toast('Cleared'); } } }),
+    line({ title: 'Reset all settings', sub: 'Puts every option back to its default. Your library stays.', click: async () => { if (await ask('Reset all settings?', 'Every option goes back to its default.', 'Reset')) { S.settings = merge(DEFAULTS, {}); save(); applyTheme(); toast('Settings reset'); } } }),
+    line({ title: 'Reset everything', sub: 'Library, history, progress, settings and PIN. Downloaded videos are kept.', click: async () => { if (await ask('Reset everything?', 'This cannot be undone. Make a backup first if unsure.', 'Reset')) { window.fh.saveStore(null); location.reload(); } } })
   ]));
 };
 

@@ -42,7 +42,7 @@ function normTmdb(r, forced) {
     posterFull: r.poster_path ? img(r.poster_path, 'original') : '',
     backdrop: r.backdrop_path ? img(r.backdrop_path, 'w1280') : '',
     rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : 0,
-    year: date.slice(0, 4),
+    year: date.slice(0, 4), date,
     overview: r.overview || ''
   };
 }
@@ -53,7 +53,7 @@ async function tmdbList(p, forced, params) {
 }
 
 // ---- AniList
-const ANI_FIELDS = 'id idMal title{english romaji} coverImage{large extraLarge} bannerImage description episodes status seasonYear averageScore genres nextAiringEpisode{episode airingAt}';
+const ANI_FIELDS = 'id idMal format synonyms title{english romaji native} coverImage{large extraLarge} bannerImage description episodes status seasonYear averageScore genres nextAiringEpisode{episode airingAt}';
 
 async function gql(query, variables) {
   const key = 'ani:' + query + JSON.stringify(variables || {});
@@ -74,6 +74,9 @@ function normAnime(m) {
     type: 'anime', id: m.id, idMal: m.idMal || 0,
     title: (m.title && (m.title.english || m.title.romaji)) || 'Untitled',
     titleAlt: (m.title && m.title.romaji) || '',
+    english: (m.title && m.title.english) || '', romaji: (m.title && m.title.romaji) || '',
+    format: m.format || '',
+    alts: (() => { const shown = (m.title && (m.title.english || m.title.romaji)) || ''; const o = []; for (const n of [m.title && m.title.english, m.title && m.title.romaji, m.title && m.title.native].concat(m.synonyms || [])) { const t = (n || '').trim(); if (t && t !== shown && !o.includes(t)) o.push(t); } return o; })(),
     poster: (m.coverImage && m.coverImage.large) || '',
     posterFull: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '',
     backdrop: m.bannerImage || '',
@@ -99,7 +102,7 @@ async function animeSearch(text) {
 async function animeSearchPage(text, page) {
   const q = 'query($s:String,$p:Int){Page(page:$p,perPage:24){pageInfo{hasNextPage}media(search:$s,type:ANIME,isAdult:false){' + ANI_FIELDS + '}}}';
   const d = (await gql(q, { s: text, p: page })).Page;
-  return { items: d.media.map(normAnime).filter((x) => x.poster), more: !!(d.pageInfo && d.pageInfo.hasNextPage) };
+  return { items: d.media.map(normAnime).filter((x) => x.poster && x.format !== 'MUSIC' && !isPart(x.title, false)), more: !!(d.pageInfo && d.pageInfo.hasNextPage) };
 }
 async function animeById(id) {
   const q = 'query($id:Int){Media(id:$id,type:ANIME){' + ANI_FIELDS + '}}';
@@ -130,6 +133,7 @@ async function tvDetail(id) {
   it.seasons = (d.seasons || []).filter((s) => s.season_number > 0 || (d.seasons.length === 1));
   it.cast = ((d.credits && d.credits.cast) || []).slice(0, 12).map((c) => c.name);
   it.similar = ((d.similar && d.similar.results) || []).map((r) => normTmdb(r, 'tv')).filter((x) => x && x.poster).slice(0, 14);
+  it.last = d.last_episode_to_air ? { season: d.last_episode_to_air.season_number, episode: d.last_episode_to_air.episode_number } : null;
   it.next = d.next_episode_to_air ? { season: d.next_episode_to_air.season_number, episode: d.next_episode_to_air.episode_number, at: Date.parse(d.next_episode_to_air.air_date) || 0 } : null;
   return it;
 }
@@ -190,4 +194,20 @@ function animeSources(anilistId, idMal, season, ep) {
   l.push(['2Anime', 'https://2anime.xyz/embed/' + anilistId + '/' + ep]);
   l.push(['Yugen', 'https://yugen.to/embed/' + anilistId + '/' + ep]);
   return l.map((x) => ({ label: x[0], url: x[1] }));
+}
+
+
+// ---- single episodes and seasons that appear as their own search results (no video of their own)
+const EP_RE = /(\bS\d{1,2}\s?E\d{1,3}\b|\bepisode\s*\d+\b|\bep\.?\s*\d+\b|\bE\d{1,3}\s*[:\-]|\b\d+x\d{1,3}\b)/i;
+const SEASON_RE = /[:\-\u2013(]\s*(season|series|saison|staffel|temporada|stagione)\s*\d+\b|\b(season|saison|staffel|temporada)\s*\d+\s*(episode|ep)\b|\b(S\d{1,2})\s*$/i;
+function isPart(title, checkSeasons) {
+  if (!title) return false;
+  return EP_RE.test(title) || (checkSeasons && SEASON_RE.test(title));
+}
+
+/** A release date in the future (movies not out yet). */
+function futureRelease(date) {
+  if (!date) return false;
+  const t = Date.parse(date);
+  return !isNaN(t) && t > Date.now();
 }

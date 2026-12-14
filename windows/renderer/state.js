@@ -3,10 +3,12 @@
 
 const DEFAULTS = {
   theme: { mode: 'dark', hue: 265, sat: 70, bgTint: 0, bgHue: 265, radius: 14, font: 'system', scale: 100, animTitle: true },
-  play: { skipIntro: 85, skipOutro: 85, showSkip: true, autoNext: true, resume: true, speed: 1, hideAfter: 4 },
-  stream: { animeLang: 'sub', timeoutSec: 15, last: '' },
-  dl: { dir: '', quality: 'best', parallel: 2, subs: true },
-  sub: { lang: 'en', auto: true, size: 100, color: '#ffffff', bg: 'semi' },
+  general: { startTab: 'home', gridCols: 0, showRating: true, showContinue: true, showTop10: true, showMyList: true },
+  play: { skipIntro: 85, skipOutro: 85, showSkip: true, autoSkipIntro: false, autoNext: true, resume: true, speed: 1, hideAfter: 4, seek: 10, resize: 'fit', keepAwake: true, autoplay: true },
+  stream: { animeLang: 'sub', animeSite: 'Auto', server: '', timeoutSec: 15, last: '', bad: {}, wrong: {} },
+  dl: { dir: '', quality: 'best', parallel: 2, subs: true, notifyNew: true, autoNew: false },
+  sub: { lang: 'en', auto: true, size: 100, color: '#ffffff', bg: 'semi', edge: 'outline', bottom: 8 },
+  adult: { enabled: false, mode: false },
   notify: { updates: true }
 };
 
@@ -27,7 +29,7 @@ function loadState() {
   let raw = null;
   try { raw = window.fh.loadStore(); } catch (e) { raw = null; }
   const base = {
-    settings: DEFAULTS, list: {}, hist: [], prog: {}, priv: [], pin: '', stats: { total: 0, days: {} }, notes: {}
+    settings: DEFAULTS, list: {}, hist: [], prog: {}, priv: [], pin: '', stats: { total: 0, days: {} }, notes: {}, status: {}, eps: {}
   };
   S = merge(base, raw || {});
   S.settings = merge(DEFAULTS, (raw && raw.settings) || {});
@@ -110,3 +112,8 @@ function addWatchTime(ms) {
   const k = dayKey();
   S.stats.days[k] = (S.stats.days[k] || 0) + ms;
 }
+
+// ---- watch status (planning / watching / watched / dropped)
+const STATUSES = [['planning', 'Planning to Watch'], ['watching', 'Watching'], ['watched', 'Watched'], ['dropped', 'Dropped']];
+const getStatus = (it) => (S.status && S.status[keyOf(it)]) || '';
+function setStatus(it, v) { S.status = S.status || {}; if (v) S.status[keyOf(it)] = v; else delete S.status[keyOf(it)]; save(); }

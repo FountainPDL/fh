@@ -31,7 +31,9 @@
   });
   updateDlBadge();
 
-  root('home');
+  root(S.settings.general.startTab || 'home');
+  setTimeout(() => checkNewEpisodes(false), 20000);
+  setInterval(() => checkNewEpisodes(false), 3 * 3600 * 1000);
 
   // a new version?
   try {

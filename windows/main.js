@@ -5,11 +5,14 @@
  * StreamResolver), downloading with ffmpeg, subtitles, and a few file dialogs.
  * The page you see (renderer) never gets Node access; it only talks through preload.js.
  */
-const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, powerSaveBlocker, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const zlib = require('zlib');
+const animeNet = require('./anime/net');
+const lookup = require('./anime/lookup');
+const adult = require('./anime/sources/adult');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const REPO = 'FountainPDL/fh';
@@ -276,7 +279,7 @@ const safe = (s) => String(s || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1f]/g, ''
 function absUrl(rel, base) { try { return new URL(rel, base).toString(); } catch (e) { return rel; } }
 
 /** Chooses the video (and separate sound, if any) to download from a master playlist. */
-async function pickVariant(url, headers, maxHeight) {
+async function pickVariant(url, headers, maxHeight, audioLang) {
   let text;
   try { text = (await getBytes(url, headers)).toString('utf8'); } catch (e) { return { video: url, audio: null }; }
   if (!text.includes('#EXT-X-STREAM-INF')) return { video: url, audio: null };
@@ -294,7 +297,7 @@ async function pickVariant(url, headers, maxHeight) {
       if (lines[j]) variants.push({ url: absUrl(lines[j], url), bw, h: parseInt(res, 10) || 0, aud });
     } else if (l.startsWith('#EXT-X-MEDIA:') && /TYPE=AUDIO/.test(l)) {
       const uri = (l.match(/URI="([^"]+)"/) || [])[1];
-      if (uri) audios.push({ url: absUrl(uri, url), group: (l.match(/GROUP-ID="([^"]+)"/) || [])[1], def: /DEFAULT=YES/.test(l) });
+      if (uri) audios.push({ url: absUrl(uri, url), group: (l.match(/GROUP-ID="([^"]+)"/) || [])[1], def: /DEFAULT=YES/.test(l), lang: ((l.match(/LANGUAGE="([^"]+)"/) || [])[1] || '').toLowerCase(), name: ((l.match(/NAME="([^"]+)"/) || [])[1] || '').toLowerCase() });
     }
   }
   if (!variants.length) return { video: url, audio: null };
@@ -308,7 +311,8 @@ async function pickVariant(url, headers, maxHeight) {
   let audio = null;
   if (best.aud) {
     const g = audios.filter((a) => a.group === best.aud);
-    audio = (g.find((a) => a.def) || g[0] || {}).url || null;
+    const want = audioLang === 'en' ? (a) => /^en/.test(a.lang) || /english|dub/.test(a.name) : audioLang === 'ja' ? (a) => /^ja/.test(a.lang) || /japan|sub/.test(a.name) : null;
+    audio = ((want && g.find(want)) || g.find((a) => a.def) || g[0] || {}).url || null;
   }
   return { video: best.url, audio };
 }
@@ -369,16 +373,25 @@ async function runDownload(item, req) {
   try {
     update(item, { status: 'resolving', progress: 0, error: null });
     let found = null;
-    for (const s of req.embedUrls) {
-      if (job.cancelled) throw new Error('cancelled');
-      update(item, { note: 'Looking for a stream on ' + s.label + '…' });
-      found = await resolveStream(s.url, 20000);
-      if (found) break;
+    if (req.anime) {
+      update(item, { note: 'Looking for the episode on the anime sites…' });
+      try {
+        const r = await lookup.stream(req.anime.ref, req.anime.episode, !!req.anime.dub, { pref: req.anime.pref });
+        found = { url: r.stream.url, headers: r.stream.headers || {}, subs: r.stream.subs || [] };
+        update(item, { source: r.site + (r.serverLabel ? ' · ' + r.serverLabel : ''), note: r.note || '' });
+      } catch (e) { found = null; }
+    } else {
+      for (const s of (req.embedUrls || [])) {
+        if (job.cancelled) throw new Error('cancelled');
+        update(item, { note: 'Looking for a stream on ' + s.label + '…', source: s.label });
+        found = await resolveStream(s.url, 20000);
+        if (found) { update(item, { source: s.label }); break; }
+      }
     }
     if (!found) throw new Error('No stream could be found. Try again in a minute, or try another title.');
     if (job.cancelled) throw new Error('cancelled');
     update(item, { status: 'downloading', note: 'Downloading' });
-    const input = await pickVariant(found.url, found.headers, req.maxHeight || 0);
+    const input = await pickVariant(found.url, found.headers, req.maxHeight || 0, req.anime ? (req.anime.dub ? 'en' : 'ja') : '');
     const dir = path.join(req.dir, safe(item.title));
     fs.mkdirSync(dir, { recursive: true });
     const stem = item.type === 'movie' ? safe(item.title) : safe(item.title) + ' ' + (item.type === 'anime' ? 'E' + String(item.episode).padStart(2, '0') : 'S' + String(item.season).padStart(2, '0') + 'E' + String(item.episode).padStart(2, '0'));
@@ -515,6 +528,45 @@ function registerIpc() {
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
 
+
+  let awakeId = null;
+  ipcMain.handle('power:keepAwake', (e, on) => {
+    if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
+    else if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null; }
+    return true;
+  });
+  ipcMain.handle('app:notify', (e, title, body) => { try { if (Notification.isSupported()) new Notification({ title, body }).show(); } catch (err) { /* ignore */ } return true; });
+  ipcMain.handle('app:clearCache', async () => { try { await session.defaultSession.clearCache(); fs.rmSync(path.join(userData(), 'anime_eps'), { recursive: true, force: true }); } catch (err) { /* ignore */ } return true; });
+
+  // anime sites (ported from the Android app)
+  const counting = new Map();
+  ipcMain.handle('anime:sites', () => lookup.SITE_NAMES);
+  ipcMain.handle('anime:series', async (e, pref, ref, skip) => {
+    try { return { ok: true, series: await lookup.series(pref, ref, skip) }; } catch (err) { return { ok: false, error: String(err.message || err) }; }
+  });
+  ipcMain.handle('anime:stream', async (e, ref, episode, dub, opts) => {
+    try {
+      const r = await lookup.stream(ref, episode, dub, opts);
+      return { ok: true, url: r.stream.url, headers: r.stream.headers || {}, subs: r.stream.subs || [], site: r.site, serverLabel: r.serverLabel, dub: r.dub, skipped: r.skipped, note: r.note };
+    } catch (err) { return { ok: false, error: String(err.message || err), skipped: err.skipped || [] }; }
+  });
+  ipcMain.handle('anime:sitesFor', (e, ref, episode, pref) => lookup.sitesFor(ref, episode, pref).catch(() => []));
+  ipcMain.handle('anime:forget', (e, id) => { lookup.forget(id); return true; });
+  ipcMain.handle('anime:countCached', (e, id) => lookup.cachedCount(id));
+  ipcMain.handle('anime:countStart', (e, pref, ref) => {
+    const id = ref.id;
+    const tok = { stop: false };
+    counting.set(id, tok);
+    lookup.countLanguages(pref, ref, (c) => send('anime:count', Object.assign({ id }, c)), () => tok.stop)
+      .catch(() => send('anime:count', { id, error: true }))
+      .finally(() => { if (counting.get(id) === tok) counting.delete(id); });
+    return true;
+  });
+  ipcMain.handle('anime:countStop', (e, id) => { const t = counting.get(id); if (t) t.stop = true; return true; });
+  ipcMain.handle('adult:latest', async (e, page) => { try { return { ok: true, items: (await adult.latest(page)).filter((x) => !adult.blocked(x.title)) }; } catch (err) { return { ok: false, error: String(err.message || err) }; } });
+  ipcMain.handle('adult:search', async (e, q) => { try { return { ok: true, items: (await adult.search(q)).filter((x) => !adult.blocked(x.title)) }; } catch (err) { return { ok: false, error: String(err.message || err) }; } });
+  ipcMain.handle('adult:recall', (e, id, title) => adult.recall(id, title));
+
   // downloads
   ipcMain.handle('dl:list', () => downloads);
   ipcMain.handle('dl:start', (e, req) => {
@@ -580,6 +632,8 @@ if (!gotLock) {
     downloads = readJson(dlFile(), []);
     for (const d of downloads) if (d.status === 'downloading' || d.status === 'resolving' || d.status === 'queued') { d.status = 'failed'; d.error = 'Interrupted when the app closed'; }
     saveDownloads();
+    lookup.init({ cacheDir: path.join(userData(), 'anime_eps') });
+    animeNet.setWebResolver(resolveStream);
     setupSession();
     registerIpc();
     createWindow();

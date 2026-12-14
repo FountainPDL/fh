@@ -13,6 +13,7 @@
     "dist": "node scripts/sync-version.js && electron-builder --win nsis portable --publish never"
   },
   "dependencies": {
+    "cheerio": "^1.0.0",
     "ffmpeg-static": "^5.2.0",
     "hls.js": "^1.5.15"
   },
@@ -23,15 +24,36 @@
   "build": {
     "appId": "com.fountainhome.streaming.windows",
     "productName": "Fountain Home",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "renderer/**/*", "node_modules/hls.js/dist/hls.min.js", "package.json"],
-    "asarUnpack": ["node_modules/ffmpeg-static/**"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*", "anime/**/*",
+      "node_modules/hls.js/dist/hls.min.js",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "icon": "build/icon.png",
       "artifactName": "FountainHome-${version}-${target}.${ext}"
     },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "artifactName": "FountainHome-Setup-${version}.${ext}" },
-    "portable": { "artifactName": "FountainHome-Portable-${version}.${ext}" }
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "FountainHome-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "FountainHome-Portable-${version}.${ext}"
+    }
   }
 }

@@ -112,6 +112,15 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 5m: Wrong video on a server (1.54)
 - Player menu (movies/TV streams): "Wrong video? Try another server" marks that server as wrong for this title; it is skipped for streaming and downloading of that title from then on.
 
+### Phase 5n: Windows catches up with Android (1.55)
+- Windows now has the same anime sites as Android (AniPM, Anikoto, AnimeFlixer, AnimePahe, AnimeParadise, AnimeStream, plus the 18+ sites behind the 18+ switch), with automatic fallback to the next site, sub/dub per site, and the AniPM local helper.
+- Anime page: site picker, Subbed/Dubbed switch, subbed/dubbed episode counts, real episode list from the site, alternative names, jump to episode, set status, share.
+- Movies/TV: default server picker on the title page, "Wrong video?" memory, unreleased movies show the release date, search drops single episodes/seasons.
+- Player: source name under the title, failed sites list, Options menu (speed, quality, audio track, picture size, subtitles search/file, loop, sleep timer, choose site/server, wrong video, play in another app, file info), jump seconds, auto skip intro, keep screen on, subtitle edge and position.
+- Downloads: quality "ask", 360p, up to 5 at once, source name shown, dub/sub audio picked for anime, delete all.
+- Settings: Home and lists, New episodes (notifications and automatic downloads), Anime 18+, full Streaming/Downloads/Player/Subtitles/Data pages.
+- Not done on Windows yet: local video library, saved pages for offline, Android-format backup import, widget.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

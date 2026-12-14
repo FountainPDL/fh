@@ -1,0 +1,296 @@
+'use strict';
+/*
+ * Connects an AniList title to the anime websites: finds the same show on a site (fuzzy title match),
+ * lists its real episodes, and turns an episode into a direct stream.
+ * Port of the Android AnimeLookup class.
+ *
+ * Ref = { id, episodes, english, romaji, alts: [], pinSource, pinUrl }
+ */
+const fs = require('fs');
+const path = require('path');
+
+const AniPm = require('./sources/anipm');
+const Anikoto = require('./sources/anikoto');
+const AnimeFlixer = require('./sources/animeflixer');
+const AnimePahe = require('./sources/animepahe');
+const AnimeParadise = require('./sources/animeparadise');
+const UniqueStream = require('./sources/uniquestream');
+const HentaiMama = require('./sources/hentaimama');
+const HentaiPlay = require('./sources/hentaiplay');
+const XAnimePorn = require('./sources/xanimeporn');
+
+const SITE_NAMES = ['Auto', 'AniPM', 'Anikoto', 'AnimeFlixer', 'AnimePahe', 'AnimeParadise', 'AnimeStream'];
+const ALL = [AniPm, Anikoto, AnimeFlixer, AnimePahe, AnimeParadise, UniqueStream, HentaiMama, HentaiPlay, XAnimePorn];
+const THREE_HOURS = 3 * 3600 * 1000;
+
+let cacheDir = null;
+function init(opts) {
+  cacheDir = opts && opts.cacheDir;
+  if (cacheDir) { try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (e) { /* ignore */ } }
+}
+
+const adultSources = () => ALL.filter((s) => s.adult);
+const byId = (id) => ALL.find((s) => s.id === id) || null;
+
+function ordered(pref) {
+  const normal = ALL.filter((s) => !s.adult);
+  const first = normal.filter((s) => s.name.toLowerCase() === String(pref || '').toLowerCase());
+  return first.concat(normal.filter((s) => !first.includes(s)));
+}
+
+function queriesOf(ref) {
+  const q = new Set();
+  for (const t of [ref.english, ref.romaji]) {
+    if (!t || t.trim().length < 2) continue;
+    q.add(t.trim());
+    const colon = t.indexOf(':');
+    if (colon > 3) q.add(t.substring(0, colon).trim());
+  }
+  let extra = 0;
+  for (const t of (ref.alts || [])) {
+    if (!t || t.trim().length < 2 || extra >= 4) continue;
+    if (!q.has(t.trim())) { q.add(t.trim()); extra++; }
+  }
+  return Array.from(q);
+}
+
+// ------------------------------------------------------------------ matching
+function norm(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function score(a, b) {
+  const x = norm(a), y = norm(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  const tx = new Set(x.split(' ')), ty = new Set(y.split(' '));
+  let inter = 0;
+  for (const t of tx) if (ty.has(t)) inter++;
+  const union = new Set([...tx, ...ty]).size;
+  let j = inter / union;
+  if (x.includes(y) || y.includes(x)) j = Math.max(j, 0.8);
+  return j;
+}
+
+/** The best title match on one site, or null. */
+async function bestHit(src, ref) {
+  let best = null;
+  const qs = queriesOf(ref);
+  for (const q of qs) {
+    try {
+      const r = await src.search(q);
+      for (let i = 0; i < Math.min(r.length, 10); i++) {
+        const e = r[i];
+        let sc = 0;
+        for (const t of qs) sc = Math.max(sc, score(t, e.title));
+        if (ref.romaji) sc = Math.max(sc, score(ref.romaji, e.title));
+        if (!best || sc > best.score) best = { src, entry: e, score: sc };
+      }
+      if (best && best.score >= 0.95) break;
+    } catch (e) { /* this query failed, try the next */ }
+  }
+  return best && best.score >= 0.6 ? best : null;
+}
+
+async function matches(pref, ref) {
+  const hits = [];
+  for (const s of ordered(pref)) {
+    const h = await bestHit(s, ref);
+    if (h) hits.push(h);
+  }
+  hits.sort((a, b) => b.score - a.score);
+  return hits;
+}
+
+// ------------------------------------------------------------------ episodes (cached)
+const cacheFile = (name) => (cacheDir ? path.join(cacheDir, name) : null);
+function readCache(name, maxAge) {
+  const f = cacheFile(name);
+  if (!f) return null;
+  try {
+    const st = fs.statSync(f);
+    const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+    s._age = Date.now() - st.mtimeMs;
+    if (maxAge != null && s._age > maxAge) return null;
+    return s;
+  } catch (e) { return null; }
+}
+function writeCache(name, s) {
+  const f = cacheFile(name);
+  if (!f) return;
+  try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(f, JSON.stringify(s)); } catch (e) { /* ignore */ }
+}
+/** Drops the remembered site/episode lists so the next lookup starts fresh (after the user changes the site). */
+function forget(id) {
+  if (!cacheDir) return;
+  try { for (const f of fs.readdirSync(cacheDir)) if (f === id + '.json' || f.startsWith(id + '_')) fs.unlinkSync(path.join(cacheDir, f)); } catch (e) { /* ignore */ }
+}
+
+async function build(src, entry) {
+  const eps = await src.episodes(entry);
+  eps.sort((a, b) => a.number - b.number);
+  return { sourceId: src.id, url: entry.url, title: entry.title, episodes: eps, fetchedAt: Date.now() };
+}
+
+/** The show's episodes from the best site (cached for 3 hours, stale copy used if the site is down). */
+async function series(pref, ref, skip) {
+  if (ref.pinSource && ref.pinUrl) return pinned(ref, skip);
+  const cached = readCache(ref.id + '.json');
+  const usable = cached && cached.url && !(skip && skip.includes(cached.sourceId));
+  if (usable && cached._age < THREE_HOURS && cached.episodes && cached.episodes.length) return cached;
+  let last = null;
+  if (usable) {
+    const s = byId(cached.sourceId);
+    if (s) {
+      try { const fresh = await build(s, { title: cached.title, url: cached.url }); writeCache(ref.id + '.json', fresh); return fresh; } catch (e) { last = e; }
+    }
+  }
+  for (const h of await matches(pref, ref)) {
+    if (skip && skip.includes(h.src.id)) continue;
+    try { const s = await build(h.src, h.entry); writeCache(ref.id + '.json', s); return s; } catch (e) { last = e; }
+  }
+  if (usable && cached.episodes && cached.episodes.length) return cached;
+  throw last || new Error('This anime was not found on any site');
+}
+
+/** 18+ titles: always the site they were found on. */
+async function pinned(ref, skip) {
+  const s = byId(ref.pinSource);
+  if (!s || (skip && skip.includes(s.id))) throw new Error('This title is no longer available');
+  const cached = readCache(ref.id + '.json');
+  if (cached && cached.episodes && cached.episodes.length && cached._age < THREE_HOURS) return cached;
+  try {
+    const fresh = await build(s, { title: ref.english, url: ref.pinUrl });
+    writeCache(ref.id + '.json', fresh);
+    return fresh;
+  } catch (e) {
+    if (cached && cached.episodes && cached.episodes.length) return cached;
+    throw e;
+  }
+}
+
+/** This show's episodes on one specific site (cached per site for 3 hours). */
+async function seriesOn(ref, src) {
+  const name = ref.id + '_' + src.id + '.json';
+  const cached = readCache(name, THREE_HOURS);
+  if (cached && cached.episodes && cached.episodes.length) return cached;
+  let entry;
+  if (ref.pinSource && ref.pinUrl && src.id === ref.pinSource) entry = { title: ref.english, url: ref.pinUrl };
+  else {
+    const h = await bestHit(src, ref);
+    if (!h) throw new Error('title not found');
+    entry = h.entry;
+  }
+  const s = await build(src, entry);
+  writeCache(name, s);
+  return s;
+}
+
+function pick(s, number) {
+  for (const e of s.episodes) if (Math.abs(e.number - number) < 0.01) return e;
+  if (number >= 1 && number <= s.episodes.length) return s.episodes[number - 1];
+  return null;
+}
+
+function shortWhy(e) {
+  let m = (e && e.message) || String(e);
+  m = m.replace(/\n/g, ' ');
+  return m.length > 70 ? m.substring(0, 70) + '…' : m;
+}
+
+/**
+ * A direct stream for one episode in the wanted language. Every site is tried in turn (the chosen one first),
+ * asking each for the wanted language; only when no site has it does the other language play, and the result says so.
+ * opts: { pref: 'Auto' | site name, only: site id to use alone, exclude: [site names to skip] }
+ */
+async function stream(ref, episode, dub, opts) {
+  const o = opts || {};
+  const skipped = [];
+  let last = null;
+  let fbSrc = null, fbOpt = null;
+  let order;
+  if (ref.pinSource && ref.pinUrl) { const p = byId(ref.pinSource); order = p ? [p] : []; }
+  else order = ordered(o.pref);
+  if (o.only) order = order.filter((s) => s.id === o.only || s.name === o.only);
+  if (o.exclude && o.exclude.length) order = order.filter((s) => !o.exclude.includes(s.name));
+  for (const src of order) {
+    try {
+      const s = await seriesOn(ref, src);
+      const ep = pick(s, episode);
+      if (!ep) { skipped.push(src.name + ': no episode ' + episode); continue; }
+      const options = await src.options(ep);
+      const wanted = options.filter((x) => !!x.dub === !!dub);
+      if (!wanted.length) {
+        if (!fbSrc && options.length) { fbSrc = src; fbOpt = options[0]; }
+        skipped.push(src.name + ': no ' + (dub ? 'dub' : 'sub'));
+        continue;
+      }
+      let lastOpt = null;
+      for (const opt of wanted) {
+        try {
+          const st = await (src.resolve ? src.resolve(opt) : require('./net').toStream(opt.url, opt.referer));
+          return { stream: st, site: src.name, serverLabel: opt.label, dub: !!opt.dub, skipped, note: '' };
+        } catch (e) { lastOpt = e; last = e; }
+      }
+      skipped.push(src.name + ': ' + shortWhy(lastOpt));
+    } catch (e) { last = e; skipped.push(src.name + ': ' + shortWhy(e)); }
+  }
+  if (fbSrc) {
+    try {
+      const st = await (fbSrc.resolve ? fbSrc.resolve(fbOpt) : require('./net').toStream(fbOpt.url, fbOpt.referer));
+      return { stream: st, site: fbSrc.name, serverLabel: fbOpt.label, dub: !!fbOpt.dub, skipped, note: dub ? 'No dub found, playing sub' : 'No sub found, playing dub' };
+    } catch (e) { last = e; }
+  }
+  const err = last || new Error('No playable stream found');
+  err.skipped = skipped;
+  throw err;
+}
+
+/** Every site's languages for one episode: used to let the user choose a site by hand. */
+async function sitesFor(ref, episode, pref) {
+  const out = [];
+  for (const src of ordered(pref)) {
+    try {
+      const s = await seriesOn(ref, src);
+      const ep = pick(s, episode);
+      if (!ep) continue;
+      const options = await src.options(ep);
+      if (options.length) out.push({ site: src.name, sub: options.some((x) => !x.dub), dub: options.some((x) => x.dub) });
+    } catch (e) { /* this site does not have it */ }
+  }
+  return out;
+}
+
+// ---- how many episodes exist subbed / dubbed on the site in use
+async function countLanguages(pref, ref, onCount, isStopped) {
+  const sr = await series(pref, ref);
+  const src = byId(sr.sourceId);
+  if (!src) throw new Error('no source');
+  const eps = sr.episodes.slice();
+  const total = eps.length;
+  let sub = 0, dub = 0, done = 0, next = 0;
+  async function worker() {
+    while (next < eps.length) {
+      if (isStopped && isStopped()) return;
+      const e = eps[next++];
+      try {
+        let hs = false, hd = false;
+        for (const o of await src.options(e)) { if (o.dub) hd = true; else hs = true; }
+        if (hs) sub++;
+        if (hd) dub++;
+      } catch (err) { /* ignore */ }
+      done++;
+      if (done % 3 === 0 || done === total) onCount({ sub, dub, checked: done, total, done: done === total });
+    }
+  }
+  await Promise.all([worker(), worker()]);
+  if (isStopped && isStopped()) return null;
+  const res = { sub, dub, total, at: Date.now() };
+  writeCache('count_' + ref.id + '.json', res);
+  return res;
+}
+function cachedCount(id) {
+  const c = readCache('count_' + id + '.json', 6 * 3600 * 1000);
+  return c ? { sub: c.sub, dub: c.dub, total: c.total } : null;
+}
+
+module.exports = { init, SITE_NAMES, ALL, ordered, adultSources, byId, series, seriesOn, stream, sitesFor, countLanguages, cachedCount, forget };

@@ -68,6 +68,9 @@ function applySubtitleStyle() {
   const root = document.documentElement.style;
   root.setProperty('--cue-size', (s.size || 100) + '%');
   root.setProperty('--cue-color', s.color || '#fff');
+  root.setProperty('--cue-edge', s.edge === 'shadow' ? '2px 2px 3px #000' : s.edge === 'outline' ? '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000' : 'none');
+  document.body.classList.toggle('norate', S.settings.general && S.settings.general.showRating === false);
+  root.setProperty('--cols', (S.settings.general && S.settings.general.gridCols) || 0);
   root.setProperty('--cue-bg', s.bg === 'none' ? 'transparent' : s.bg === 'solid' ? '#000' : 'rgba(0,0,0,.6)');
 }
 
