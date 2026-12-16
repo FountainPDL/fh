@@ -32,6 +32,7 @@
   updateDlBadge();
 
   root(S.settings.general.startTab || 'home');
+  window.fh.onToast((m) => toast(m, 6000));
   setTimeout(() => checkNewEpisodes(false), 20000);
   setInterval(() => checkNewEpisodes(false), 3 * 3600 * 1000);
 

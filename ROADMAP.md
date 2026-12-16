@@ -119,7 +119,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Player: source name under the title, failed sites list, Options menu (speed, quality, audio track, picture size, subtitles search/file, loop, sleep timer, choose site/server, wrong video, play in another app, file info), jump seconds, auto skip intro, keep screen on, subtitle edge and position.
 - Downloads: quality "ask", 360p, up to 5 at once, source name shown, dub/sub audio picked for anime, delete all.
 - Settings: Home and lists, New episodes (notifications and automatic downloads), Anime 18+, full Streaming/Downloads/Player/Subtitles/Data pages.
-- Not done on Windows yet: local video library, saved pages for offline, Android-format backup import, widget.
+- Not done on Windows yet: see Phase 16.
+
+### Phase 5o: AnimePahe rebuilt with a human check (1.56)
+- AnimePahe rewritten on the real site and its API (search, release pages, kwik players with sub/dub and resolution per player), trying the known mirrors in turn.
+- New check window (Android and Windows): when a site answers with a Cloudflare-style "prove you are human" page, a real browser page opens, you complete it once, it closes by itself, and the site's requests then use that pass. A notification (Android) or a toast (Windows) tells you when it is waiting. The pass is kept between launches; the check is asked again only when it expires.
 
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
@@ -192,6 +196,13 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - 🔜 Changelog file generated per version
 - 🔜 Performance pass: startup time, list scrolling, memory on low-end phones
 - 💡 Optional update checker against GitHub releases
+
+### Phase 16: Windows gaps (not started)
+- 🔜 Local video library on Windows (add folders, scan, play, resume, same as Android's Local page)
+- 🔜 Saved pages for offline on Windows (save a title page and read it without a connection)
+- 🔜 Import an Android backup into the Windows app (and export one back)
+- 🔜 Windows version of the widget (a small always-on-top or tray quick view: continue watching, new episodes)
+- 🔜 Mobile-style gestures on Windows (swipe and drag to seek, double-click sides to jump, scroll wheel volume, touch-screen support)
 
 ---
 

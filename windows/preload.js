@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('fh', {
     onCount: (fn) => ipcRenderer.on('anime:count', (e, c) => fn(c))
   },
   adult: { latest: call('adult:latest'), search: call('adult:search'), recall: call('adult:recall') },
+  onToast: (fn) => ipcRenderer.on('toast', (e, m) => fn(m)),
   keepAwake: call('power:keepAwake'),
   notify: call('app:notify'),
   clearCache: call('app:clearCache'),

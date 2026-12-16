@@ -13,6 +13,7 @@ const zlib = require('zlib');
 const animeNet = require('./anime/net');
 const lookup = require('./anime/lookup');
 const adult = require('./anime/sources/adult');
+const challenge = require('./anime/challenge');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const REPO = 'FountainPDL/fh';
@@ -634,6 +635,8 @@ if (!gotLock) {
     saveDownloads();
     lookup.init({ cacheDir: path.join(userData(), 'anime_eps') });
     animeNet.setWebResolver(resolveStream);
+    const ch = challenge.create({ BrowserWindow, session, parent: () => win });
+    animeNet.setChallenge((u) => { try { send('toast', 'A check window opened. Complete it once and the app continues.'); } catch (e) { /* ignore */ } return ch.solve(u); }, ch.fetch, ch.hasCookies);
     setupSession();
     registerIpc();
     createWindow();

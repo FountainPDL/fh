@@ -1,140 +1,111 @@
 'use strict';
-/** animepahetv.to: HTML search, JSON release and server lists, embed players (kwik style). Port of AnimePaheSource.java. */
+/*
+ * AnimePahe (the real site). Search and episode lists come from its JSON API, the play page lists the kwik players
+ * (sub/dub and resolution per button). The site sits behind a browser check: net.js opens the check window when asked.
+ */
 const net = require('../net');
 
-const BASE = 'https://animepahetv.to';
-const ANIME_ID = /\/anime\/([0-9a-fA-F]{32})/;
+const MIRRORS = ['https://animepahe.pw', 'https://animepahe.si', 'https://animepahe.ru', 'https://animepahe.com', 'https://animepahe.org'];
+let base = null;                 // the mirror that last worked
 
-const str = (v) => (v == null ? '' : String(v));
-function dbl(v, def) {
-  if (typeof v === 'number') return isFinite(v) ? v : def;
-  if (typeof v === 'string') { const n = Number(v.trim()); return v.trim() !== '' && isFinite(n) ? n : def; }
-  return def;
-}
-function parseObj(text) {
-  const o = JSON.parse(text);
-  if (o === null || typeof o !== 'object' || Array.isArray(o)) throw new Error('not an object');
-  return o;
-}
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const bases = (preferred) => {
+  const l = [];
+  if (preferred) l.push(preferred);
+  if (base) l.push(base);
+  for (const m of MIRRORS) l.push(m);
+  return Array.from(new Set(l));
+};
 
-function firstNonBlank(...v) {
-  for (const s of v) if (s != null && String(s).trim() !== '') return String(s).trim();
-  return '';
-}
-
-// jsoup-style select on an element: includes the element itself, document order.
-function selFirst($, el, sel) {
-  const $e = $(el);
-  if ($e.is(sel)) return $e;
-  const f = $e.find(sel).first();
-  return f.length ? f : null;
-}
-
-function inChrome($, el) {
-  for (const p of $(el).parents().toArray()) {
-    const t = (p.tagName || p.name || '').toLowerCase();
-    const $p = $(p);
-    if (t === 'nav' || t === 'header' || t === 'footer' || $p.hasClass('dropdown-menu') || $p.hasClass('navbar')) return true;
-  }
-  return false;
-}
-
-function parentWithImage($, a) {
-  for (const p of $(a).parents().toArray()) {
-    const $p = $(p);
-    if (selFirst($, p, 'img') && ($p.find('a[href]').length + ($p.is('a[href]') ? 1 : 0)) <= 4) return $p;
-  }
-  return null;
-}
-
-function parseListing(html) {
-  const $ = net.load(html);
-  const found = new Map();
-  $('a[href*="/anime/"]').each((i, a) => {
-    if (inChrome($, a)) return;
-    const m = ANIME_ID.exec(net.abs($(a).attr('href'), BASE));
-    if (!m) return;
-    const url = BASE + '/anime/' + m[1];
-    let box = selFirst($, a, 'img') ? $(a) : parentWithImage($, a);
-    if (!box) box = $(a);
-    const alt = selFirst($, box, 'img[alt]');
-    const tt = selFirst($, box, '.title, .name, .film-name, h2, h3, h4, h5');
-    let title = firstNonBlank($(a).attr('title') || '', alt ? alt.attr('alt') : null, tt ? tt.text().trim() : null, $(a).text().trim());
-    title = title.replace(/^Poster of /, '').trim();
-    const img = selFirst($, box, 'img');
-    const thumb = img ? firstNonBlank(net.abs(img.attr('src'), BASE), net.abs(img.attr('data-src'), BASE)) : null;
-    const e = found.get(url);
-    if (!e) found.set(url, { title, url, thumb: !thumb ? null : thumb });
-    else {
-      if (e.title === '' && title !== '') e.title = title;
-      if (e.thumb == null && thumb) e.thumb = thumb;
+/** Gets a path from the first mirror that answers. A cancelled or failed check stops everything (no point asking other mirrors). */
+async function fetchPath(path, referer, preferred) {
+  let last = null;
+  for (const b of bases(preferred)) {
+    try {
+      const body = await net.get(b + path, { Referer: referer || b + '/', Accept: 'application/json, text/html, */*' });
+      base = b;
+      return { body, base: b };
+    } catch (e) {
+      last = e;
+      if (/verif/i.test(String(e.message))) throw e;
     }
-  });
-  return [...found.values()].filter((e) => e.title !== '');
-}
-
-async function search(q) {
-  const query = str(q).trim();
-  for (const key of ['keyword', 'q', 's']) {
-    let html;
-    try { html = await net.get(BASE + '/search?' + key + '=' + net.enc(query)); }
-    catch (e) { if (String(e && e.message).includes('404')) continue; throw e; }
-    const r = parseListing(html);
-    if (r.length) return r;
   }
-  return [];
+  throw last || new Error('AnimePahe is not reachable');
 }
 
-async function episodes(series) {
-  const m = ANIME_ID.exec(series.url);
-  if (!m) throw new Error('Bad AnimePahe URL');
-  const animeId = m[1];
-  const h = { Referer: series.url, Accept: 'application/json' };
-  const out = [];
-  let page = 1, last = 1;
-  do {
-    const text = await net.get(BASE + '/viewApi?m=release&id=' + animeId + '&sort=episode_desc&page=' + page, h);
-    let r;
-    try { r = parseObj(text); } catch (e) { throw new Error('AnimePahe sent an unexpected answer'); }
-    if (Array.isArray(r.data)) for (const o of r.data) {
-      if (!isObj(o)) continue;
-      const session = str(o.session);
-      if (!session) continue;
-      const n = dbl(o.episode, -1);
-      const title = str(o.title);
-      const num = n % 1 === 0 ? String(Math.trunc(n)) : String(n);
-      out.push({ name: title === '' ? 'Episode ' + num : title, url: BASE + '/play/' + animeId + '/' + session, number: n });
+async function json(path, referer, preferred) {
+  const r = await fetchPath(path, referer, preferred);
+  try { return { data: JSON.parse(r.body), base: r.base }; } catch (e) { throw new Error('AnimePahe sent an unexpected answer'); }
+}
+
+const SESSION = /\/(?:anime|play)\/([0-9a-fA-F-]{8,})/;
+
+module.exports = {
+  id: 'animepahe', name: 'AnimePahe', adult: false,
+
+  async search(query) {
+    const { data, base: b } = await json('/api?m=search&q=' + net.enc(String(query).trim()));
+    const out = [];
+    for (const o of (data && data.data) || []) {
+      if (!o || !o.session || !o.title) continue;
+      out.push({ title: String(o.title), url: b + '/anime/' + o.session, thumb: o.poster || null });
     }
-    last = Math.max(1, Math.trunc(dbl(r.last_page, 1)));
-    page++;
-  } while (page <= last && page < 60);
-  if (!out.length) throw new Error('AnimePahe returned no episodes');
-  out.sort((a, b) => a.number - b.number);
-  return out;
-}
+    // dubbed copies are listed as their own titles: keep the original first
+    const dubbed = (t) => /\(dub\)|\bdub\b/i.test(t.title);
+    return out.filter((x) => !dubbed(x)).concat(out.filter(dubbed));
+  },
 
-async function options(ep) {
-  const session = str(ep.url).substring(str(ep.url).lastIndexOf('/') + 1).split(/[?#]/)[0];
-  if (!session) throw new Error('No release session');
-  const text = await net.get(BASE + '/anime/get-servers/' + session, { Referer: ep.url, Accept: 'application/json' });
-  let r;
-  try { r = parseObj(text); } catch (e) { throw new Error('AnimePahe sent an unexpected answer'); }
-  if (str(r.status).toLowerCase() !== 'success') throw new Error('AnimePahe has no servers');
-  const out = [];
-  if (Array.isArray(r.servers)) r.servers.forEach((o, i) => {
-    if (!isObj(o)) return;
-    const raw = str(o.url).trim();
-    if (!raw) return;
-    const url = raw.startsWith('http') ? raw : raw.startsWith('//') ? 'https:' + raw : BASE + (raw.startsWith('/') ? '' : '/') + raw;
-    const name = str(o.name);
-    const res = str(o.resolution);
-    let label = name === '' ? 'Server ' + (i + 1) : name;
-    if (res !== '' && res.toLowerCase() !== 'multi') label += ' ' + res;
-    out.push({ label, dub: name.toLowerCase().includes('dub'), url, referer: ep.url });
-  });
-  if (!out.length) throw new Error('AnimePahe returned no servers');
-  return out;
-}
+  async episodes(entry) {
+    const m = SESSION.exec(entry.url);
+    if (!m) throw new Error('Bad AnimePahe URL');
+    const animeId = m[1];
+    const pref = net.origin(entry.url);
+    const out = [];
+    const seen = new Set();
+    let page = 1, last = 1, b = pref;
+    do {
+      const r = await json('/api?m=release&id=' + animeId + '&sort=episode_asc&page=' + page, entry.url, b);
+      b = r.base;
+      for (const o of (r.data && r.data.data) || []) {
+        if (!o || !o.session || seen.has(o.session)) continue;
+        seen.add(o.session);
+        const n = parseFloat(o.episode);
+        const num = isNaN(n) ? out.length + 1 : n;
+        const txt = Number.isInteger(num) ? String(num) : String(num);
+        out.push({ name: o.title ? String(o.title) : 'Episode ' + txt, url: b + '/play/' + animeId + '/' + o.session, number: num });
+      }
+      last = Math.max(1, parseInt((r.data && r.data.last_page) || 1, 10) || 1);
+      page++;
+    } while (page <= last && page < 60);
+    if (!out.length) throw new Error('AnimePahe returned no episodes');
+    out.sort((a, c) => a.number - c.number);
+    return out;
+  },
 
-module.exports = { id: 'animepahe', name: 'AnimePahe', adult: false, search, episodes, options };
+  async options(ep) {
+    const u = new URL(ep.url);
+    const r = await fetchPath(u.pathname + u.search, ep.url, u.origin);
+    const $ = net.load(r.body);
+    const out = [];
+    $('#resolutionMenu button, #resolutionMenu [data-src]').each((i, e) => {
+      const src = ($(e).attr('data-src') || '').trim();
+      if (!src) return;
+      const url = net.abs(src, r.base + '/');
+      const res = ($(e).attr('data-resolution') || '').trim();
+      const audio = ($(e).attr('data-audio') || '').trim().toLowerCase();
+      const fan = ($(e).attr('data-fansub') || '').trim();
+      const dub = audio === 'eng' || audio === 'en' || /dub/i.test($(e).text());
+      let label = 'Kwik' + (res ? ' ' + res + 'p' : '') + (fan ? ' · ' + fan : '');
+      out.push({ label, dub, url, referer: ep.url, _h: parseInt(res, 10) || 0 });
+    });
+    if (!out.length) {
+      const flat = r.body.replace(/\\\//g, '/');
+      const re = /https?:\/\/kwik\.[a-z]+\/e\/[A-Za-z0-9]+/g;
+      let m;
+      const seen = new Set();
+      while ((m = re.exec(flat)) !== null) if (!seen.has(m[0])) { seen.add(m[0]); out.push({ label: 'Kwik', dub: false, url: m[0], referer: ep.url, _h: 0 }); }
+    }
+    if (!out.length) throw new Error('AnimePahe returned no servers');
+    out.sort((a, b) => b._h - a._h);
+    return out.map((o) => ({ label: o.label, dub: o.dub, url: o.url, referer: o.referer }));
+  }
+};

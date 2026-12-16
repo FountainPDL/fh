@@ -16,14 +16,49 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 let webResolver = null;          // (pageUrl, timeoutMs) -> { url, headers, subs } | null   (set by main.js: the hidden-window sniffer)
 function setWebResolver(fn) { webResolver = fn; }
 
+// ---- sites that ask the person to prove they are human (Cloudflare, DDoS-Guard)
+// main.js provides: solver(url) opens the check window and resolves when it is passed; chFetch is the browser-grade fetch that
+// shares the window's cookies (same engine, same cookies, same identity, so the pass is accepted).
+let solver = null, chFetch = null;
+const chHosts = new Set();
+function setChallenge(solveFn, fetchFn, hasCookies) { solver = solveFn; chFetch = fetchFn; hasCookiesFn = hasCookies; }
+let hasCookiesFn = null;
+const hostOf = (u) => { try { return new URL(u).hostname; } catch (e) { return ''; } };
+
+function looksBlocked(status, headers, body) {
+  if (status !== 403 && status !== 503 && status !== 429) return false;
+  if (headers && headers.get && /challenge/i.test(headers.get('cf-mitigated') || '')) return true;
+  return /just a moment|cf-chl|challenge-platform|attention required|checking your browser|ddos-guard|enable javascript and cookies/i.test(String(body).slice(0, 6000));
+}
+
+async function once(url, o, viaBrowser) {
+  const headers = Object.assign(viaBrowser ? {} : { 'User-Agent': UA }, o.headers || {});
+  const init = { method: o.method || 'GET', headers, body: o.body, redirect: 'follow', signal: AbortSignal.timeout(o.timeoutMs || 25000) };
+  if (viaBrowser) init.credentials = 'include';
+  const r = await (viaBrowser ? chFetch : fetch)(url, init);
+  const body = await r.text();
+  return { r, body };
+}
+
 async function request(url, opts) {
   const o = opts || {};
-  const headers = Object.assign({ 'User-Agent': UA }, o.headers || {});
-  const r = await fetch(url, {
-    method: o.method || 'GET', headers, body: o.body, redirect: 'follow',
-    signal: AbortSignal.timeout(o.timeoutMs || 25000)
-  });
-  const body = await r.text();
+  const host = hostOf(url);
+  let viaBrowser = !!(chFetch && chHosts.has(host));
+  let { r, body } = await once(url, o, viaBrowser);
+  if (looksBlocked(r.status, r.headers, body) && solver && chFetch) {
+    // a pass from an earlier run may still be saved; otherwise ask the person
+    let ok = false;
+    if (!viaBrowser && hasCookiesFn && await hasCookiesFn(url)) {
+      chHosts.add(host);
+      ({ r, body } = await once(url, o, true));
+      ok = !looksBlocked(r.status, r.headers, body);
+    }
+    if (!ok) {
+      await solver(url);
+      chHosts.add(host);
+      ({ r, body } = await once(url, o, true));
+    }
+  }
   if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
   return body;
 }
@@ -208,6 +243,6 @@ async function toStream(url, referer) {
 }
 
 module.exports = {
-  UA, setWebResolver, request, get, post, postJson, getJson, enc, origin, sameSite, abs, load,
+  UA, setWebResolver, setChallenge, request, get, post, postJson, getJson, enc, origin, sameSite, abs, load,
   isDirect, number, filterParallel, unpackAll, findStreamUrl, findSubtitles, resolveEmbed, webResolve, toStream
 };

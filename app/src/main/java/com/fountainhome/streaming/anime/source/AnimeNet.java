@@ -37,25 +37,28 @@ public final class AnimeNet {
 
     public static void init(Context c) { app = c.getApplicationContext(); }
 
-    public static String get(String url, Map<String, String> headers) throws IOException {
-        Request.Builder rb = new Request.Builder().url(url).header("User-Agent", UA);
-        if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) rb.header(e.getKey(), e.getValue());
-        try (Response r = HTTP.newCall(rb.build()).execute()) {
-            String body = r.body() != null ? r.body().string() : "";
-            if (!r.isSuccessful()) throw new IOException("HTTP " + r.code() + " for " + url);
-            return body;
-        }
-    }
+    public static String get(String url, Map<String, String> headers) throws IOException { return run(url, headers, null); }
 
     public static String post(String url, Map<String, String> form, Map<String, String> headers) throws IOException {
         okhttp3.FormBody.Builder fb = new okhttp3.FormBody.Builder();
         if (form != null) for (Map.Entry<String, String> e : form.entrySet()) fb.add(e.getKey(), e.getValue());
-        Request.Builder rb = new Request.Builder().url(url).header("User-Agent", UA).post(fb.build());
-        if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) rb.header(e.getKey(), e.getValue());
-        try (Response r = HTTP.newCall(rb.build()).execute()) {
-            String body = r.body() != null ? r.body().string() : "";
-            if (!r.isSuccessful()) throw new IOException("HTTP " + r.code() + " for " + url);
-            return body;
+        return run(url, headers, fb.build());
+    }
+
+    /** One request. If the site answers with a "prove you are human" page, the check opens once and the request is repeated. */
+    private static String run(String url, Map<String, String> headers, okhttp3.RequestBody form) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            Request.Builder rb = new Request.Builder().url(url).header("User-Agent", Challenge.userAgentFor(app, url, UA));
+            String ck = Challenge.cookiesFor(app, url);
+            if (ck != null) rb.header("Cookie", ck);
+            if (form != null) rb.post(form);
+            if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) rb.header(e.getKey(), e.getValue());
+            try (Response r = HTTP.newCall(rb.build()).execute()) {
+                String body = r.body() != null ? r.body().string() : "";
+                if (r.isSuccessful()) return body;
+                if (attempt == 0 && Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body)) { Challenge.solve(app, url); continue; }
+                throw new IOException("HTTP " + r.code() + " for " + url);
+            }
         }
     }
 
