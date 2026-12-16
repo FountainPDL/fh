@@ -70,7 +70,7 @@ async function startPlay(it, s, e, epTitle, opts) {
     $('#pstat').textContent = 'Finding the episode…';
     $('#psub').textContent = (opts.only ? 'Trying ' + opts.only : 'Searching the anime sites') + (animeDub() ? ' · dubbed' : ' · subtitled');
     let r = null;
-    try { r = await window.fh.anime.stream(animeRef(full), e, animeDub(), { pref: S.settings.stream.animeSite, exclude: P.exclude, only: opts.only }); } catch (err) { r = null; }
+    try { r = await window.fh.anime.stream(animeRef(full), e, animeDub(), { pref: S.settings.stream.animeSite, exclude: P.exclude, only: opts.only, quality: P.quality || S.settings.stream.quality || 'best', label: opts.label }); } catch (err) { r = null; }
     if (token !== playToken) return;
     if (r && r.ok) {
       return begin({ kind: 'stream', anime: true, url: r.url, headers: r.headers || {}, subs: r.subs || [], site: r.site, note: r.note || '', skipped: r.skipped || [], failed: P.exclude.slice(), server: r.site + (r.serverLabel ? ' · ' + r.serverLabel : '') + (r.dub ? ' (Dub)' : ' (Sub)') });
@@ -363,6 +363,7 @@ function settingsMenu() {
   items.push({ label: 'Sleep timer…', run: () => sleepMenu() });
   if (P.src && P.src.kind === 'stream') {
     items.push({ label: 'Choose a server…', run: () => serverMenu() });
+    if (P.it.type === 'anime') items.push({ label: 'Anime quality…', run: () => animeQualityMenu() });
     if (P.src.label && P.it.type !== 'anime') items.push({ label: 'Wrong video? Try another server', run: () => wrongVideo() });
   }
   if (P.src && P.src.kind === 'file') {
@@ -403,6 +404,17 @@ function wrongVideo() {
   markWrong(it, label);
   toast(label + ' won’t be used for this title again', 4500);
   startPlay(it, s, e, ep);
+}
+async function animeQualityMenu() {
+  const it = P.it, s = P.s, e = P.e, ep = P.epTitle;
+  toast('Looking at what the site offers…');
+  let r = null;
+  try { r = await window.fh.anime.labels(animeRef(P.full || it), e, animeDub(), S.settings.stream.animeSite); } catch (err) { r = null; }
+  if (!r || !r.labels || !r.labels.length) return toast('The site did not list any qualities');
+  const i = await choose('Quality on ' + r.site, r.labels, 'The episode restarts in the quality you choose.');
+  if (i < 0) return;
+  P.quality = (/(\d{3,4})p/.exec(r.labels[i]) || [])[0] || 'best';
+  return startPlay(it, s, e, ep, { only: r.site, label: r.labels[i] });
 }
 async function serverMenu() {
   const full = P.full || P.it;

@@ -53,19 +53,32 @@ public final class AniPmProxy {
         t.start();
     }
 
-    public String proxyUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy?url=" + enc(url); }
+    public String proxyUrl(String url) { return proxyUrl(url, null, null); }
     /** Ends in .m3u8 so the player knows it is an HLS playlist (it decides by the address). */
-    public String manifestUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy.m3u8?url=" + enc(url); }
+    public String manifestUrl(String url) { return manifestUrl(url, null, null); }
     public String subtitleUrl(String url) { return "http://127.0.0.1:" + server.getLocalPort() + "/subtitle.vtt?url=" + enc(url); }
+
+    /** Other sites can use the same helper with their own Referer and Origin (the address must stay last in the query). */
+    public String proxyUrl(String url, String referer, String origin) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy" + hdr(referer, origin) + "url=" + enc(url); }
+    public String manifestUrl(String url, String referer, String origin) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy.m3u8" + hdr(referer, origin) + "url=" + enc(url); }
+    private static String hdr(String r, String o) { return "?" + (r != null ? "r=" + enc(r) + "&" : "") + (o != null ? "o=" + enc(o) + "&" : ""); }
+    private static String param(String path, String key) {
+        Matcher m = Pattern.compile("[?&]" + key + "=([^&]*)").matcher(path.contains("url=") ? path.substring(0, path.indexOf("url=")) : path);
+        return m.find() ? dec(m.group(1)) : null;
+    }
 
     private static String enc(String s) { try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }
     private static String dec(String s) { try { return URLDecoder.decode(s, "UTF-8"); } catch (Exception e) { return s; } }
 
-    private Request.Builder upstream(String url) {
-        return new Request.Builder().url(url)
-            .header("User-Agent", AnimeNet.UA)
-            .header("Referer", "https://ani.pm/")
-            .header("Origin", "https://embed.settlar.io");
+    private Request.Builder upstream(String url, String referer, String origin) {
+        android.content.Context app = AnimeNet.context();
+        Request.Builder rb = new Request.Builder().url(url)
+            .header("User-Agent", Challenge.userAgentFor(app, url, AnimeNet.UA))
+            .header("Referer", referer != null ? referer : "https://ani.pm/")
+            .header("Origin", origin != null ? origin : "https://embed.settlar.io");
+        String ck = Challenge.cookiesFor(app, url);
+        if (ck != null) rb.header("Cookie", ck);
+        return rb;
     }
 
     private static void reply(OutputStream out, int code, String type, byte[] body) throws IOException {
@@ -90,10 +103,11 @@ public final class AniPmProxy {
             OutputStream out = sock.getOutputStream();
             if (q < 0) { reply(out, 400, "text/plain", "Missing url".getBytes()); return; }
             String url = dec(path.substring(q + 4));
+            final String ref = param(path, "r"), org = param(path, "o");
             if (!url.startsWith("https://")) { reply(out, 400, "text/plain", "Bad url".getBytes()); return; }
-            if (path.startsWith("/subtitle")) { reply(out, 200, "text/vtt", subtitle(url).getBytes(StandardCharsets.UTF_8)); return; }
+            if (path.startsWith("/subtitle")) { reply(out, 200, "text/vtt", subtitle(url, ref, org).getBytes(StandardCharsets.UTF_8)); return; }
 
-            Request.Builder rb = upstream(url);
+            Request.Builder rb = upstream(url, ref, org);
             if (range != null) rb.header("Range", range);
             try (Response r = http.newCall(rb.build()).execute()) {
                 if (!r.isSuccessful() && r.code() != 206) { reply(out, r.code(), "text/plain", ("Upstream " + r.code()).getBytes()); return; }
@@ -101,7 +115,7 @@ public final class AniPmProxy {
                 boolean manifest = URI.create(url).getPath().toLowerCase().endsWith(".m3u8") || type.toLowerCase().contains("mpegurl");
                 if (manifest) {
                     String text = r.body() != null ? r.body().string() : "";
-                    reply(out, 200, "application/vnd.apple.mpegurl", rewrite(text, url).getBytes(StandardCharsets.UTF_8));
+                    reply(out, 200, "application/vnd.apple.mpegurl", rewrite(text, url, ref, org).getBytes(StandardCharsets.UTF_8));
                     return;
                 }
                 StringBuilder head = new StringBuilder("HTTP/1.1 ").append(r.code()).append(r.code() == 206 ? " Partial Content" : " OK")
@@ -128,7 +142,7 @@ public final class AniPmProxy {
         try { return URI.create(parent).resolve(ref).toString(); } catch (Exception e) { return ref; }
     }
 
-    private String rewrite(String text, String parent) {
+    private String rewrite(String text, String parent, String ref, String org) {
         StringBuilder sb = new StringBuilder();
         for (String raw : text.split("\n")) {
             String line = raw.trim();
@@ -136,29 +150,29 @@ public final class AniPmProxy {
             if (line.startsWith("#")) {
                 Matcher m = URI_ATTR.matcher(line);
                 if (m.find()) {
-                    String u = proxyUrl(abs(parent, m.group(1)));
+                    String u = proxyUrl(abs(parent, m.group(1)), ref, org);
                     line = line.substring(0, m.start()) + "URI=\"" + u + "\"" + line.substring(m.end());
                 }
                 sb.append(line).append('\n');
-            } else sb.append(proxyUrl(abs(parent, line))).append('\n');
+            } else sb.append(proxyUrl(abs(parent, line), ref, org)).append('\n');
         }
         return sb.toString();
     }
 
-    private String subtitle(String url) throws IOException {
-        String text = fetch(url);
+    private String subtitle(String url, String ref, String org) throws IOException {
+        String text = fetch(url, ref, org);
         if (!text.startsWith("#EXTM3U")) return text.trim().isEmpty() ? "WEBVTT\n\n" : text;
         StringBuilder all = new StringBuilder();
         for (String raw : text.split("\n")) {
             String l = raw.trim();
             if (l.isEmpty() || l.startsWith("#")) continue;
-            try { String part = fetch(abs(url, l)); if (!part.trim().isEmpty()) all.append(part).append("\n\n"); } catch (IOException ignored) { }
+            try { String part = fetch(abs(url, l), ref, org); if (!part.trim().isEmpty()) all.append(part).append("\n\n"); } catch (IOException ignored) { }
         }
         return all.length() == 0 ? "WEBVTT\n\n" : all.toString();
     }
 
-    private String fetch(String url) throws IOException {
-        try (Response r = http.newCall(upstream(url).build()).execute()) {
+    private String fetch(String url, String ref, String org) throws IOException {
+        try (Response r = http.newCall(upstream(url, ref, org).build()).execute()) {
             if (!r.isSuccessful()) throw new IOException("Upstream " + r.code());
             return r.body() != null ? r.body().string() : "";
         }

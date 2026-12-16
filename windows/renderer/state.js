@@ -5,7 +5,7 @@ const DEFAULTS = {
   theme: { mode: 'dark', hue: 265, sat: 70, bgTint: 0, bgHue: 265, radius: 14, font: 'system', scale: 100, animTitle: true },
   general: { startTab: 'home', gridCols: 0, showRating: true, showContinue: true, showTop10: true, showMyList: true },
   play: { skipIntro: 85, skipOutro: 85, showSkip: true, autoSkipIntro: false, autoNext: true, resume: true, speed: 1, hideAfter: 4, seek: 10, resize: 'fit', keepAwake: true, autoplay: true },
-  stream: { animeLang: 'sub', animeSite: 'Auto', server: '', timeoutSec: 15, last: '', bad: {}, wrong: {} },
+  stream: { animeLang: 'sub', animeSite: 'Auto', quality: 'best', server: '', timeoutSec: 15, last: '', bad: {}, wrong: {} },
   dl: { dir: '', quality: 'best', parallel: 2, subs: true, notifyNew: true, autoNew: false },
   sub: { lang: 'en', auto: true, size: 100, color: '#ffffff', bg: 'semi', edge: 'outline', bottom: 8 },
   adult: { enabled: false, mode: false },

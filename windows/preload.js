@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('fh', {
     onUpdate: (fn) => ipcRenderer.on('dl:update', (e, item) => fn(item))
   },
   anime: {
-    sites: call('anime:sites'), series: call('anime:series'), stream: call('anime:stream'), sitesFor: call('anime:sitesFor'),
+    sites: call('anime:sites'), series: call('anime:series'), stream: call('anime:stream'), sitesFor: call('anime:sitesFor'), labels: call('anime:labels'),
     forget: call('anime:forget'), countCached: call('anime:countCached'), countStart: call('anime:countStart'), countStop: call('anime:countStop'),
     onCount: (fn) => ipcRenderer.on('anime:count', (e, c) => fn(c))
   },

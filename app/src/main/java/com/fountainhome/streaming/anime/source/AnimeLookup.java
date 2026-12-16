@@ -253,6 +253,47 @@ public final class AnimeLookup {
         public final List<String> skipped = new ArrayList<>();
         /** Set when the wanted language was not available anywhere. */
         public String note;
+        /** Every quality label the site offered in the wanted language (for a quality picker). */
+        public final List<String> labels = new ArrayList<>();
+    }
+
+    private static int heightOf(String label) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})p").matcher(label == null ? "" : label);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    /** Orders options for a quality ("best", "1080p", ...) or one exact label: the closest at or under the target first. */
+    static List<AnimeSource.Option> byQuality(List<AnimeSource.Option> list, String quality, String label) {
+        List<AnimeSource.Option> out = new ArrayList<>();
+        if (label != null && !label.isEmpty()) {
+            for (AnimeSource.Option o : list) if (label.equals(o.label)) out.add(o);
+            if (!out.isEmpty()) { for (AnimeSource.Option o : list) if (!out.contains(o)) out.add(o); return out; }
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})").matcher(quality == null ? "" : quality);
+        boolean any = false;
+        for (AnimeSource.Option o : list) if (heightOf(o.label) > 0) any = true;
+        if (!m.find() || !any) return list;
+        final int target = Integer.parseInt(m.group(1));
+        List<AnimeSource.Option> under = new ArrayList<>(), over = new ArrayList<>(), none = new ArrayList<>();
+        for (AnimeSource.Option o : list) { int h = heightOf(o.label); if (h == 0) none.add(o); else if (h <= target) under.add(o); else over.add(o); }
+        java.util.Collections.sort(under, new java.util.Comparator<AnimeSource.Option>() { @Override public int compare(AnimeSource.Option a, AnimeSource.Option b) { return heightOf(b.label) - heightOf(a.label); } });
+        java.util.Collections.sort(over, new java.util.Comparator<AnimeSource.Option>() { @Override public int compare(AnimeSource.Option a, AnimeSource.Option b) { return heightOf(a.label) - heightOf(b.label); } });
+        out.addAll(under); out.addAll(over); out.addAll(none);
+        return out;
+    }
+
+    /** The quality labels of the first site that has this episode in the wanted language, as {site, label, label...}. Empty when none. */
+    public static List<String> labels(Context c, Ref ref, int episode, boolean dub) {
+        for (AnimeSource src : ordered(c)) {
+            try {
+                AnimeSource.Ep ep = pick(seriesOn(c, ref, src), episode);
+                if (ep == null) continue;
+                List<String> out = new ArrayList<>();
+                for (AnimeSource.Option o : src.options(ep)) if (o.dub == dub) out.add(o.label);
+                if (!out.isEmpty()) { out.add(0, src.name()); return out; }
+            } catch (IOException ignored) { }
+        }
+        return new ArrayList<>();
     }
 
     /** The best title match on one site, or null. */
@@ -305,7 +346,10 @@ public final class AnimeLookup {
      * A direct stream for one episode in the wanted language. Every site is tried in turn (the chosen one first),
      * asking each for the wanted language; only when no site has it does the other language play, and the result says so.
      */
-    public static Result stream(Context c, Ref ref, int episode, boolean dub) throws IOException {
+    public static Result stream(Context c, Ref ref, int episode, boolean dub) throws IOException { return stream(c, ref, episode, dub, "best", null); }
+
+    /** Same, preferring a quality ("best", "720p", ...) or one exact server label. */
+    public static Result stream(Context c, Ref ref, int episode, boolean dub, String quality, String label) throws IOException {
         List<String> skipped = new ArrayList<>();
         IOException last = null;
         AnimeSource fbSrc = null; AnimeSource.Option fbOpt = null;
@@ -320,6 +364,7 @@ public final class AnimeLookup {
                 List<AnimeSource.Option> options = src.options(ep);
                 List<AnimeSource.Option> wanted = new ArrayList<>();
                 for (AnimeSource.Option o : options) if (o.dub == dub) wanted.add(o);
+                wanted = byQuality(wanted, quality, label);
                 if (wanted.isEmpty()) {
                     if (fbSrc == null && !options.isEmpty()) { fbSrc = src; fbOpt = options.get(0); }
                     skipped.add(src.name() + ": no " + (dub ? "dub" : "sub"));
@@ -332,6 +377,7 @@ public final class AnimeLookup {
                         r.stream = src.resolve(o);
                         r.site = src.name(); r.serverLabel = o.label; r.dub = o.dub;
                         r.skipped.addAll(skipped);
+                        for (AnimeSource.Option w : wanted) r.labels.add(w.label);
                         return r;
                     } catch (IOException e) { lastOpt = e; last = e; }
                 }

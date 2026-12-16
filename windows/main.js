@@ -377,7 +377,7 @@ async function runDownload(item, req) {
     if (req.anime) {
       update(item, { note: 'Looking for the episode on the anime sites…' });
       try {
-        const r = await lookup.stream(req.anime.ref, req.anime.episode, !!req.anime.dub, { pref: req.anime.pref });
+        const r = await lookup.stream(req.anime.ref, req.anime.episode, !!req.anime.dub, { pref: req.anime.pref, quality: req.maxHeight ? req.maxHeight + 'p' : 'best' });
         found = { url: r.stream.url, headers: r.stream.headers || {}, subs: r.stream.subs || [] };
         update(item, { source: r.site + (r.serverLabel ? ' · ' + r.serverLabel : ''), note: r.note || '' });
       } catch (e) { found = null; }
@@ -551,6 +551,7 @@ function registerIpc() {
       return { ok: true, url: r.stream.url, headers: r.stream.headers || {}, subs: r.stream.subs || [], site: r.site, serverLabel: r.serverLabel, dub: r.dub, skipped: r.skipped, note: r.note };
     } catch (err) { return { ok: false, error: String(err.message || err), skipped: err.skipped || [] }; }
   });
+  ipcMain.handle('anime:labels', (e, ref, episode, dub, pref) => lookup.labels(ref, episode, dub, pref).catch(() => ({ site: '', labels: [] })));
   ipcMain.handle('anime:sitesFor', (e, ref, episode, pref) => lookup.sitesFor(ref, episode, pref).catch(() => []));
   ipcMain.handle('anime:forget', (e, id) => { lookup.forget(id); return true; });
   ipcMain.handle('anime:countCached', (e, id) => lookup.cachedCount(id));

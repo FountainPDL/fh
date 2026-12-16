@@ -281,7 +281,7 @@ public class DownloadService extends Service {
                     com.fountainhome.streaming.anime.source.AnimeLookup.recall(this, it.tmdbId, it.title);
                 com.fountainhome.streaming.anime.source.AnimeLookup.Result r =
                     com.fountainhome.streaming.anime.source.AnimeLookup.stream(this, ref, Math.max(1, it.episode),
-                        "dub".equals(AppPreferences.getAnimeDubSub(this)));
+                        "dub".equals(AppPreferences.getAnimeDubSub(this)), AppPreferences.effectiveQuality(this, id), null);
                 SourceHealth.setDownloadSource(this, id, r.site + (r.serverLabel != null && !r.serverLabel.isEmpty() ? " " + r.serverLabel : ""));
                 StreamResolver.Found direct = new StreamResolver.Found();
                 direct.url = r.stream.url;

@@ -162,6 +162,10 @@ public class SettingsFragment extends Fragment {
         final String[] sites = com.fountainhome.streaming.anime.source.AnimeLookup.SITE_NAMES;
         choice("Anime site", "Which site is tried first for streaming and downloads", sites,
             indexOf(sites, AppPreferences.getAnimeSite(c)), i -> AppPreferences.setAnimeSite(ctx(), sites[i]));
+        final String[] sqLabels = {"Best available", "1080p", "720p", "480p", "360p"};
+        final String[] sqValues = {"best", "1080p", "720p", "480p", "360p"};
+        choice("Anime streaming quality", "Picks the closest quality the site offers. Change it for one episode from the player's Options menu", sqLabels,
+            indexOf(sqValues, AppPreferences.getStreamQuality(c)), i -> AppPreferences.setStreamQuality(ctx(), sqValues[i]));
         toggle("Autoplay", "Start playing as soon as a server loads", AppPreferences.getAutoplay(c), v -> AppPreferences.setAutoplay(ctx(), v));
         toggle("Picture-in-picture", "Keep watching in a small window when you leave the app", AppPreferences.getPiP(c), v -> AppPreferences.setPiP(ctx(), v));
         toggle("Keep screen on while watching", null, AppPreferences.getKeepScreenOn(c), v -> AppPreferences.setKeepScreenOn(ctx(), v));

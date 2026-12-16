@@ -125,6 +125,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - AnimePahe rewritten on the real site and its API (search, release pages, kwik players with sub/dub and resolution per player), trying the known mirrors in turn.
 - New check window (Android and Windows): when a site answers with a Cloudflare-style "prove you are human" page, a real browser page opens, you complete it once, it closes by itself, and the site's requests then use that pass. A notification (Android) or a toast (Windows) tells you when it is waiting. The pass is kept between launches; the check is asked again only when it expires.
 
+### Phase 5p: AnimePahe dubs, stream fix and quality choice (1.57)
+- Dubs: AnimePahe lists the dubbed copy as its own title. The app now finds that copy, matches episodes by number and offers sub and dub together, so dub is no longer skipped.
+- Playback: the kwik playlist is now fetched with the headers kwik requires and served through the local helper (the same way as AniPM), which fixes the "stream stopped working" error on Android.
+- Quality: Streaming settings gain "Anime streaming quality" (Best, 1080p, 720p, 480p, 360p). The player Options menu has "Quality (this site)" to pick one for the episode. Downloads now honour the download quality setting for anime instead of always taking 1080p. Same on Windows.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

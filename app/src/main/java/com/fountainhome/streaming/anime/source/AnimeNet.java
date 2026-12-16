@@ -36,6 +36,7 @@ public final class AnimeNet {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     public static void init(Context c) { app = c.getApplicationContext(); }
+    public static Context context() { return app; }
 
     public static String get(String url, Map<String, String> headers) throws IOException { return run(url, headers, null); }
 

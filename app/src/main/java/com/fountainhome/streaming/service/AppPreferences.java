@@ -59,6 +59,9 @@ public class AppPreferences {
         return "ask".equals(g) ? "best" : g;
     }
 
+    public static String  getStreamQuality(Context c)         { return p(c).getString("stream_quality", "best"); }
+    public static void    setStreamQuality(Context c, String v) { p(c).edit().putString("stream_quality", v).apply(); }
+
     // ---- new episodes
     public static boolean getNotifyEpisodes(Context c)        { return p(c).getBoolean("notify_episodes", true); }
     public static void    setNotifyEpisodes(Context c, boolean v) { p(c).edit().putBoolean("notify_episodes", v).apply(); }

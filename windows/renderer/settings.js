@@ -144,6 +144,7 @@ PAGES['set-streaming'] = async () => {
   return page('Streaming', panel([
     line({ title: 'Anime language', sub: 'Subtitled or dubbed, where the site offers both', select: { opts: [['sub', 'Subbed'], ['dub', 'Dubbed']], get: () => s.animeLang, set: (v) => { s.animeLang = v; save(); } } }),
     line({ title: 'Anime site', sub: 'Which site is tried first for streaming and downloads', select: { opts: ANIME_SITES.map((x) => [x, x]), get: () => s.animeSite || 'Auto', set: (v) => { s.animeSite = v; save(); } } }),
+    line({ title: 'Anime streaming quality', sub: 'Picks the closest quality the site offers. Change it for one episode from the player’s ⚙ menu', select: { opts: [['best', 'Best available'], ['1080p', '1080p'], ['720p', '720p'], ['480p', '480p'], ['360p', '360p']], get: () => s.quality || 'best', set: (v) => { s.quality = v; save(); } } }),
     line({ title: 'Default server (movies and TV)', sub: 'The server that is tried first', select: { opts: [['', 'Automatic']].concat(DEFAULT_SERVERS.map((x) => [x, x])), get: () => s.server || '', set: (v) => { s.server = v; save(); } } }),
     line({ title: 'Wait for each server', sub: 'How long to wait before trying the next server', range: { min: 8, max: 40, get: () => s.timeoutSec, set: (v) => { s.timeoutSec = v; save(); }, fmt: (v) => v + ' s' } }),
     line({ title: 'Forget the server that worked last', value: s.last || 'none', click: () => { s.last = ''; s.bad = {}; save(); toast('Done'); go('set-streaming', {}, { replace: true }); } }),

@@ -112,6 +112,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     private int streamTotal = 0;
     private com.fountainhome.streaming.anime.source.AnimeLookup.Ref streamRef;
     private com.fountainhome.streaming.anime.source.AnimeSource.Stream streamData;
+    private String streamQuality, streamLabel;   // set from the Options menu for the episode being watched
     private int streamDataEp = -1, streamToken = 0;
     private String streamKind = "anime", streamImdb = "";
     private String[] localUris, localNames;
@@ -309,7 +310,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         new Thread(() -> {
             com.fountainhome.streaming.anime.source.AnimeLookup.Result r = null;
             String err = null;
-            try { r = com.fountainhome.streaming.anime.source.AnimeLookup.stream(app, streamRef, ep, dub); }
+            try { r = com.fountainhome.streaming.anime.source.AnimeLookup.stream(app, streamRef, ep, dub, streamQuality != null ? streamQuality : AppPreferences.getStreamQuality(app), streamLabel); }
             catch (Throwable t) { err = t.getMessage() != null ? t.getMessage() : "No stream found"; }
             final com.fountainhome.streaming.anime.source.AnimeLookup.Result res = r;
             final String fail = err;
@@ -670,6 +671,27 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     // ------------------------------------------------------------------ more menu
 
+    /** Lists what the anime site offers for this episode and restarts it in the chosen one. */
+    private void showSiteQualityMenu() {
+        final int ep = item.episode;
+        final boolean dub = "dub".equals(AppPreferences.getAnimeDubSub(this));
+        final android.content.Context app = getApplicationContext();
+        Toast.makeText(this, "Looking at what the site offers\u2026", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            final java.util.List<String> l = com.fountainhome.streaming.anime.source.AnimeLookup.labels(app, streamRef, ep, dub);
+            ui.post(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (l.size() < 2) { Toast.makeText(this, "The site did not list any qualities", Toast.LENGTH_SHORT).show(); return; }
+                final String[] names = l.subList(1, l.size()).toArray(new String[0]);
+                new AlertDialog.Builder(this).setTitle("Quality on " + l.get(0)).setItems(names, (d, i) -> {
+                    streamLabel = names[i];
+                    streamQuality = null;
+                    openStream(ep);
+                }).show();
+            });
+        }, "fh-quality").start();
+    }
+
     private void showMoreMenu() {
         if (player == null) return;
         final boolean loop = player.getRepeatMode() == Player.REPEAT_MODE_ONE;
@@ -685,6 +707,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             Toast.makeText(this, loop ? "Loop off" : "Loop on", Toast.LENGTH_SHORT).show();
         });
         names.add("Picture-in-picture"); acts.add(this::enterPip);
+        if (streamMode && !"web".equals(streamKind) && streamRef != null) { names.add("Quality (this site)"); acts.add(this::showSiteQualityMenu); }
         if (streamMode && "web".equals(streamKind) && !currentLabel.isEmpty()) {
             names.add("Wrong video? Try another server");
             acts.add(() -> {

@@ -197,6 +197,38 @@ function shortWhy(e) {
   return m.length > 70 ? m.substring(0, 70) + '…' : m;
 }
 
+const heightOf = (label) => { const m = /(\d{3,4})p/.exec(String(label || '')); return m ? parseInt(m[1], 10) : 0; };
+
+/** Orders a site's options for a quality ('best', '1080p', ...) or one exact label: the closest at or under the target first. */
+function byQuality(list, quality, label) {
+  if (label) {
+    const exact = list.filter((x) => x.label === label);
+    if (exact.length) return exact.concat(list.filter((x) => x.label !== label));
+  }
+  const m = /(\d{3,4})/.exec(String(quality || ''));
+  if (!m || !list.some((x) => heightOf(x.label))) return list;
+  const target = parseInt(m[1], 10);
+  const h = (x) => heightOf(x.label) || 0;
+  const under = list.filter((x) => h(x) && h(x) <= target).sort((a, b) => h(b) - h(a));
+  const over = list.filter((x) => h(x) > target).sort((a, b) => h(a) - h(b));
+  const none = list.filter((x) => !h(x));
+  return under.concat(over, none);
+}
+
+/** The quality labels of the first site that has the episode in the wanted language (for a quality picker). */
+async function labels(ref, episode, dub, pref) {
+  for (const src of ordered(pref)) {
+    try {
+      const s = await seriesOn(ref, src);
+      const ep = pick(s, episode);
+      if (!ep) continue;
+      const w = (await src.options(ep)).filter((x) => !!x.dub === !!dub);
+      if (w.length) return { site: src.name, labels: w.map((x) => x.label) };
+    } catch (e) { /* next site */ }
+  }
+  return { site: '', labels: [] };
+}
+
 /**
  * A direct stream for one episode in the wanted language. Every site is tried in turn (the chosen one first),
  * asking each for the wanted language; only when no site has it does the other language play, and the result says so.
@@ -218,7 +250,7 @@ async function stream(ref, episode, dub, opts) {
       const ep = pick(s, episode);
       if (!ep) { skipped.push(src.name + ': no episode ' + episode); continue; }
       const options = await src.options(ep);
-      const wanted = options.filter((x) => !!x.dub === !!dub);
+      const wanted = byQuality(options.filter((x) => !!x.dub === !!dub), o.quality, o.label);
       if (!wanted.length) {
         if (!fbSrc && options.length) { fbSrc = src; fbOpt = options[0]; }
         skipped.push(src.name + ': no ' + (dub ? 'dub' : 'sub'));
@@ -228,7 +260,7 @@ async function stream(ref, episode, dub, opts) {
       for (const opt of wanted) {
         try {
           const st = await (src.resolve ? src.resolve(opt) : require('./net').toStream(opt.url, opt.referer));
-          return { stream: st, site: src.name, serverLabel: opt.label, dub: !!opt.dub, skipped, note: '' };
+          return { stream: st, site: src.name, serverLabel: opt.label, dub: !!opt.dub, skipped, note: '', labels: wanted.map((x) => x.label) };
         } catch (e) { lastOpt = e; last = e; }
       }
       skipped.push(src.name + ': ' + shortWhy(lastOpt));
@@ -293,4 +325,4 @@ function cachedCount(id) {
   return c ? { sub: c.sub, dub: c.dub, total: c.total } : null;
 }
 
-module.exports = { init, SITE_NAMES, ALL, ordered, adultSources, byId, series, seriesOn, stream, sitesFor, countLanguages, cachedCount, forget };
+module.exports = { init, SITE_NAMES, ALL, ordered, adultSources, byId, series, seriesOn, stream, labels, sitesFor, countLanguages, cachedCount, forget };
