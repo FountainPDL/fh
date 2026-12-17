@@ -47,6 +47,9 @@ public abstract class AnimeSource {
     public abstract List<Ep> episodes(Entry series) throws IOException;
     public abstract List<Option> options(Ep ep) throws IOException;
 
+    /** True when several of this site's servers can be tried at the same time (safe, no check windows). */
+    public boolean parallel() { return false; }
+
     public Stream resolve(Option o) throws IOException {
         return AnimeNet.toStream(o.url, o.referer);
     }

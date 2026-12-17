@@ -33,7 +33,8 @@
       "preload.js",
       "renderer/**/*", "anime/**/*",
       "node_modules/hls.js/dist/hls.min.js",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"

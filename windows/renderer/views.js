@@ -27,7 +27,7 @@ async function paint(scrollTo) {
   clearInterval(heroTimer);
   const v = $('#view');
   const top = ['home', 'movies', 'tv', 'anime', 'library', 'downloads', 'more'];
-  const base = top.includes(cur.name) ? cur.name : (cur.name === 'details' || cur.name === 'search' ? (cur.args.from || null) : (cur.name.startsWith('set-') || ['stats', 'storage', 'backup', 'about', 'help'].includes(cur.name) ? 'more' : null));
+  const base = top.includes(cur.name) ? cur.name : (cur.name === 'details' || cur.name === 'search' ? (cur.args.from || null) : (cur.name.startsWith('set-') || ['stats', 'storage', 'backup', 'about', 'help', 'terms'].includes(cur.name) ? 'more' : null));
   $$('.nav').forEach((n) => n.classList.toggle('on', n.dataset.go === base));
   $('#backBtn').style.visibility = stack.length > 1 ? 'visible' : 'hidden';
   v.innerHTML = '<div class="empty">Loading…</div>';
@@ -76,9 +76,14 @@ document.addEventListener('click', (e) => {
     openItem(type, +id, c.dataset.from);
   }
 });
+/** The copy of a title kept in the list or history (a source title has no AniList page, so it must open from this). */
+function savedItem(type, id) {
+  const k = type + ':' + id;
+  return S.list[k] || S.hist.find((h) => h.type === type && h.id === id) || null;
+}
 function openItem(type, id, from) {
   const cur = stack[stack.length - 1];
-  go('details', { type, id, from: from || (cur && ['home', 'movies', 'tv', 'anime', 'library'].includes(cur.name) ? cur.name : null), seed: SEEN.get(type + ':' + id) });
+  go('details', { type, id, from: from || (cur && ['home', 'movies', 'tv', 'anime', 'library'].includes(cur.name) ? cur.name : null), seed: SEEN.get(type + ':' + id) || savedItem(type, id) });
 }
 
 // ------------------------------------------------------------------ Home
@@ -245,7 +250,7 @@ async function startDownload(it, s, e, epTitle, qualityOverride) {
   if (it.type !== 'anime' && it.imdbId === undefined) {
     try { detail = it.type === 'movie' ? await movieDetail(it.id) : await tvDetail(it.id); } catch (err) { detail = it; }
   }
-  if (it.type === 'anime' && !it.idMal) { try { detail = Object.assign({}, it, await animeById(it.id)); } catch (err) { detail = it; } }
+  if (it.type === 'anime' && !it.idMal && !it.pinSource) { try { detail = Object.assign({}, it, await animeById(it.id)); } catch (err) { detail = it; } }
   if (it.type === 'anime' && it.pinSource) detail = Object.assign({}, detail, { pinSource: it.pinSource, pinUrl: it.pinUrl });
   const info = await window.fh.info();
   let q = qualityOverride || S.settings.dl.quality;
@@ -259,7 +264,7 @@ async function startDownload(it, s, e, epTitle, qualityOverride) {
     key: dlKey(it, s, e), type: it.type, id: it.id, title: it.title, poster: it.poster, season: it.type === 'movie' ? 0 : s, episode: it.type === 'movie' ? 0 : e, epTitle: epTitle || '',
     dir: S.settings.dl.dir || info.videos,
     maxHeight: q === 'best' ? 0 : parseInt(q, 10) || 0, parallel: S.settings.dl.parallel,
-    subs: { on: S.settings.dl.subs, type: it.type, tmdbId: it.id, imdbId: detail.imdbId || '', title: it.title, season: s, episode: e, lang: S.settings.sub.lang }
+    subs: { on: S.settings.dl.subs, type: it.type, tmdbId: it.id, imdbId: detail.imdbId || '', title: it.title, season: s, episode: e, lang: S.settings.sub.lang, wyzieKey: S.settings.sub.wyzieKey || '' }
   };
   if (it.type === 'anime') {
     req.anime = { ref: animeRef(detail), episode: e, dub: animeDub(), pref: S.settings.stream.animeSite };
@@ -294,8 +299,15 @@ PAGES.details = async (args, alive) => {
   let it;
   if (type === 'movie') it = await movieDetail(id);
   else if (type === 'tv') it = await tvDetail(id);
-  else if (args.seed && args.seed.pinSource) it = args.seed;
-  else it = await animeById(id);
+  else if ((args.seed && args.seed.pinSource) || (savedItem(type, id) && savedItem(type, id).pinSource)) it = (args.seed && args.seed.pinSource) ? args.seed : savedItem(type, id);
+  else {
+    try { it = await animeById(id); }
+    catch (err) {
+      const kept = args.seed || savedItem(type, id);
+      if (!kept) throw err;                      // nothing saved to fall back on
+      it = Object.assign({ overview: '', alts: [] }, kept);
+    }
+  }
   if (args.seed && args.seed.posterFull && !it.posterFull) it.posterFull = args.seed.posterFull;
   SEEN.set(type + ':' + id, it);
   const wrap = document.createElement('div');
@@ -333,6 +345,7 @@ PAGES['details:after'] = (v, args, alive) => {
     acts.innerHTML = resume + '<button class="btn" data-list>' + (inList(it) ? '✓ In my list' : '+ My list') + '</button>' +
       '<button class="btn" data-fav>' + (isFav(it) ? '♥ Favourite' : '♡ Favourite') + '</button>' +
       '<button class="btn" data-status>' + (getStatus(it) ? 'Status: ' + esc((STATUSES.find((x) => x[0] === getStatus(it)) || ['', ''])[1]) : 'Set status') + '</button>' +
+      '<button class="btn" data-save>' + (isSavedPage(it) ? '✓ Saved for offline' : '⇩ Save page') + '</button>' +
       '<button class="btn" data-share>Share</button>' +
       (S.pin ? '<button class="btn" data-priv>' + (isPriv(it) ? '🔓 Remove from private' : '🔒 Move to private') + '</button>' : '');
     const q = (s) => $(s, acts);
@@ -342,6 +355,12 @@ PAGES['details:after'] = (v, args, alive) => {
     q('[data-list]').onclick = () => { toggleList(it); drawActs(); };
     q('[data-status]').onclick = async () => { const i = await choose('Set status', STATUSES.map((x) => x[1]).concat(['Remove status'])); if (i < 0) return; setStatus(it, i < STATUSES.length ? STATUSES[i][0] : ''); drawActs(); };
     q('[data-share]').onclick = () => { const url = it.type === 'anime' ? 'https://anilist.co/anime/' + it.id : 'https://www.themoviedb.org/' + (it.type === 'movie' ? 'movie/' : 'tv/') + it.id; navigator.clipboard.writeText(it.title + ' — Fountain Home\n' + url).then(() => toast('Link copied'), () => toast(url)); };
+    q('[data-save]').onclick = async () => {
+      if (isSavedPage(it)) { if (await ask('Remove the saved page?', 'The details and episode list are no longer kept for offline use.', 'Remove')) { await removeSavedPage(it); drawActs(); toast('Removed'); } return; }
+      const btn = q('[data-save]'); btn.textContent = 'Saving…'; btn.disabled = true;
+      try { await savePageOffline(it); toast('Saved. This page now opens without internet'); } catch (e) { toast('Could not save the page (no internet?)'); }
+      drawActs();
+    };
     q('[data-fav]').onclick = () => { toggleFav(it); drawActs(); };
     if (q('[data-priv]')) q('[data-priv]').onclick = () => {
       const k = keyOf(it);
@@ -564,7 +583,7 @@ PAGES.library = async (args) => {
   if (privView && !inPriv) privView = false;
   wrap.innerHTML = '<div style="display:flex;align-items:center;margin-bottom:6px"><h1 style="margin:0;flex:1">' + (inPriv ? '🔒 Private library' : 'Library') + '</h1>' +
     (inPriv ? '<button class="btn small" data-lock>Lock and leave</button>' : (S.pin ? '<button class="btn small" data-private>🔒 Private</button>' : '')) + '</div>' +
-    '<div class="tabs">' + (inPriv ? ['library:Titles', 'downloaded:Downloaded'] : ['library:Library', 'history:History', 'upcoming:Upcoming']).map((t) => { const [k, l] = t.split(':'); return '<button class="tab ' + (libTab === k ? 'on' : '') + '" data-tab="' + k + '">' + l + '</button>'; }).join('') + '</div><div id="libBody"></div>';
+    '<div class="tabs">' + (inPriv ? ['library:Titles', 'downloaded:Downloaded'] : ['library:Library', 'saved:Saved pages', 'history:History', 'upcoming:Upcoming']).map((t) => { const [k, l] = t.split(':'); return '<button class="tab ' + (libTab === k ? 'on' : '') + '" data-tab="' + k + '">' + l + '</button>'; }).join('') + '</div><div id="libBody"></div>';
   $$('[data-tab]', wrap).forEach((b) => { b.onclick = () => { libTab = b.dataset.tab; go('library', { tab: libTab }, { replace: true }); }; });
   const pb = $('[data-private]', wrap);
   if (pb) pb.onclick = async () => {
@@ -592,8 +611,14 @@ PAGES.library = async (args) => {
       }));
       $('[data-clear]', body).onclick = async () => { if (await ask('Clear history?', 'Your progress stays; only the list is cleared.', 'Clear')) { S.hist = S.hist.filter((h) => isPriv(h) !== inPriv); save(); go('library', { tab: 'history' }, { replace: true }); } };
     }
+  } else if (libTab === 'saved') {
+    const items = Object.values(S.saved || {}).filter((x) => !isPriv(x)).sort((a, b) => b.t - a.t);
+    remember(items);
+    body.innerHTML = items.length
+      ? '<div class="small" style="margin:0 0 10px">These pages open without internet. Open one and tap “Saved for offline” to remove it.</div>' + gridHtml(items, (i) => ({ meta: i.type === 'movie' ? 'Movie' : i.type === 'anime' ? 'Anime' : 'TV' }))
+      : '<div class="empty">No saved pages. Open a title and tap “⇩ Save page”.</div>';
   } else if (libTab === 'upcoming') {
-    const items = Object.values(S.list).filter((x) => !isPriv(x) && x.type !== 'movie').slice(0, 40);
+    const items = Object.values(S.list).filter((x) => !isPriv(x) && x.type !== 'movie' && !x.pinSource).slice(0, 40);
     body.innerHTML = '<div class="empty">Checking release dates…</div>';
     (async () => {
       const out = [];

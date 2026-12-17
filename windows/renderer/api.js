@@ -4,11 +4,32 @@
 const TMDB_KEY = '8baba8ab6b8bbe247645bcae7df63d0d';
 const cache = new Map();
 
+let STALE = false;          // the last answer came from the saved copy
+let COLLECT = null;         // while a page is being saved: the keys that were stored
+
+/** Network first. Every good answer is kept on disk; when the network fails the kept copy (any age) is used instead. */
+async function remote(key, fn) {
+  try {
+    const v = await fn();
+    if (!/search/i.test(key)) {
+      if (COLLECT) COLLECT.push(key);
+      try { window.fh.offline.set(key, JSON.stringify(v)); } catch (e) { /* ignore */ }
+    }
+    return v;
+  } catch (err) {
+    let kept = null;
+    try { kept = await window.fh.offline.get(key); } catch (e) { kept = null; }
+    if (kept) { try { const v = JSON.parse(kept); STALE = true; return v; } catch (e) { /* unreadable */ } }
+    throw err;
+  }
+}
+
 async function cached(key, ttlMs, fn) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.t < ttlMs) return hit.v;
-  const v = await fn();
-  cache.set(key, { t: Date.now(), v });
+  STALE = false;
+  const v = await remote(key, fn);
+  if (!STALE) cache.set(key, { t: Date.now(), v });
   return v;
 }
 
@@ -211,3 +232,35 @@ function futureRelease(date) {
   const t = Date.parse(date);
   return !isNaN(t) && t > Date.now();
 }
+
+// ---- saved pages (offline)
+/** Stores a title's page data (details, every season, similar titles) and its pictures, and pins it so it is never cleaned up. */
+async function savePageOffline(it) {
+  cache.clear();
+  COLLECT = [];
+  const pics = [it.poster, it.posterFull, it.backdrop];
+  try {
+    if (it.pinSource) { /* a source title has no database page; its details are kept in the list itself */ }
+    else if (it.type === 'movie') { const d = await movieDetail(it.id); (d.similar || []).forEach((x) => pics.push(x.poster)); pics.push(d.backdrop); }
+    else if (it.type === 'tv') {
+      const d = await tvDetail(it.id);
+      (d.similar || []).forEach((x) => pics.push(x.poster)); pics.push(d.backdrop);
+      for (const s of d.seasons || []) { pics.push(s.poster_path ? img(s.poster_path, 'w185') : ''); (await seasonDetail(it.id, s.season_number)).forEach((e) => pics.push(e.still)); }
+    } else { const d = await animeById(it.id); pics.push(d.backdrop, d.poster, d.posterFull); }
+    if (it.type === 'anime') { try { await window.fh.anime.series(S.settings.stream.animeSite, animeRef(it)); } catch (e) { /* episodes list is optional */ } }
+    const keys = COLLECT.slice();
+    await window.fh.offline.pin(keys, true);
+    pics.filter(Boolean).forEach((u) => { const i = new Image(); i.src = u; });        // fills the picture cache
+    S.saved = S.saved || {};
+    S.saved[keyOf(it)] = Object.assign(slim(it), { t: Date.now(), keys });
+    save();
+    return true;
+  } finally { COLLECT = null; }
+}
+async function removeSavedPage(it) {
+  const s = (S.saved || {})[keyOf(it)];
+  if (s && s.keys) await window.fh.offline.pin(s.keys, false);
+  if (S.saved) delete S.saved[keyOf(it)];
+  save();
+}
+const isSavedPage = (it) => !!(S.saved && S.saved[keyOf(it)]);

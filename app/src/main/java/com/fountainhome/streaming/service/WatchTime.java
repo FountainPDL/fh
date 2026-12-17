@@ -19,6 +19,18 @@ public final class WatchTime {
         return "day_" + c.get(java.util.Calendar.YEAR) + "_" + c.get(java.util.Calendar.DAY_OF_YEAR);
     }
 
+    /** Takes a day's watch time from another device (the larger of the two is kept). date is yyyy-MM-dd. */
+    public static void restoreDay(Context c, String date, long ms) {
+        try {
+            String[] p = date.split("-");
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), 12, 0, 0);
+            String dk = dayKey(cal.getTimeInMillis());
+            android.content.SharedPreferences sp = c.getSharedPreferences("fh_stats", 0);
+            if (sp.getLong(dk, 0) < ms) sp.edit().putLong(dk, ms).apply();
+        } catch (Exception ignored) { }
+    }
+
     /** Milliseconds watched on the day that contains t. */
     public static long onDay(Context c, long t) { return c.getSharedPreferences("fh_stats", 0).getLong(dayKey(t), 0); }
 

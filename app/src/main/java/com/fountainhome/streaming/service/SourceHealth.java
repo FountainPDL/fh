@@ -63,6 +63,8 @@ public final class SourceHealth {
             sp.edit().putStringSet(wrongKey(type, tmdbId), cur).apply();
         } catch (Throwable ignored) { }
     }
+    public static int wrongCount(Context c) { try { return c.getSharedPreferences("wrong_video", Context.MODE_PRIVATE).getAll().size(); } catch (Throwable t) { return 0; } }
+    public static void clearWrong(Context c) { try { c.getSharedPreferences("wrong_video", Context.MODE_PRIVATE).edit().clear().apply(); } catch (Throwable ignored) { } }
     public static boolean isWrong(Context c, String type, int tmdbId, String label) {
         try {
             return c.getSharedPreferences("wrong_video", Context.MODE_PRIVATE)

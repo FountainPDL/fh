@@ -7,10 +7,15 @@ const EP_TAIL = /\/ep-[A-Za-z0-9._-]+\/?$/;
 const str = (v) => (v == null ? '' : String(v));
 function pf(s) { return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) ? parseFloat(s) : -1; }
 
+const SERIES_IDS = new Map();
+let lastGood = null;       // server name that worked last time: asked first next time
+
 async function seriesId(seriesUrl) {
+  if (SERIES_IDS.has(seriesUrl)) return SERIES_IDS.get(seriesUrl);
   const $ = net.load(await net.get(seriesUrl, null));
   const id = $('#watch-main[data-id]').first().attr('data-id') || '';
   if (!/^\d+$/.test(id)) throw new Error('Anikoto did not provide a series ID');
+  SERIES_IDS.set(seriesUrl, id);
   return id;
 }
 
@@ -56,26 +61,31 @@ async function episodes(series) {
     const t = a.find('.d-title').first();
     const title = t.length ? t.text().trim() : '';
     const name = 'Episode ' + num + (title && title !== 'Episode ' + num ? ' - ' + title : '');
-    eps.push({ name, url: series.url.replace(/\/+$/, '') + '/ep-' + (a.attr('data-slug') || ''), number: pf(num) });
+    // the server ids ride along after a #, so playing needs one request for the server list instead of four
+    const ids = (a.attr('data-ids') || '').trim();
+    eps.push({ name, url: series.url.replace(/\/+$/, '') + '/ep-' + (a.attr('data-slug') || '') + (ids ? '#ids=' + encodeURIComponent(ids) : ''), number: pf(num) });
   });
   if (!eps.length) throw new Error('Anikoto returned no episodes');
   return eps;
 }
 
 async function options(ep) {
-  const cut = ep.url.lastIndexOf('/ep-');
+  let epUrl = ep.url, ids = null;
+  const hash = epUrl.indexOf('#ids=');
+  if (hash >= 0) { try { ids = decodeURIComponent(epUrl.slice(hash + 5)); } catch (e) { ids = null; } epUrl = epUrl.slice(0, hash); }
+  const cut = epUrl.lastIndexOf('/ep-');
   if (cut < 0) throw new Error('Bad Anikoto episode URL');
-  const slug = ep.url.substring(cut + 4).replace(/\/+$/, '');
-  const seriesUrl = ep.url.substring(0, cut);
-  const id = await seriesId(seriesUrl);
-  const h = { 'X-Requested-With': 'XMLHttpRequest', Referer: ep.url };
-  const eps = ajax(await net.get(BASE + '/ajax/episode/list/' + id, h), 'episodes');
-  let ids = null;
-  const $e = net.load(eps);
-  $e('a[data-slug][data-ids]').each((i, el) => {
-    if ($e(el).attr('data-slug') === slug) { ids = $e(el).attr('data-ids') || ''; return false; }
-  });
-  if (ids == null || !ids) throw new Error('Anikoto has no servers for this episode');
+  const h = { 'X-Requested-With': 'XMLHttpRequest', Referer: epUrl };
+  if (!ids) {                                       // an older saved list: look the ids up
+    const slug = epUrl.substring(cut + 4).replace(/\/+$/, '');
+    const id = await seriesId(epUrl.substring(0, cut));
+    const eps = ajax(await net.get(BASE + '/ajax/episode/list/' + id, h), 'episodes');
+    const $e = net.load(eps);
+    $e('a[data-slug][data-ids]').each((i, el) => {
+      if ($e(el).attr('data-slug') === slug) { ids = $e(el).attr('data-ids') || ''; return false; }
+    });
+  }
+  if (!ids) throw new Error('Anikoto has no servers for this episode');
   const servers = ajax(await net.get(BASE + '/ajax/server/list?servers=' + net.enc(ids), h), 'servers');
   const $ = net.load(servers);
   const out = [];
@@ -86,9 +96,10 @@ async function options(ep) {
     if (t !== 'sub' && t !== 'dub') return;
     const linkId = (li.attr('data-link-id') || '').trim(), label = li.text().trim();
     if (!linkId || !label) return;
-    out.push({ label: t.toUpperCase() + ' ' + label, dub: t === 'dub', url: 'anikoto-link:' + linkId, referer: ep.url });
+    out.push({ label: t.toUpperCase() + ' ' + label, dub: t === 'dub', url: 'anikoto-link:' + linkId, referer: epUrl });
   });
   if (!out.length) throw new Error('Anikoto returned no servers');
+  if (lastGood) out.sort((x, y) => (y.label.endsWith(lastGood) ? 1 : 0) - (x.label.endsWith(lastGood) ? 1 : 0));
   return out;
 }
 
@@ -105,7 +116,9 @@ async function resolve(o) {
   const res = data.result && typeof data.result === 'object' && !Array.isArray(data.result) ? data.result : null;
   const embed = res ? str(res.url) : '';
   if ((parseInt(data.status, 10) || 0) !== 200 || !embed.startsWith('https://')) throw new Error('Anikoto server unavailable');
-  return net.toStream(embed, o.referer);
+  const st = await net.toStream(embed, o.referer);
+  lastGood = o.label.replace(/^(SUB|DUB) /, '');
+  return st;
 }
 
-module.exports = { id: 'anikoto', name: 'Anikoto', adult: false, search, episodes, options, resolve };
+module.exports = { id: 'anikoto', name: 'Anikoto', adult: false, search, episodes, options, resolve, parallel: true };

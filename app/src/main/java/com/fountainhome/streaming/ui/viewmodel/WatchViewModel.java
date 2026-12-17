@@ -51,6 +51,13 @@ public class WatchViewModel extends AndroidViewModel {
         io.execute(() -> {
             saved = OfflineStore.load(getApplication(), type, id);
             saveState.postValue(saved != null ? SAVE_DONE : SAVE_NONE);
+            if (saved != null) {            // a saved page shows at once; the network only refreshes it
+                offlineMode.postValue(false);
+                lastSimilar = saved.similar;
+                content.postValue(saved.item);
+                similar.postValue(saved.similar);
+                loading.postValue(false);
+            }
             ContentItem ci = null;
             List<ContentItem> sim = new ArrayList<>();
             try {
@@ -60,14 +67,15 @@ public class WatchViewModel extends AndroidViewModel {
 
             if (ci != null) {
                 offlineMode.postValue(false);
-                lastSimilar = sim;
+                if (!sim.isEmpty() || saved == null) lastSimilar = sim; else sim = saved.similar;
                 content.postValue(ci);
                 similar.postValue(sim);
+                if (saved != null) {         // keep the saved copy current
+                    saved.item = ci; saved.similar = new ArrayList<>(lastSimilar);
+                    try { OfflineStore.save(getApplication(), saved); } catch (Exception ignored) { }
+                }
             } else if (saved != null) {
-                offlineMode.postValue(true);
-                lastSimilar = saved.similar;
-                content.postValue(saved.item);
-                similar.postValue(saved.similar);
+                offlineMode.postValue(true);       // no network: the copy that is already showing stays
             }
             loading.postValue(false);
         });
@@ -76,12 +84,19 @@ public class WatchViewModel extends AndroidViewModel {
     public void loadSeason(int tvId, int sn) {
         io.execute(() -> {
             Models.SeasonDetail sd = null;
+            final Models.SeasonDetail keep = saved != null ? saved.seasons.get(sn) : null;
+            if (keep != null) season.postValue(released(keep));      // show the saved episodes straight away
             try {
                 Response<Models.SeasonDetail> r = TMDBClient.get().getSeason(tvId, sn).execute();
                 if (r.isSuccessful()) sd = r.body();
             } catch (Exception ignored) { }
-            if (sd == null && saved != null) sd = saved.seasons.get(sn);
-            if (sd != null) season.postValue(released(sd));
+            if (sd != null) {
+                season.postValue(released(sd));
+                if (saved != null) {
+                    saved.seasons.put(sn, released(sd));
+                    try { OfflineStore.save(getApplication(), saved); } catch (Exception ignored) { }
+                }
+            } else if (keep == null && saved != null && saved.seasons.get(sn) != null) season.postValue(released(saved.seasons.get(sn)));
         });
     }
 

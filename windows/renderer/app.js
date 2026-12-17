@@ -44,6 +44,12 @@
       b.hidden = false;
       b.innerHTML = 'Version ' + esc(r.tag) + ' is available · <a href="#">Download</a>';
       b.querySelector('a').onclick = (e) => { e.preventDefault(); window.fh.openExternal(r.url); };
+      if (S.settings.notify.updates !== false && S.settings.notify.skipTag !== r.tag) {
+        const notes = String(r.notes || '').trim().slice(0, 700);
+        const i = await choose('Version ' + r.tag.replace(/^v/i, '') + ' is available', ['Update now', 'Later', 'Skip this version'], 'You have ' + info.version + '.' + (notes ? '\n\n' + notes : ''));
+        if (i === 0) window.fh.openExternal(r.url);
+        else if (i === 2) { S.settings.notify.skipTag = r.tag; save(); }
+      }
     }
   } catch (e) { /* offline */ }
 })();

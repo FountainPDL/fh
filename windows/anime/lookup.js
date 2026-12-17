@@ -20,7 +20,7 @@ const HentaiPlay = require('./sources/hentaiplay');
 const XAnimePorn = require('./sources/xanimeporn');
 
 const SITE_NAMES = ['Auto', 'AniPM', 'Anikoto', 'AnimeFlixer', 'AnimePahe', 'AnimeParadise', 'AnimeStream'];
-const ALL = [AniPm, Anikoto, AnimeFlixer, AnimePahe, AnimeParadise, UniqueStream, HentaiMama, HentaiPlay, XAnimePorn];
+const ALL = [AnimePahe, AniPm, Anikoto, AnimeFlixer, AnimeParadise, UniqueStream, HentaiMama, HentaiPlay, XAnimePorn];
 const THREE_HOURS = 3 * 3600 * 1000;
 
 let cacheDir = null;
@@ -185,6 +185,12 @@ async function seriesOn(ref, src) {
   return s;
 }
 
+/** Same, but an older saved list is used when the site cannot be reached (a saved page must never go blank). */
+async function seriesOnKeep(ref, src) {
+  try { return await seriesOn(ref, src); }
+  catch (e) { const old = readCache(ref.id + '_' + src.id + '.json', null); if (old && old.episodes && old.episodes.length) return old; throw e; }
+}
+
 function pick(s, number) {
   for (const e of s.episodes) if (Math.abs(e.number - number) < 0.01) return e;
   if (number >= 1 && number <= s.episodes.length) return s.episodes[number - 1];
@@ -195,6 +201,43 @@ function shortWhy(e) {
   let m = (e && e.message) || String(e);
   m = m.replace(/\n/g, ' ');
   return m.length > 70 ? m.substring(0, 70) + '…' : m;
+}
+
+/** 1 when a playlist offers the wanted height or lower, -1 when every variant is higher, 0 when there is nothing to judge by. */
+async function fits(st, quality) {
+  const t = /(\d{3,4})/.exec(String(quality || ''));
+  if (!t || !st.url || !/m3u8/i.test(st.url)) return 1;
+  const target = parseInt(t[1], 10);
+  try {
+    const text = await require('./net').get(st.url, st.headers || {});
+    let min = Infinity, m;
+    const re = /RESOLUTION=(\d+)x(\d+)/g;
+    while ((m = re.exec(text)) !== null) min = Math.min(min, Math.max(parseInt(m[2], 10), Math.floor(parseInt(m[1], 10) * 9 / 16)));
+    if (min === Infinity) return 0;
+    return min <= target * 1.05 ? 1 : -1;
+  } catch (e) { return 1; }
+}
+
+/**
+ * Tries a site's servers in preference order (two at a time when the site allows it) and returns the first that plays.
+ * With a wanted quality, a server whose playlist only has bigger variants is kept as a fallback while the others are tried.
+ */
+async function resolveWanted(src, wanted, quality) {
+  const net = require('./net');
+  const run = (opt) => (src.resolve ? src.resolve(opt) : net.toStream(opt.url, opt.referer));
+  let fallback = null, error = null;
+  const list = wanted.slice(0, src.parallel ? 3 : wanted.length);
+  const jobs = src.parallel ? list.map((opt) => run(opt)) : null;
+  if (jobs) jobs.forEach((p) => p.catch(() => {}));
+  for (let i = 0; i < list.length; i++) {
+    try {
+      const st = await (jobs ? jobs[i] : run(list[i]));
+      const f = await fits(st, quality);
+      if (f >= 0) return { hit: { st, opt: list[i] } };
+      if (!fallback) fallback = { st, opt: list[i] };
+    } catch (e) { error = e; }
+  }
+  return fallback ? { hit: fallback } : { error };
 }
 
 const heightOf = (label) => { const m = /(\d{3,4})p/.exec(String(label || '')); return m ? parseInt(m[1], 10) : 0; };
@@ -219,7 +262,7 @@ function byQuality(list, quality, label) {
 async function labels(ref, episode, dub, pref) {
   for (const src of ordered(pref)) {
     try {
-      const s = await seriesOn(ref, src);
+      const s = await seriesOnKeep(ref, src);
       const ep = pick(s, episode);
       if (!ep) continue;
       const w = (await src.options(ep)).filter((x) => !!x.dub === !!dub);
@@ -246,7 +289,7 @@ async function stream(ref, episode, dub, opts) {
   if (o.exclude && o.exclude.length) order = order.filter((s) => !o.exclude.includes(s.name));
   for (const src of order) {
     try {
-      const s = await seriesOn(ref, src);
+      const s = await seriesOnKeep(ref, src);
       const ep = pick(s, episode);
       if (!ep) { skipped.push(src.name + ': no episode ' + episode); continue; }
       const options = await src.options(ep);
@@ -256,14 +299,10 @@ async function stream(ref, episode, dub, opts) {
         skipped.push(src.name + ': no ' + (dub ? 'dub' : 'sub'));
         continue;
       }
-      let lastOpt = null;
-      for (const opt of wanted) {
-        try {
-          const st = await (src.resolve ? src.resolve(opt) : require('./net').toStream(opt.url, opt.referer));
-          return { stream: st, site: src.name, serverLabel: opt.label, dub: !!opt.dub, skipped, note: '', labels: wanted.map((x) => x.label) };
-        } catch (e) { lastOpt = e; last = e; }
-      }
-      skipped.push(src.name + ': ' + shortWhy(lastOpt));
+      const got = await resolveWanted(src, wanted, o.quality);
+      if (got.hit) return { stream: got.hit.st, site: src.name, serverLabel: got.hit.opt.label, dub: !!got.hit.opt.dub, skipped, note: '', labels: wanted.map((x) => x.label) };
+      const lastOpt = got.error;
+      skipped.push(src.name + ': ' + shortWhy(lastOpt || new Error("no server worked")));
     } catch (e) { last = e; skipped.push(src.name + ': ' + shortWhy(e)); }
   }
   if (fbSrc) {
@@ -282,7 +321,7 @@ async function sitesFor(ref, episode, pref) {
   const out = [];
   for (const src of ordered(pref)) {
     try {
-      const s = await seriesOn(ref, src);
+      const s = await seriesOnKeep(ref, src);
       const ep = pick(s, episode);
       if (!ep) continue;
       const options = await src.options(ep);

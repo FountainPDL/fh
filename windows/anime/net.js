@@ -233,16 +233,44 @@ async function webResolve(pageUrl) {
   return { url: f.url, headers: Object.assign({}, f.headers || {}), subs: (f.subs || []).slice() };
 }
 
-/** Embed page or direct file to a playable stream: direct, then HTML scraping, then the hidden window. */
+/** MegaPlay / VidWish style players: the page only holds an id, the playlist comes from a small JSON call. */
+async function megaplay(pageUrl, referer) {
+  const html = await get(pageUrl, { Referer: referer });
+  const m = /data-id\s*=\s*["']([A-Za-z0-9_-]+)["']/.exec(html);
+  if (!m) throw new Error('Player page has no id');
+  const o = origin(pageUrl);
+  const json = await get(o + '/stream/getSources?id=' + m[1], { Referer: pageUrl, 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/plain, */*' });
+  const url = findStreamUrl(json);
+  if (!url) throw new Error('Player gave no playlist');
+  return { url, headers: { Referer: o + '/', Origin: o }, subs: findSubtitles(json, pageUrl) };
+}
+const isMegaplay = (u) => /megaplay|vidwish/i.test(origin(u));
+
+/** Asks a list of likely JSON endpoints in turn and returns the first one that contains a stream address, or null. */
+async function probe(urls, headers, base) {
+  for (const u of urls) {
+    try {
+      const body = await get(u, headers);
+      const s = findStreamUrl(body);
+      if (!s) continue;
+      const o = origin(base);
+      return { url: s, headers: { Referer: o + '/', Origin: o }, subs: findSubtitles(body, base) };
+    } catch (e) { /* next */ }
+  }
+  return null;
+}
+
+/** Embed page or direct file to a playable stream: direct, known players, HTML scraping, then the hidden window. */
 async function toStream(url, referer) {
   if (isDirect(url)) return { url, headers: { Referer: referer, Origin: origin(referer) }, subs: [] };
+  if (isMegaplay(url)) { try { return await megaplay(url, referer); } catch (e) { /* fall through */ } }
   try { return await resolveEmbed(url, referer, 0); }
   catch (first) {
-    try { return await webResolve(url); } catch (second) { throw first; }
+    try { return await webResolve(url); } catch (second) { throw new Error(first.message + ' (the player window found nothing either)'); }
   }
 }
 
 module.exports = {
   UA, setWebResolver, setChallenge, request, get, post, postJson, getJson, enc, origin, sameSite, abs, load,
-  isDirect, number, filterParallel, unpackAll, findStreamUrl, findSubtitles, resolveEmbed, webResolve, toStream
+  megaplay, probe, isDirect, number, filterParallel, unpackAll, findStreamUrl, findSubtitles, resolveEmbed, webResolve, toStream
 };

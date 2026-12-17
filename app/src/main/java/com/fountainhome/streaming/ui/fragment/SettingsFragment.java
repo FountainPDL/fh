@@ -162,6 +162,13 @@ public class SettingsFragment extends Fragment {
         final String[] sites = com.fountainhome.streaming.anime.source.AnimeLookup.SITE_NAMES;
         choice("Anime site", "Which site is tried first for streaming and downloads", sites,
             indexOf(sites, AppPreferences.getAnimeSite(c)), i -> AppPreferences.setAnimeSite(ctx(), sites[i]));
+        final int[] waits = {8, 15, 25, 40};
+        choice("Wait for each server", "How long to wait before trying the next server", new String[]{"8 seconds", "15 seconds", "25 seconds", "40 seconds"},
+            indexOf(waits, AppPreferences.getServerWait(c)), i -> AppPreferences.setServerWait(ctx(), waits[i]));
+        action("Forget \u201Cwrong video\u201D marks", "Servers you marked as showing the wrong show: " + com.fountainhome.streaming.service.SourceHealth.wrongCount(c) + " title(s)", false, () -> {
+            com.fountainhome.streaming.service.SourceHealth.clearWrong(ctx());
+            android.widget.Toast.makeText(ctx(), "Done", android.widget.Toast.LENGTH_SHORT).show();
+        });
         final String[] sqLabels = {"Best available", "1080p", "720p", "480p", "360p"};
         final String[] sqValues = {"best", "1080p", "720p", "480p", "360p"};
         choice("Anime streaming quality", "Picks the closest quality the site offers. Change it for one episode from the player's Options menu", sqLabels,
@@ -182,6 +189,8 @@ public class SettingsFragment extends Fragment {
             });
         extInfo = action("External player app", externalSummary(), false, this::pickExternalApp);
         toggle("Auto picture-in-picture", "Keep the built-in player floating when you leave the app", AppPreferences.getAutoPip(c), v -> AppPreferences.setAutoPip(ctx(), v));
+        toggle("Show the skip button", "One button: skips the intro near the start and the outro near the end", AppPreferences.getShowSkipIntro(c), v -> AppPreferences.setShowSkipIntro(ctx(), v));
+        toggle("Skip the intro automatically", "Jumps ahead by the intro length when an episode starts", AppPreferences.getAutoSkipIntro(c), v -> AppPreferences.setAutoSkipIntro(ctx(), v));
         final TextView[] introSum = new TextView[1], outroSum = new TextView[1];
         introSum[0] = action("Skip intro button", "Skips " + AppPreferences.getSkipIntroSec(c) + " seconds", false,
             () -> askSeconds("Skip intro length", AppPreferences.getSkipIntroSec(ctx()), v -> AppPreferences.setSkipIntroSec(ctx(), v), introSum[0]));

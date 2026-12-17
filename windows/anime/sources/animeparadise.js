@@ -79,4 +79,17 @@ async function options(ep) {
   return [{ label: 'Site player', dub: false, url: ep.url, referer: BASE + '/' }];
 }
 
-module.exports = { id: 'animeparadise', name: 'AnimeParadise', adult: false, search, episodes, options };
+/** The site's own API is asked first (several likely addresses), the page player is the fallback. */
+async function resolve(o) {
+  const m = /\/watch\/([A-Za-z0-9-]+)\?origin=([A-Za-z0-9_-]+)/.exec(o.url);
+  if (m) {
+    const uid = m[1], origin = m[2];
+    const urls = [API + '/stream/' + uid + '?origin=' + origin, API + '/stream/' + uid, API + '/episode/' + uid + '?origin=' + origin,
+      API + '/episode/' + uid, API + '/anime/' + origin + '/episode/' + uid];
+    const st = await net.probe(urls, { Referer: BASE + '/', Origin: BASE, Accept: 'application/json, */*' }, BASE + '/');
+    if (st) return st;
+  }
+  return net.toStream(o.url, o.referer);
+}
+
+module.exports = { id: 'animeparadise', name: 'AnimeParadise', adult: false, search, episodes, options, resolve };

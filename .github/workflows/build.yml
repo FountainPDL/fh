@@ -88,5 +88,5 @@ jobs:
           V=$(grep -o 'versionName "[^"]*"' app/build.gradle | cut -d'"' -f2)
           cp out/FountainHome-debug/app-debug.apk "out/FountainHome-$V.apk"
           gh release delete "v$V" --yes --cleanup-tag || true
-          gh release create "v$V" --title "Fountain Home $V" --notes "Android APK and Windows installer for version $V." \
+          gh release create "v$V" --title "Fountain Home $V" --notes-file RELEASE_NOTES.md \
             "out/FountainHome-$V.apk" out/FountainHome-Windows/*.exe

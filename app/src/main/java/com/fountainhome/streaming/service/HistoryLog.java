@@ -70,6 +70,21 @@ public final class HistoryLog {
         if (!unchanged) ContinueWidget.refresh(c);
     }
 
+    /** Adds entries from another device: one per title, the newer one wins. */
+    public static void mergeIn(Context c, List<Entry> incoming) {
+        List<Entry> l = get(c);
+        for (Entry n : incoming) {
+            if (n == null || n.type == null || PrivateLibrary.contains(c, n.id, n.type)) continue;
+            Entry have = null;
+            for (Entry e : l) if (e.id == n.id && eq(e.type, n.type)) { have = e; break; }
+            if (have != null) { if (have.time >= n.time) continue; l.remove(have); }
+            l.add(n);
+        }
+        java.util.Collections.sort(l, new java.util.Comparator<Entry>() { @Override public int compare(Entry a, Entry b) { return Long.compare(b.time, a.time); } });
+        while (l.size() > 500) l.remove(l.size() - 1);
+        put(c, l);
+    }
+
     public static void remove(Context c, Entry target) {
         List<Entry> l = get(c);
         for (int i = l.size() - 1; i >= 0; i--) {

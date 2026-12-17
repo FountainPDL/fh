@@ -82,6 +82,29 @@ public class AnimeDetailActivity extends BaseActivity {
         if (passedAlts != null) ref.alts = passedAlts; else if (old.alts != null) ref.alts = old.alts;
         AnimeLookup.remember(this, ref);
 
+        // a saved page fills in everything the opener did not pass (works with no network, nothing blank)
+        final OfflineStore.Saved sv = anilistId > 0 ? OfflineStore.load(this, "anime", anilistId) : null;
+        if (sv != null && sv.item != null) {
+            if (desc == null || desc.isEmpty()) desc = sv.item.overview;
+            if (status == null || status.isEmpty()) status = sv.item.animeStatus;
+            if (format == null || format.isEmpty()) format = sv.item.animeFormat;
+            if (rating <= 0) rating = sv.item.rating;
+            if (title == null || title.isEmpty()) { title = sv.item.title; item.title = title; }
+            if ((cover == null || cover.isEmpty()) && sv.item.posterPath != null) { cover = sv.item.posterPath; item.posterPath = cover; }
+            if ((banner == null || banner.isEmpty()) && sv.item.backdropPath != null) { banner = sv.item.backdropPath; item.backdropPath = banner; }
+            if (sv.item.romajiTitle != null && romaji == null) { romaji = sv.item.romajiTitle; item.romajiTitle = romaji; }
+            Models.SeasonDetail sd1 = sv.seasons != null ? sv.seasons.get(1) : null;
+            int savedCount = sv.item.episodeCount;
+            if (sd1 != null && sd1.episodes != null) {
+                for (Models.Episode e : sd1.episodes) {
+                    if (e.name != null) epNames.put(e.episode_number, e.name);
+                    if (e.still_path != null) epArt.put(e.episode_number, e.still_path);
+                    savedCount = Math.max(savedCount, e.episode_number);
+                }
+            }
+            if (totalEpisodes <= 0) totalEpisodes = savedCount;
+            item.overview = desc; item.episodeCount = totalEpisodes; item.animeStatus = status; item.animeFormat = format; item.rating = rating;
+        }
         b.loadingView.setVisibility(View.GONE);
         b.backBtn.setOnClickListener(v -> finish());
         Glide.with(this).load(OfflineStore.image(this, item.backdropPath, "w780"))
@@ -267,6 +290,7 @@ public class AnimeDetailActivity extends BaseActivity {
                     shown.addAll(eps);
                     if (adapter == null) { eps.clear(); shown.clear(); setupEpisodes(); } else adapter.notifyDataSetChanged();
                     bindInfo();
+                    if (OfflineStore.isSaved(AnimeDetailActivity.this, "anime", anilistId)) saveOffline(true);       // keep the saved copy current
                 });
             } catch (Throwable ignored) {}
         }, "fh-eps").start();
@@ -309,10 +333,14 @@ public class AnimeDetailActivity extends BaseActivity {
         b.downloadBtn.setAlpha(1f);
     }
 
-    private void saveOffline() {
-        Toast.makeText(this, "Saving page for offline\u2026", Toast.LENGTH_SHORT).show();
-        b.downloadBtn.setImageResource(R.drawable.ic_refresh);
-        b.downloadBtn.setAlpha(0.6f);
+    private void saveOffline() { saveOffline(false); }
+
+    private void saveOffline(final boolean quiet) {
+        if (!quiet) {
+            Toast.makeText(this, "Saving page for offline\u2026", Toast.LENGTH_SHORT).show();
+            b.downloadBtn.setImageResource(R.drawable.ic_refresh);
+            b.downloadBtn.setAlpha(0.6f);
+        }
         final android.content.Context app = getApplicationContext();
         item.overview = desc; item.episodeCount = totalEpisodes; item.animeStatus = status; item.animeFormat = format; item.rating = rating;
         item.releaseDate = null;
@@ -325,6 +353,7 @@ public class AnimeDetailActivity extends BaseActivity {
             boolean ok = true;
             try { OfflineStore.save(app, sv); } catch (Throwable t) { ok = false; }
             final boolean fin = ok;
+            if (quiet) return;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 refreshSaveButton();

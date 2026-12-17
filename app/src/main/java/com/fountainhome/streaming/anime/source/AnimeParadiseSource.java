@@ -95,4 +95,21 @@ public class AnimeParadiseSource extends AnimeSource {
         o.add(new Option("Site player", false, ep.url, BASE + "/"));
         return o;
     }
+
+    /** The site's own API is asked first (several likely addresses), the page player is the fallback. */
+    @Override public Stream resolve(Option o) throws IOException {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/watch/([A-Za-z0-9-]+)\\?origin=([A-Za-z0-9_-]+)").matcher(o.url);
+        if (m.find()) {
+            String uid = m.group(1), origin = m.group(2);
+            List<String> urls = new ArrayList<>();
+            urls.add(API + "/stream/" + uid + "?origin=" + origin);
+            urls.add(API + "/stream/" + uid);
+            urls.add(API + "/episode/" + uid + "?origin=" + origin);
+            urls.add(API + "/episode/" + uid);
+            urls.add(API + "/anime/" + origin + "/episode/" + uid);
+            Stream st = AnimeNet.probe(urls, AnimeNet.map("Referer", BASE + "/", "Origin", BASE, "Accept", "application/json, */*"), BASE + "/");
+            if (st != null) return st;
+        }
+        return AnimeNet.toStream(o.url, o.referer);
+    }
 }

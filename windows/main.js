@@ -67,6 +67,7 @@ let win = null;
 
 function createWindow() {
   win = new BrowserWindow({
+    icon: path.join(__dirname, 'build', 'icon.png'),
     width: 1360, height: 860, minWidth: 900, minHeight: 600,
     backgroundColor: '#0e0e12', title: 'Fountain Home', autoHideMenuBar: true,
     webPreferences: {
@@ -245,7 +246,20 @@ async function findSubtitle(p) {
       if (txt && (new RegExp('(^|[^a-z])' + lang + '([^a-z]|$)|' + (LANG3[lang] || 'xxx'), 'i').test(t.label || t.url))) return txt;
     } catch (e) { /* next */ }
   }
-  // 2. public lookup
+  // 2. Wyzie, when the user has a key
+  if (p.wyzieKey && p.tmdbId && p.type !== 'anime') {
+    try {
+      let u = 'https://sub.wyzie.io/search?id=' + p.tmdbId + '&language=' + lang + '&format=srt&key=' + encodeURIComponent(p.wyzieKey);
+      if (p.type === 'tv') u += '&season=' + se + '&episode=' + ep;
+      const arr = JSON.parse(decodeText(await getBytes(u, null)));
+      for (const pass of [0, 1]) for (const o of (Array.isArray(arr) ? arr : [])) {
+        if (!o || !o.url || (pass === 0 && o.isHearingImpaired)) continue;
+        const txt = toVtt(decodeText(await getBytes(o.url, null)));
+        if (txt) return txt;
+      }
+    } catch (e) { /* fall through */ }
+  }
+  // 3. public lookup
   try {
     let text = null;
     if (p.type === 'anime' || (!p.imdbId && p.title)) {
@@ -611,6 +625,33 @@ function registerIpc() {
   ipcMain.handle('dl:show', (e, file) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); return true; });
   ipcMain.handle('dl:exists', (e, file) => !!file && fs.existsSync(file));
   ipcMain.handle('fs:dirsize', (e, p) => dirSize(p));
+  // ---- offline copies of pages (details, seasons, lists). Titles the person saved are pinned and never evicted.
+  const offDir = () => { const d = path.join(userData(), 'offline'); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { /* exists */ } return d; };
+  const offName = (k) => require('crypto').createHash('sha1').update(String(k)).digest('hex');
+  const pinsFile = () => path.join(offDir(), 'pins.json');
+  const readPins = () => new Set(readJson(pinsFile(), []));
+  ipcMain.handle('offline:get', (e, k) => { try { return fs.readFileSync(path.join(offDir(), offName(k) + '.json'), 'utf8'); } catch (err) { return null; } });
+  ipcMain.handle('offline:set', (e, k, text) => {
+    try {
+      fs.writeFileSync(path.join(offDir(), offName(k) + '.json'), String(text));
+      const files = fs.readdirSync(offDir()).filter((f) => f.endsWith('.json') && f !== 'pins.json');
+      if (files.length > 500) {                        // keep the newest 500 and everything pinned
+        const pins = readPins();
+        files.filter((f) => !pins.has(f.slice(0, -5)))
+          .map((f) => ({ f, t: fs.statSync(path.join(offDir(), f)).mtimeMs })).sort((a, b) => a.t - b.t)
+          .slice(0, files.length - 500).forEach((x) => { try { fs.unlinkSync(path.join(offDir(), x.f)); } catch (err) { /* gone */ } });
+      }
+      return true;
+    } catch (err) { return false; }
+  });
+  ipcMain.handle('offline:pin', (e, keys, on) => {
+    const pins = readPins();
+    for (const k of keys || []) { if (on === false) pins.delete(offName(k)); else pins.add(offName(k)); }
+    fs.writeFileSync(pinsFile(), JSON.stringify(Array.from(pins)));
+    return true;
+  });
+  ipcMain.handle('offline:clear', () => { try { for (const f of fs.readdirSync(offDir())) fs.unlinkSync(path.join(offDir(), f)); } catch (err) { /* ignore */ } return true; });
+  ipcMain.handle('offline:size', () => { try { return dirSize(offDir()); } catch (err) { return 0; } });
   ipcMain.handle('fs:open', (e, p) => { if (p) shell.openPath(p); return true; });
 
   ipcMain.handle('update:check', async () => {
@@ -619,12 +660,13 @@ function registerIpc() {
       if (!r.ok) return { ok: false, error: 'Could not check (' + r.status + ')' };
       const j = await r.json();
       const setup = (j.assets || []).find((a) => /Setup.*\.exe$/i.test(a.name));
-      return { ok: true, tag: j.tag_name, name: j.name, url: setup ? setup.browser_download_url : j.html_url, page: j.html_url };
+      return { ok: true, tag: j.tag_name, name: j.name, notes: j.body || '', url: setup ? setup.browser_download_url : j.html_url, page: j.html_url };
     } catch (err) { return { ok: false, error: 'No internet connection' }; }
   });
 }
 
 // ------------------------------------------------------------------ start
+app.commandLine.appendSwitch('disk-cache-size', String(1024 * 1024 * 1024));    // keep viewed pictures for offline use
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();

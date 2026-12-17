@@ -133,6 +133,8 @@ PAGES['set-playback'] = async () => {
     line({ title: 'Skip outro length', range: { min: 5, max: 180, step: 5, get: () => p.skipOutro, set: (v) => { p.skipOutro = v; save(); }, fmt: (v) => v + ' s' } }),
     line({ title: 'Jump buttons', sub: 'Seconds to jump with the ⟲ ⟳ buttons and the J and L keys', select: { opts: [5, 10, 15, 30].map((x) => [x, x + ' seconds']), get: () => p.seek || 10, set: (v) => { p.seek = +v; save(); } } }),
     line({ title: 'Default speed', select: { opts: sp.map((x) => [x, x + '×']), get: () => p.speed, set: (v) => { p.speed = +v; save(); } } }),
+    line({ title: 'Hold to speed up', sub: 'Speed while you press and hold the picture', select: { opts: [[1.5, '1.5×'], [2, '2×'], [3, '3×']], get: () => p.hold || 2, set: (v) => { p.hold = +v; save(); } } }),
+    line({ title: 'Play downloads in', sub: 'The built-in player, or the video app Windows uses for the file', select: { opts: [['builtin', 'Built-in player'], ['external', 'Default video app']], get: () => p.external || 'builtin', set: (v) => { p.external = v; save(); } } }),
     line({ title: 'Default picture size', sub: 'Fit shows everything, Crop fills the window', select: { opts: [['fit', 'Fit'], ['stretch', 'Stretch'], ['crop', 'Crop']], get: () => p.resize || 'fit', set: (v) => { p.resize = v; save(); } } }),
     line({ title: 'Hide the buttons after', range: { min: 2, max: 10, get: () => p.hideAfter, set: (v) => { p.hideAfter = v; save(); }, fmt: (v) => v + ' s' } })
   ]));
@@ -178,6 +180,7 @@ PAGES['set-subtitles'] = async () => {
   const langs = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['it', 'Italian'], ['ar', 'Arabic'], ['ru', 'Russian'], ['tr', 'Turkish'], ['id', 'Indonesian'], ['hi', 'Hindi'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese']];
   return page('Subtitles', panel([
     line({ title: 'Subtitle language', sub: 'Used for downloads and as the language the player turns on', select: { opts: langs, get: () => s.lang, set: (v) => { s.lang = v; save(); } } }),
+    line({ title: 'Subtitle service key (optional)', sub: 'For more subtitle results. Free key from sub.wyzie.io/redeem', value: s.wyzieKey ? 'set' : 'none', click: async () => { const v = await prompt2('Subtitle service key', 'Paste your key (leave empty to remove it)', s.wyzieKey || ''); if (v == null) return; s.wyzieKey = v.trim(); save(); toast(s.wyzieKey ? 'Key saved' : 'Key removed'); go('set-subtitles', {}, { replace: true }); } }),
     line({ title: 'Turn on automatically', sub: 'When a subtitle is found for the video', toggle: { get: () => s.auto, set: (v) => { s.auto = v; save(); } } }),
     line({ title: 'Text size', range: { min: 60, max: 250, step: 10, get: () => s.size, set: (v) => { s.size = v; save(); applySubtitleStyle(); }, fmt: (v) => v + '%' } }),
     line({ title: 'Text colour', select: { opts: [['#ffffff', 'White'], ['#ffe14d', 'Yellow'], ['#6fe3ff', 'Cyan'], ['#7dff9a', 'Green']], get: () => s.color, set: (v) => { s.color = v; save(); applySubtitleStyle(); } } }),
@@ -211,6 +214,7 @@ PAGES['set-data'] = async () => {
   const info = await window.fh.info();
   return page('Data and reset', panel([
     line({ title: 'Where the app keeps its data', sub: info.userData, click: () => window.fh.openPath(info.userData) }),
+    line({ title: 'Delete all saved pages', sub: 'Titles saved for offline use. Downloads and the list stay.', click: async () => { const n = Object.keys(S.saved || {}).length; if (!n) return toast('No saved pages'); if (await ask('Delete ' + n + ' saved page' + (n === 1 ? '' : 's') + '?', 'They will need internet to open again.', 'Delete')) { for (const k of Object.keys(S.saved)) await window.fh.offline.pin(S.saved[k].keys || [], false); S.saved = {}; save(); toast('Deleted'); } } }),
     line({ title: 'Clear cache', sub: 'Frees saved pictures and the remembered anime episode lists', click: async () => { await window.fh.clearCache(); cache.clear(); toast('Cache cleared'); } }),
     line({ title: 'Clear history', sub: 'Empties Continue watching', click: async () => { if (await ask('Clear history?', 'Progress stays.', 'Clear')) { S.hist = []; save(); toast('Cleared'); } } }),
     line({ title: 'Clear watch progress', sub: 'Everything becomes unwatched', click: async () => { if (await ask('Clear all watch progress?', 'Watched marks and resume points are removed.', 'Clear')) { S.prog = {}; save(); toast('Cleared'); } } }),
@@ -256,22 +260,35 @@ PAGES.storage = async () => {
 // ------------------------------------------------------------------ Backup
 PAGES.backup = async () => page('Backup and restore', panel([
   line({
-    title: 'Save a backup file', sub: 'Library, history, progress, settings and PIN', click: async () => {
-      const r = await window.fh.exportBackup({ app: 'FountainHome-Windows', version: (await window.fh.info()).version, saved: new Date().toISOString(), data: S });
+    title: 'Save a backup file', sub: 'Library, history, progress, watched episodes, settings. Opens on Android and Windows', click: async () => {
+      const r = await window.fh.exportBackup(await buildBackup());
       if (r.ok) toast('Backup saved: ' + r.file); else if (!r.cancelled) toast('Could not save the backup');
     }
   }),
   line({
-    title: 'Restore from a backup file', sub: 'Replaces what is in the app now', click: async () => {
+    title: 'Restore from a backup file', sub: 'A backup from this app or from the Android app', click: async () => {
       const r = await window.fh.importBackup();
       if (!r.ok) { if (!r.cancelled) toast(r.error || 'Could not read that file'); return; }
-      const data = r.data && r.data.data ? r.data.data : r.data;
-      if (!data || typeof data !== 'object' || !data.settings) return toast('That file is not a Fountain Home backup');
-      if (!(await ask('Restore this backup?', 'Your current library and settings will be replaced.', 'Restore'))) return;
-      window.fh.saveStore(data); location.reload();
+      const b = readBackup(r.data);
+      if (!b) return toast('That file is not a Fountain Home backup');
+      const fromAndroid = b.from === 'android';
+      const i = await choose('Restore this backup?', ['Add to what is here (keeps both)', 'Replace what is here'].concat(b.kind === 'windows' ? ['Replace everything exactly (also PIN and layout)'] : []),
+        fromAndroid ? 'This is an Android backup: lists, history, progress, watched episodes and shared settings are brought over. The PIN and private titles stay on their own device.' : 'Choose how it should be restored.');
+      if (i < 0) return;
+      if (i === 2) { window.fh.saveStore(b.native); location.reload(); return; }
+      if (b.portable) portableIn(b.portable, i === 0);
+      else if (b.native) portableIn(portableFromNative(b.native), i === 0);
+      save(); toast('Backup restored'); setTimeout(() => location.reload(), 400);
     }
   })
-]), 'Android backups use a different format, so the two are not interchangeable yet.');
+]), 'One backup file works on both apps. Downloaded videos are not part of it.');
+
+/** The first Windows backup format has no shared part: build it from the old file. */
+function portableFromNative(nat) {
+  const keepS = S;
+  try { S = nat; S.priv = S.priv || []; S.stats = S.stats || { total: 0, days: {} }; S.status = S.status || {}; S.settings = merge(DEFAULTS, nat.settings || {}); return portableOut(); }
+  finally { S = keepS; }
+}
 
 // ------------------------------------------------------------------ About
 PAGES.about = async () => {
@@ -286,6 +303,7 @@ PAGES.about = async () => {
           if (newer(r.tag, info.version)) { if (await ask('Version ' + r.tag + ' is available', 'Download the new installer now?', 'Download')) window.fh.openExternal(r.url); } else toast('You have the latest version');
         }
       }),
+      line({ title: 'Terms and conditions', click: () => go('terms') }),
       line({ title: 'Project page', sub: 'github.com/FountainPDL/fh', click: () => window.fh.openExternal('https://github.com/FountainPDL/fh') })
     ]),
     h('<div class="small" style="max-width:880px">Fountain Home does not host any media. It reads publicly available information and links from third-party sources; you are responsible for what you watch and download.</div>'));
@@ -312,6 +330,38 @@ const HELP = [
   ['Updates', 'The Windows app and the Android app always share the same version number. In More > About you can check for a newer version and download the installer. A message also appears at the top when a new version is out.'],
   ['Something does not work', '• A video will not play: go back and try again, or use the Web player button.\n• Pictures or lists are empty: check your internet connection, then press the Try again button.\n• A download failed: open Downloads and click Retry.\n• Nothing helps: close the app completely and open it again.']
 ];
+const TERMS_TEXT = `TERMS AND CONDITIONS
+
+Last updated: December 2026
+
+1. What Fountain Home is
+Fountain Home is a free app that helps you find movies, TV series and anime and open them from third-party websites. It is made by FountainPDL (Fountain Home, a ministry brand). It has no accounts and no servers of its own for video.
+
+2. We do not host media
+Fountain Home does not store, upload or distribute any video, audio or subtitle files. It reads publicly available information (for example from TMDB and AniList) and links or streams that other websites provide. Those websites are not owned or controlled by us, can change or disappear at any time, and may show content that is protected by copyright in your country.
+
+3. Your responsibility
+You are responsible for what you watch and download and for following the laws of the place where you live. Use the app only for content you are allowed to view. If you are a rights holder and believe a link points to your work, please contact the owner of the website that hosts it, or write to us through the project page and we will look into removing the source from the app.
+
+4. Anime 18+
+The 18+ section is switched off by default and is meant for adults only. By switching it on you confirm that you are at least 18 years old (or the age of majority where you live) and that viewing such material is legal where you are.
+
+5. Privacy
+Your library, history, progress, settings and downloads stay on your device. A backup file is only created when you ask for one. To work, the app sends requests to third-party services such as TMDB, AniList, the streaming and subtitle sites it uses, and GitHub (to check for new versions). Those services can see your network address as any website would. The app has no advertising and no analytics. The private library PIN is stored on your device only.
+
+6. Downloads
+Downloaded files are saved on your device for your own offline use. Do not share or sell them.
+
+7. No warranty
+The app is provided as it is, without any promise that it will work, be available, be free of mistakes, or that every source will play. We are not responsible for any loss or damage that comes from using it, including from third-party websites it opens.
+
+8. Updates and changes
+New versions are published on the project page and the app can tell you when one is out. We may change the app, its sources or these terms at any time. Continuing to use the app after a change means you accept the new terms.
+
+9. Contact
+Project page: github.com/FountainPDL/fh
+`;
+PAGES.terms = async () => page('Terms and conditions', h('<div class="panel" style="padding:18px 22px;white-space:pre-wrap;line-height:1.6;max-width:880px">' + esc(TERMS_TEXT.replace(/^TERMS AND CONDITIONS\n\n/, '')) + '</div>'));
 PAGES.help = async () => {
   const w = page('Help', h('<div class="small" style="margin:-8px 0 14px">Click a question to open the answer.</div>'));
   const p = h('<div class="panel"></div>');

@@ -112,6 +112,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     private int streamTotal = 0;
     private com.fountainhome.streaming.anime.source.AnimeLookup.Ref streamRef;
     private com.fountainhome.streaming.anime.source.AnimeSource.Stream streamData;
+    private boolean autoSkipDone;
     private String streamQuality, streamLabel;   // set from the Options menu for the episode being watched
     private int streamDataEp = -1, streamToken = 0;
     private String streamKind = "anime", streamImdb = "";
@@ -359,7 +360,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         if (webResolver != null) webResolver.cancel();
         webResolver = new com.fountainhome.streaming.download.StreamResolver();
         try {
-            webResolver.resolve(this, src.url, 15000, found -> runOnUiThread(() -> {
+            webResolver.resolve(this, src.url, AppPreferences.getServerWait(this) * 1000, found -> runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing() || token != streamToken) return;
                 if (found == null || found.url == null) { com.fountainhome.streaming.service.SourceHealth.bad(getApplicationContext(), src.url); if (!failedSources.contains(src.label)) failedSources.add(src.label); tryWebServer(order, i + 1, ep, token); return; }
                 com.fountainhome.streaming.service.SourceHealth.good(getApplicationContext(), src.url);
@@ -486,6 +487,8 @@ public class OfflinePlayerActivity extends BaseActivity {
                         long dur = player.getDuration();
                         if (dur > 0 && dur < Integer.MAX_VALUE) b.seek.setMax((int) dur);
                         b.durText.setText(fmt(dur));
+                        if (!autoSkipDone && AppPreferences.getAutoSkipIntro(OfflinePlayerActivity.this) && !"movie".equals(item.type)
+                            && dur > 600000 && player.getCurrentPosition() < 3000) { autoSkipDone = true; player.seekTo(AppPreferences.getSkipIntroSec(OfflinePlayerActivity.this) * 1000L); }
                     }
                     if (state == Player.STATE_ENDED) onEnded();
                     refreshPlayIcon();

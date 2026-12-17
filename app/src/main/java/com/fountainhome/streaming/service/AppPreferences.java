@@ -20,7 +20,7 @@ public class AppPreferences {
     public static String  getAnimeSource(Context c)           { return p(c).getString("anime_source", "VidLink"); }
     public static void    setAnimeSource(Context c, String v) { p(c).edit().putString("anime_source", v).apply(); }
     /** Which anime website supplies episodes and streams: "auto" or a site name. */
-    public static String  getAnimeSite(Context c)             { return p(c).getString("anime_site", "auto"); }
+    public static String  getAnimeSite(Context c)             { return p(c).getString("anime_site", "AnimePahe"); }
     public static void    setAnimeSite(Context c, String v)   { p(c).edit().putString("anime_site", v).apply(); }
     /** Play anime in the built-in player from a direct stream (falls back to the web player). */
     public static boolean getAnimeDirect(Context c)           { return p(c).getBoolean("anime_direct", true); }
@@ -61,6 +61,9 @@ public class AppPreferences {
 
     public static String  getStreamQuality(Context c)         { return p(c).getString("stream_quality", "best"); }
     public static void    setStreamQuality(Context c, String v) { p(c).edit().putString("stream_quality", v).apply(); }
+
+    public static int     getServerWait(Context c)           { return p(c).getInt("server_wait", 15); }
+    public static void    setServerWait(Context c, int v)    { p(c).edit().putInt("server_wait", v).apply(); }
 
     // ---- new episodes
     public static boolean getNotifyEpisodes(Context c)        { return p(c).getBoolean("notify_episodes", true); }

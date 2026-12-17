@@ -31,6 +31,7 @@ public class MainActivity extends BaseActivity {
     private void launch(Bundle s){
         try{setContentView(R.layout.activity_main);}catch(Throwable t){TextView tv=new TextView(this);tv.setText("Layout error: "+t.getMessage());tv.setTextColor(ThemeManager.color(this, R.attr.fhDanger));tv.setPadding(32,80,32,32);setContentView(tv);return;}
         accentColor=AppPreferences.getAccentColor(this);
+        try{com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this);}catch(Throwable ignored){}
         findViewById(R.id.nav_home).setOnClickListener(v->selectTab(0));
         findViewById(R.id.nav_movies).setOnClickListener(v->selectTab(1));
         findViewById(R.id.nav_tv).setOnClickListener(v->selectTab(2));

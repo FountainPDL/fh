@@ -130,6 +130,18 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Playback: the kwik playlist is now fetched with the headers kwik requires and served through the local helper (the same way as AniPM), which fixes the "stream stopped working" error on Android.
 - Quality: Streaming settings gain "Anime streaming quality" (Best, 1080p, 720p, 480p, 360p). The player Options menu has "Quality (this site)" to pick one for the episode. Downloads now honour the download quality setting for anime instead of always taking 1080p. Same on Windows.
 
+### Phase 5q: Sources rebuilt, offline and shared backup (1.58)
+- AnimeFlixer: the MegaPlay player is now read directly (its id, then its playlist call). AnimeParadise and AnimeStream ask the site's own data addresses first, then fall back to the page player.
+- Anikoto: the server ids are kept with each episode, so playing needs one request instead of four. Up to three servers are tried at the same time and the one that worked last goes first. A download picks the server whose playlist really has the wanted quality, so files are not larger than asked.
+- AnimePahe is the default anime site on both apps.
+- Settings parity: Android gained skip button, auto skip intro, wait per server and forget wrong marks. Windows gained subtitle service key, hold to speed up and play downloads in a video app.
+- Android saved pages: details and episodes show at once from the saved copy and refresh quietly; anime episode lists live in app data, not the cache.
+- Windows offline: Save page (details, seasons, anime episodes, pictures), Saved pages tab in Library, Delete all saved pages.
+- One backup file for both apps (library, history, progress, watched episodes, status, watch time, shared settings). Older Android backups still open on Windows.
+- Update prompt at launch (Update, Later, Skip this version) on both apps; Check for updates on Android; Terms and conditions on both; the Windows app icon.
+- Windows: Anime 18+ titles in the library no longer call AniList.
+- Still open (Phase 16): Windows local video library, Android backup import of private titles, widget, touch gestures. A source from the screenshot site for movies and TV is waiting for the site name.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

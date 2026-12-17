@@ -244,12 +244,52 @@ public final class AnimeNet {
         return st;
     }
 
-    /** Embed page or direct file to a playable stream: direct, then HTML scraping, then the hidden WebView. */
+    private static final Pattern DATA_ID = Pattern.compile("data-id\\s*=\\s*[\"']([A-Za-z0-9_-]+)[\"']");
+
+    /** MegaPlay / VidWish style players: the page only holds an id, the playlist comes from a small JSON call. */
+    public static AnimeSource.Stream megaplay(String pageUrl, String referer) throws IOException {
+        String html = get(pageUrl, map("Referer", referer));
+        Matcher m = DATA_ID.matcher(html);
+        if (!m.find()) throw new IOException("Player page has no id");
+        String o = origin(pageUrl);
+        String json = get(o + "/stream/getSources?id=" + m.group(1),
+            map("Referer", pageUrl, "X-Requested-With", "XMLHttpRequest", "Accept", "application/json, text/plain, */*"));
+        String url = findStreamUrl(json);
+        if (url == null) throw new IOException("Player gave no playlist");
+        AnimeSource.Stream st = new AnimeSource.Stream(url, map("Referer", o + "/", "Origin", o));
+        st.subs.addAll(findSubtitles(json, pageUrl));
+        return st;
+    }
+
+    private static boolean isMegaplay(String url) {
+        String h = origin(url).toLowerCase();
+        return h.contains("megaplay") || h.contains("vidwish");
+    }
+
+    /** Asks a list of likely JSON endpoints in turn and returns the first one that contains a stream address. Null when none does. */
+    public static AnimeSource.Stream probe(List<String> urls, Map<String, String> headers, String base) {
+        for (String u : urls) {
+            try {
+                String body = get(u, headers);
+                String s = findStreamUrl(body);
+                if (s == null) continue;
+                String o = origin(base);
+                AnimeSource.Stream st = new AnimeSource.Stream(s, map("Referer", o + "/", "Origin", o));
+                st.subs.addAll(findSubtitles(body, base));
+                return st;
+            } catch (IOException ignored) { }
+        }
+        return null;
+    }
+
+    /** Embed page or direct file to a playable stream: direct, known players, HTML scraping, then the hidden WebView. */
     public static AnimeSource.Stream toStream(String url, String referer) throws IOException {
         if (isDirect(url)) return new AnimeSource.Stream(url, map("Referer", referer, "Origin", origin(referer)));
+        if (isMegaplay(url)) { try { return megaplay(url, referer); } catch (IOException ignored) { /* fall through to scraping */ } }
         try { return resolveEmbed(url, referer, 0); }
         catch (IOException first) {
-            try { return webResolve(url); } catch (IOException second) { throw first; }
+            try { return webResolve(url); }
+            catch (IOException second) { throw new IOException(first.getMessage() + " (the player window found nothing either)"); }
         }
     }
 }

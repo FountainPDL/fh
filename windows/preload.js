@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('fh', {
   loadStore: () => ipcRenderer.sendSync('store:load'),
   saveStore: (obj) => ipcRenderer.sendSync('store:save', obj),
   info: call('app:info'),
+  offline: { get: call('offline:get'), set: call('offline:set'), pin: call('offline:pin'), clear: call('offline:clear'), size: call('offline:size') },
   setMediaHeaders: call('media:headers'),
   resolve: call('stream:resolve'),
   findSubs: call('subs:find'),

@@ -10,8 +10,8 @@ async function checkNewEpisodes(manual) {
   epCheckBusy = true;
   try {
     const seen = S.eps = S.eps || {};
-    const items = Object.values(S.list).filter((x) => x.type !== 'movie' && !isPriv(x));
-    for (const h of S.hist) if (h.type !== 'movie' && !isPriv(h) && !items.find((x) => keyOf(x) === keyOf(h))) items.push(h);
+    const items = Object.values(S.list).filter((x) => x.type !== 'movie' && !x.pinSource && !isPriv(x));
+    for (const h of S.hist) if (h.type !== 'movie' && !h.pinSource && !isPriv(h) && !items.find((x) => keyOf(x) === keyOf(h))) items.push(h);
     let found = 0;
     for (const x of items.slice(0, 60)) {
       let full, latest;

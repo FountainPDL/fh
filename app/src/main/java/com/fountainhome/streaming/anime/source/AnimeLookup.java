@@ -60,7 +60,7 @@ public final class AnimeLookup {
     public static final String[] SITE_NAMES = {"Auto", "AniPM", "Anikoto", "AnimeFlixer", "AnimePahe", "AnimeParadise", "AnimeStream"};
 
     private static final List<AnimeSource> ALL = Arrays.asList(
-        new AniPmSource(), new AnikotoSource(), new AnimeFlixerSource(), new AnimePaheSource(),
+        new AnimePaheSource(), new AniPmSource(), new AnikotoSource(), new AnimeFlixerSource(),
         new AnimeParadiseSource(), new UniqueStreamSource(),
         new HentaiMamaSource(), new HentaiPlaySource(), new XAnimePornSource());
 
@@ -156,7 +156,8 @@ public final class AnimeLookup {
     }
 
     private static File cacheFile(Context c, int id) {
-        File d = new File(c.getCacheDir(), "anime_eps");
+        // lives with the app's data, not the cache folder: Android empties cache folders when space is low
+        File d = new File(c.getFilesDir(), "anime_eps");
         if (!d.exists()) d.mkdirs();
         return new File(d, id + ".json");
     }
@@ -257,6 +258,73 @@ public final class AnimeLookup {
         public final List<String> labels = new ArrayList<>();
     }
 
+
+    private static volatile IOException lastResolveError;
+
+    /** 1 when a playlist offers the wanted height or lower, -1 when every variant is higher, 0 when there is nothing to judge by. */
+    private static int fits(AnimeSource.Stream st, String quality) {
+        java.util.regex.Matcher t = java.util.regex.Pattern.compile("(\\d{3,4})").matcher(quality == null ? "" : quality);
+        if (!t.find() || st.url == null || !st.url.toLowerCase().contains("m3u8")) return 1;
+        int target = Integer.parseInt(t.group(1));
+        try {
+            String text = AnimeNet.get(st.url, st.headers);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("RESOLUTION=(\\d+)x(\\d+)").matcher(text);
+            int min = Integer.MAX_VALUE;
+            while (m.find()) { int h = Math.max(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(1)) * 9 / 16); min = Math.min(min, h); }
+            if (min == Integer.MAX_VALUE) return 0;
+            return min <= target * 21 / 20 ? 1 : -1;
+        } catch (IOException e) { return 1; }
+    }
+
+    private static Result made(AnimeSource src, AnimeSource.Option o, AnimeSource.Stream st, List<String> skipped, List<AnimeSource.Option> wanted) {
+        Result r = new Result();
+        r.stream = st; r.site = src.name(); r.serverLabel = o.label; r.dub = o.dub;
+        r.skipped.addAll(skipped);
+        for (AnimeSource.Option w : wanted) r.labels.add(w.label);
+        return r;
+    }
+
+    /**
+     * Tries a site's servers in preference order (two at a time when the site allows it) and returns the first that
+     * plays. With a wanted quality, a server whose playlist only has bigger variants is kept as a fallback while the
+     * others are tried, so files do not come out far larger than asked for.
+     */
+    private static Result resolveWanted(final AnimeSource src, final List<AnimeSource.Option> wanted, final String quality, boolean dub, List<String> skipped) {
+        lastResolveError = null;
+        Result fallback = null;
+        if (src.parallel() && wanted.size() > 1) {
+            java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(2);
+            List<java.util.concurrent.Future<AnimeSource.Stream>> fs = new ArrayList<>();
+            int n = Math.min(wanted.size(), 6);
+            for (int i = 0; i < n; i++) {
+                final AnimeSource.Option o = wanted.get(i);
+                fs.add(ex.submit(new java.util.concurrent.Callable<AnimeSource.Stream>() { @Override public AnimeSource.Stream call() throws Exception { return src.resolve(o); } }));
+            }
+            try {
+                for (int i = 0; i < n; i++) {
+                    try {
+                        AnimeSource.Stream st = fs.get(i).get();
+                        int f = fits(st, quality);
+                        if (f >= 0) { if (fallback == null || f == 1) return made(src, wanted.get(i), st, skipped, wanted); }
+                        else if (fallback == null) fallback = made(src, wanted.get(i), st, skipped, wanted);
+                    } catch (java.util.concurrent.ExecutionException e) {
+                        lastResolveError = e.getCause() instanceof IOException ? (IOException) e.getCause() : new IOException(String.valueOf(e.getCause()));
+                    } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+                }
+            } finally { for (java.util.concurrent.Future<AnimeSource.Stream> f : fs) f.cancel(true); ex.shutdownNow(); }
+            return fallback;
+        }
+        for (AnimeSource.Option o : wanted) {
+            try {
+                AnimeSource.Stream st = src.resolve(o);
+                int f = fits(st, quality);
+                if (f >= 0) return made(src, o, st, skipped, wanted);
+                if (fallback == null) fallback = made(src, o, st, skipped, wanted);
+            } catch (IOException e) { lastResolveError = e; }
+        }
+        return fallback;
+    }
+
     private static int heightOf(String label) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})p").matcher(label == null ? "" : label);
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
@@ -318,12 +386,21 @@ public final class AnimeLookup {
     /** This show's episodes on one specific site (cached per site for 3 hours). */
     private static Series seriesOn(Context c, Ref ref, AnimeSource src) throws IOException {
         File f = new File(cacheFile(c, ref.id).getParentFile(), ref.id + "_" + src.id() + ".json");
-        if (f.isFile() && System.currentTimeMillis() - f.lastModified() < 3L * 3600 * 1000) {
+        Series stale = null;
+        if (f.isFile()) {
             try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
                 Series cached = GSON.fromJson(r, new TypeToken<Series>() { }.getType());
-                if (cached != null && cached.episodes != null && !cached.episodes.isEmpty()) return cached;
+                if (cached != null && cached.episodes != null && !cached.episodes.isEmpty()) {
+                    if (System.currentTimeMillis() - f.lastModified() < 3L * 3600 * 1000) return cached;
+                    stale = cached;                    // older than 3 hours: refresh it, but keep it when the site cannot be reached
+                }
             } catch (Exception ignored) { }
         }
+        try { return seriesFresh(c, ref, src, f); }
+        catch (IOException e) { if (stale != null) return stale; throw e; }
+    }
+
+    private static Series seriesFresh(Context c, Ref ref, AnimeSource src, File f) throws IOException {
         AnimeSource.Entry entry;
         if (ref.pinSource != null && ref.pinUrl != null && src.id().equals(ref.pinSource)) entry = new AnimeSource.Entry(ref.english, ref.pinUrl, null);
         else {
@@ -371,17 +448,10 @@ public final class AnimeLookup {
                     continue;
                 }
                 IOException lastOpt = null;
-                for (AnimeSource.Option o : wanted) {
-                    try {
-                        Result r = new Result();
-                        r.stream = src.resolve(o);
-                        r.site = src.name(); r.serverLabel = o.label; r.dub = o.dub;
-                        r.skipped.addAll(skipped);
-                        for (AnimeSource.Option w : wanted) r.labels.add(w.label);
-                        return r;
-                    } catch (IOException e) { lastOpt = e; last = e; }
-                }
-                skipped.add(src.name() + ": " + shortWhy(lastOpt));
+                Result got = resolveWanted(src, wanted, quality, dub, skipped);
+                if (got != null) return got;
+                lastOpt = lastResolveError;
+                skipped.add(src.name() + ": " + shortWhy(lastOpt != null ? lastOpt : new IOException("no server worked")));
             } catch (IOException e) { last = e; skipped.add(src.name() + ": " + shortWhy(e)); }
         }
         if (fbSrc != null) {

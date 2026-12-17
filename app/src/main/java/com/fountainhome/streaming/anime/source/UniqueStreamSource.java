@@ -20,7 +20,7 @@ public class UniqueStreamSource extends AnimeSource {
     @Override public String id() { return "animestream"; }
     @Override public String name() { return "AnimeStream"; }
 
-    private static String validId(String v) { return v != null && v.matches("[A-Za-z0-9]+") ? v : null; }
+    private static String validId(String v) { return v != null && v.matches("[A-Za-z0-9_-]+") ? v : null; }
 
     @Override public List<Entry> search(String q) throws IOException {
         List<Entry> out = new ArrayList<>();
@@ -54,8 +54,15 @@ public class UniqueStreamSource extends AnimeSource {
     }
 
     @Override public List<Ep> episodes(Entry s) throws IOException {
-        JSONArray seasons = series(s.url).optJSONArray("seasons");
-        if (seasons == null) throw new IOException("AnimeStream did not return a season list");
+        JSONObject root = series(s.url);
+        JSONArray seasons = root.optJSONArray("seasons");
+        if (seasons == null) seasons = root.optJSONArray("season");
+        if (seasons == null || seasons.length() == 0) {
+            // some titles hold their episodes right on the series
+            JSONArray direct = root.optJSONArray("episodes");
+            if (direct != null && direct.length() > 0) { seasons = new JSONArray(); try { seasons.put(new JSONObject().put("content_id", validId(root.optString("content_id")) != null ? root.optString("content_id") : "x").put("title", "")); } catch (JSONException ignored) { } }
+            else throw new IOException("AnimeStream did not return a season list");
+        }
         Map<String, Ep> out = new LinkedHashMap<>();
         int counter = 0;
         try {
@@ -66,7 +73,16 @@ public class UniqueStreamSource extends AnimeSource {
                 if (id == null) throw new IOException("Invalid AnimeStream season ID");
                 String seasonName = se.optString("title").trim();
                 for (int page = 1; page < 60; page++) {
-                    JSONArray eps = new JSONArray(AnimeNet.get(BASE + "/api/v1/season/" + id + "/episodes?page=" + page + "&limit=" + PAGE + "&order_by=asc", null));
+                    String raw = AnimeNet.get(BASE + "/api/v1/season/" + id + "/episodes?page=" + page + "&limit=" + PAGE + "&order_by=asc", null).trim();
+                    JSONArray eps;
+                    if (raw.startsWith("[")) eps = new JSONArray(raw);
+                    else {
+                        JSONObject w = new JSONObject(raw);
+                        eps = w.optJSONArray("episodes");
+                        if (eps == null) eps = w.optJSONArray("data");
+                        if (eps == null) eps = w.optJSONArray("items");
+                        if (eps == null) eps = new JSONArray();
+                    }
                     int before = out.size();
                     for (int k = 0; k < eps.length(); k++) {
                         JSONObject e = eps.optJSONObject(k);
@@ -94,5 +110,22 @@ public class UniqueStreamSource extends AnimeSource {
         List<Option> o = new ArrayList<>();
         o.add(new Option("Site player", false, ep.url, BASE + "/"));
         return o;
+    }
+
+    /** The episode's media endpoints are asked first, the page player is the fallback. */
+    @Override public Stream resolve(Option o) throws IOException {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/watch/([A-Za-z0-9_-]+)").matcher(o.url);
+        if (m.find()) {
+            String id = m.group(1);
+            List<String> urls = new ArrayList<>();
+            for (String loc : new String[]{"ja-JP", "en-US"}) {
+                urls.add(BASE + "/api/v1/episode/" + id + "/media/hls/" + loc);
+                urls.add(BASE + "/api/v1/episode/" + id + "/media/dash/" + loc);
+            }
+            urls.add(BASE + "/api/v1/episode/" + id);
+            Stream st = AnimeNet.probe(urls, AnimeNet.map("Referer", o.url, "Accept", "application/json, */*"), BASE + "/");
+            if (st != null) return st;
+        }
+        return AnimeNet.toStream(o.url, o.referer);
     }
 }

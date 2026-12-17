@@ -7,7 +7,7 @@ const PAGE = 20;
 
 const str = (v) => (v == null ? '' : String(v));
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const validId = (v) => (v != null && /^[A-Za-z0-9]+$/.test(v) ? v : null);
+const validId = (v) => (v != null && /^[A-Za-z0-9_-]+$/.test(v) ? v : null);
 const unexpected = () => new Error('AnimeStream sent an unexpected answer');
 
 async function search(q) {
@@ -44,8 +44,11 @@ async function series(url) {
 
 async function episodes(s) {
   const sd = await series(s.url);
-  const seasons = Array.isArray(sd.seasons) ? sd.seasons : null;
-  if (!seasons) throw new Error('AnimeStream did not return a season list');
+  let seasons = Array.isArray(sd.seasons) ? sd.seasons : (Array.isArray(sd.season) ? sd.season : null);
+  if (!seasons || !seasons.length) {
+    if (Array.isArray(sd.episodes) && sd.episodes.length && validId(str(sd.content_id))) seasons = [{ content_id: sd.content_id, title: '' }];
+    else throw new Error('AnimeStream did not return a season list');
+  }
   const out = new Map();
   let counter = 0;
   for (const se of seasons) {
@@ -56,7 +59,11 @@ async function episodes(s) {
     for (let page = 1; page < 60; page++) {
       const body = await net.get(BASE + '/api/v1/season/' + id + '/episodes?page=' + page + '&limit=' + PAGE + '&order_by=asc', null);
       let eps;
-      try { eps = JSON.parse(body); if (!Array.isArray(eps)) throw 0; } catch (e) { throw unexpected(); }
+      try {
+        eps = JSON.parse(body);
+        if (!Array.isArray(eps)) eps = isObj(eps) ? (eps.episodes || eps.data || eps.items || []) : null;
+        if (!Array.isArray(eps)) throw 0;
+      } catch (e) { throw unexpected(); }
       const before = out.size;
       for (const e of eps) {
         if (!isObj(e)) continue;
@@ -82,4 +89,18 @@ async function options(ep) {
   return [{ label: 'Site player', dub: false, url: ep.url, referer: BASE + '/' }];
 }
 
-module.exports = { id: 'animestream', name: 'AnimeStream', adult: false, search, episodes, options };
+/** The episode's media endpoints are asked first, the page player is the fallback. */
+async function resolve(o) {
+  const m = /\/watch\/([A-Za-z0-9_-]+)/.exec(o.url);
+  if (m) {
+    const id = m[1];
+    const urls = [];
+    for (const loc of ['ja-JP', 'en-US']) { urls.push(BASE + '/api/v1/episode/' + id + '/media/hls/' + loc); urls.push(BASE + '/api/v1/episode/' + id + '/media/dash/' + loc); }
+    urls.push(BASE + '/api/v1/episode/' + id);
+    const st = await net.probe(urls, { Referer: o.url, Accept: 'application/json, */*' }, BASE + '/');
+    if (st) return st;
+  }
+  return net.toStream(o.url, o.referer);
+}
+
+module.exports = { id: 'animestream', name: 'AnimeStream', adult: false, search, episodes, options, resolve };

@@ -60,6 +60,7 @@ async function startPlay(it, s, e, epTitle, opts) {
   if (file) {
     const exists = await window.fh.dl.exists(file);
     if (token !== playToken) return;
+    if (exists && S.settings.play.external === 'external') { window.fh.openPath(file); toast('Opened in your video app'); closePlayer(); return; }
     if (exists) { $('#pstat').textContent = 'Playing the downloaded file'; return begin({ kind: 'file', url: 'file:///' + file.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:'), file }); }
   }
   const full = await fullItem(it);
@@ -210,7 +211,11 @@ function wirePlayer() {
   q('#pBack').onclick = () => closePlayer();
   const toggle = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
   q('#pPlay').onclick = toggle; q('#pPlay2').onclick = toggle;
-  v.addEventListener('click', toggle);
+  let holdT = null, held = false, prevRate = 1;
+  v.addEventListener('mousedown', () => { held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; prevRate = v.playbackRate; v.playbackRate = S.settings.play.hold || 2; toast((S.settings.play.hold || 2) + '×'); }, 450); });
+  const endHold = () => { clearTimeout(holdT); if (held) v.playbackRate = prevRate; };
+  v.addEventListener('mouseup', endHold); v.addEventListener('mouseleave', endHold);
+  v.addEventListener('click', () => { if (held) { held = false; return; } toggle(); });
   v.addEventListener('dblclick', () => toggleFs());
   q('#pBk').onclick = () => seekBy(-(S.settings.play.seek || 10)); q('#pFw').onclick = () => seekBy(S.settings.play.seek || 10);
   q('#pNext').onclick = () => playNext(); q('#pPrev').onclick = () => playPrev();
@@ -388,7 +393,7 @@ async function searchSubsMenu() {
   toast('Looking for ' + langs[k][1] + ' subtitles…');
   const full = P.full || P.it;
   let vtt = null;
-  try { vtt = await window.fh.findSubs({ type: P.it.type, tmdbId: P.it.id, imdbId: full.imdbId || '', title: P.it.title, season: P.s, episode: P.e, lang: langs[k][0], pageTracks: (P.src && P.src.subs) || [], headers: (P.src && P.src.headers) || {} }); } catch (err) { vtt = null; }
+  try { vtt = await window.fh.findSubs({ type: P.it.type, tmdbId: P.it.id, imdbId: full.imdbId || '', title: P.it.title, season: P.s, episode: P.e, lang: langs[k][0], wyzieKey: S.settings.sub.wyzieKey || '', pageTracks: (P.src && P.src.subs) || [], headers: (P.src && P.src.headers) || {} }); } catch (err) { vtt = null; }
   if (P !== pp) return;
   if (vtt) { addSubtitleText(vtt); toast(langs[k][1] + ' subtitles loaded'); } else toast('No ' + langs[k][1] + ' subtitles found');
 }
