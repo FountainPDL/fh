@@ -17,6 +17,7 @@ public class MainActivity extends BaseActivity {
         setTheme(R.style.Theme_FountainHome);
         super.onCreate(savedInstanceState);
         String prev=CrashLogger.read(this);
+        if(prev.equals("No crash log yet.")){String ex=CrashLogger.exitInfo(this);if(ex!=null)prev=ex;}
         if(!prev.equals("No crash log yet.")){
             ScrollView sv=new ScrollView(this);
             LinearLayout ll=new LinearLayout(this);ll.setOrientation(LinearLayout.VERTICAL);ll.setBackgroundColor(ThemeManager.color(this, R.attr.fhBg));
@@ -31,7 +32,8 @@ public class MainActivity extends BaseActivity {
     private void launch(Bundle s){
         try{setContentView(R.layout.activity_main);}catch(Throwable t){TextView tv=new TextView(this);tv.setText("Layout error: "+t.getMessage());tv.setTextColor(ThemeManager.color(this, R.attr.fhDanger));tv.setPadding(32,80,32,32);setContentView(tv);return;}
         accentColor=AppPreferences.getAccentColor(this);
-        try{com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this);}catch(Throwable ignored){}
+        try{com.fountainhome.streaming.service.UpdateWorker.schedule(this);}catch(Throwable ignored){}
+        try{com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this,getIntent()!=null&&getIntent().getBooleanExtra(com.fountainhome.streaming.service.UpdateWorker.EXTRA,false));}catch(Throwable ignored){}
         try{com.fountainhome.streaming.ui.fragment.LibraryFragment.warm(this);}catch(Throwable ignored){}
         findViewById(R.id.nav_home).setOnClickListener(v->selectTab(0));
         findViewById(R.id.nav_movies).setOnClickListener(v->selectTab(1));
@@ -59,7 +61,8 @@ public class MainActivity extends BaseActivity {
         }
     }
     /** Tabs are kept alive (shown/hidden, not rebuilt) so lists, scroll position and loaded data survive switching. */
-    @Override protected void onResume(){super.onResume();try{com.fountainhome.streaming.service.UpdateChecker.resumePending(this);}catch(Throwable ignored){}}
+    @Override protected void onNewIntent(android.content.Intent i){super.onNewIntent(i);setIntent(i);try{if(i!=null&&i.getBooleanExtra(com.fountainhome.streaming.service.UpdateWorker.EXTRA,false))com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this,true);}catch(Throwable ignored){}}
+    @Override protected void onResume(){super.onResume();try{com.fountainhome.streaming.service.UpdateChecker.resumePending(this);com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this);}catch(Throwable ignored){}}
     public void selectTab(int tab){
         try{
             // tapping the tab you are already on does nothing (it used to rebuild the page)

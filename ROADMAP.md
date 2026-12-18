@@ -158,6 +158,13 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - The poster grid rebuild (1.59) made the "More Like This" posters fill the whole row. That row now gives each poster a fixed 115dp width (`ContentAdapter.fixedWidthDp`).
 - Series page crash: not reproduced from here; the saved-season code was made null-safe. The app's own crash screen (shown the next time it opens) holds the real cause.
 
+### Phase 5u: Update notification, player quality, matching (1.62)
+- Update notification: a background check every 4 hours posts a "Fountain Home X is available" notification (once per version); tapping it opens the update dialog. The in-app check also runs when the app comes back to the front (every 20 minutes at most, was 6 hours at launch only, which hid new versions).
+- Player: "Video quality" now lists the qualities the anime site offers (AnimePahe 360p/720p/1080p...) and restarts the episode in the one picked; single-file streams still get the player's own list. "Quality (this site)" was folded into it.
+- Matching: a title naming another season (Season 2 vs Season 1) now scores low, so a site no longer shows a different season or series. 
+- Player windows used for MegaPlay-type servers (Anikoto, AnimeFlixer) now open with the source site as referer, since those players refuse to start without it. Unverified from here.
+- Crash screen: when the app is closed by the system with no Java trace (memory, native crash), Android 11+ now gives a reason and the screen shows it on the next launch.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

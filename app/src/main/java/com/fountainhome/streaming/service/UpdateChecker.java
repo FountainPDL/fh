@@ -26,6 +26,7 @@ public final class UpdateChecker {
 
     private static final String API = "https://api.github.com/repos/FountainPDL/fh/releases/latest";
     private static final String PREFS = "fh_update";
+    private static volatile boolean SHOWING;
 
     public static final class Result {
         public String tag = "", notes = "", apkUrl = "", page = "";
@@ -47,44 +48,52 @@ public final class UpdateChecker {
         return out;
     }
 
+    /** Asks GitHub for the newest release. Blocking: call from a background thread. */
+    public static Result fetch() throws IOException {
+        OkHttpClient c = new OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build();
+        Request q = new Request.Builder().url(API).header("User-Agent", "FountainHome").header("Accept", "application/vnd.github+json").build();
+        try (Response resp = c.newCall(q).execute()) {
+            if (!resp.isSuccessful() || resp.body() == null) throw new IOException("GitHub answered " + resp.code());
+            JsonObject o = JsonParser.parseString(resp.body().string()).getAsJsonObject();
+            Result r = new Result();
+            r.tag = o.has("tag_name") ? o.get("tag_name").getAsString() : "";
+            r.notes = o.has("body") && !o.get("body").isJsonNull() ? o.get("body").getAsString() : "";
+            r.page = o.has("html_url") ? o.get("html_url").getAsString() : "";
+            JsonArray assets = o.has("assets") ? o.getAsJsonArray("assets") : new JsonArray();
+            for (JsonElement e : assets) {
+                JsonObject s = e.getAsJsonObject();
+                if (s.get("name").getAsString().toLowerCase().endsWith(".apk")) { r.apkUrl = s.get("browser_download_url").getAsString(); break; }
+            }
+            r.newer = isNewer(r.tag, BuildConfig.VERSION_NAME);
+            return r;
+        }
+    }
+
     /** Looks it up on a background thread; the callback runs on the screen's thread. */
     public static void check(final Activity a, final Callback cb) {
         new Thread(new Runnable() {
             @Override public void run() {
                 Result r = null; String err = null;
-                try {
-                    OkHttpClient c = new OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build();
-                    Request q = new Request.Builder().url(API).header("User-Agent", "FountainHome").header("Accept", "application/vnd.github+json").build();
-                    try (Response resp = c.newCall(q).execute()) {
-                        if (!resp.isSuccessful() || resp.body() == null) throw new IOException("GitHub answered " + resp.code());
-                        JsonObject o = JsonParser.parseString(resp.body().string()).getAsJsonObject();
-                        r = new Result();
-                        r.tag = o.has("tag_name") ? o.get("tag_name").getAsString() : "";
-                        r.notes = o.has("body") && !o.get("body").isJsonNull() ? o.get("body").getAsString() : "";
-                        r.page = o.has("html_url") ? o.get("html_url").getAsString() : "";
-                        JsonArray assets = o.has("assets") ? o.getAsJsonArray("assets") : new JsonArray();
-                        for (JsonElement e : assets) {
-                            JsonObject s = e.getAsJsonObject();
-                            if (s.get("name").getAsString().toLowerCase().endsWith(".apk")) { r.apkUrl = s.get("browser_download_url").getAsString(); break; }
-                        }
-                        r.newer = isNewer(r.tag, BuildConfig.VERSION_NAME);
-                    }
-                } catch (Exception e) { err = "No internet connection"; }
+                try { r = fetch(); } catch (Exception e) { err = "No internet connection"; }
                 final Result fr = r; final String fe = err;
                 a.runOnUiThread(new Runnable() { @Override public void run() { if (!a.isFinishing() && !a.isDestroyed()) cb.done(fr, fe); } });
             }
         }, "fh-update").start();
     }
 
-    /** At launch: at most once every 6 hours, and never again for a version the person chose to skip. */
-    public static void promptIfNew(final Activity a) {
+    /** When the app opens or comes back to the front: at most every 20 minutes, and never for a version the person chose to skip. */
+    public static void promptIfNew(final Activity a) { promptIfNew(a, false); }
+
+    /** force = true (the person tapped the update notification): ask right now and ignore "skip this version". */
+    public static void promptIfNew(final Activity a, final boolean force) {
         final android.content.SharedPreferences p = a.getSharedPreferences(PREFS, 0);
-        if (System.currentTimeMillis() - p.getLong("last", 0) < 6L * 3600 * 1000) return;
+        if (!force && System.currentTimeMillis() - p.getLong("last", 0) < 20L * 60 * 1000) return;
+        if (SHOWING) return;
         check(a, new Callback() {
             @Override public void done(Result r, String error) {
-                if (r == null) return;
+                if (r == null || SHOWING) return;
                 p.edit().putLong("last", System.currentTimeMillis()).apply();
-                if (r.newer && !r.tag.equals(p.getString("skip", ""))) show(a, r, true);
+                if (r.newer && (force || !r.tag.equals(p.getString("skip", "")))) { SHOWING = true; show(a, r, true); }
             }
         });
     }
@@ -102,6 +111,7 @@ public final class UpdateChecker {
         if (offerSkip) b.setNeutralButton("Skip this version", new android.content.DialogInterface.OnClickListener() {
             @Override public void onClick(android.content.DialogInterface d, int w) { a.getSharedPreferences(PREFS, 0).edit().putString("skip", r.tag).apply(); }
         });
+        b.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() { @Override public void onDismiss(android.content.DialogInterface d) { SHOWING = false; } });
         b.show();
     }
 

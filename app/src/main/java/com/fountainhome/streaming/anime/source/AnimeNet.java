@@ -226,14 +226,16 @@ public final class AnimeNet {
     }
 
     /** Last resort: load the page in a hidden WebView and watch its requests (players that build the URL with JS). */
-    public static AnimeSource.Stream webResolve(String pageUrl) throws IOException {
+    public static AnimeSource.Stream webResolve(String pageUrl) throws IOException { return webResolve(pageUrl, null); }
+
+    public static AnimeSource.Stream webResolve(String pageUrl, String referer) throws IOException {
         if (app == null) throw new IOException("Not ready");
         final StreamResolver.Found[] holder = new StreamResolver.Found[1];
         final CountDownLatch latch = new CountDownLatch(1);
         final StreamResolver r = new StreamResolver();
         MAIN.post(() -> {
             try {
-                r.resolve(app, pageUrl, 25000, found -> { holder[0] = found; latch.countDown(); });
+                r.resolve(app, pageUrl, referer, 25000, found -> { holder[0] = found; latch.countDown(); });
             } catch (Throwable t) { latch.countDown(); }
         });
         try { latch.await(40, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
@@ -288,7 +290,7 @@ public final class AnimeNet {
         if (isMegaplay(url)) { try { return megaplay(url, referer); } catch (IOException ignored) { /* fall through to scraping */ } }
         try { return resolveEmbed(url, referer, 0); }
         catch (IOException first) {
-            try { return webResolve(url); }
+            try { return webResolve(url, referer); }
             catch (IOException second) { throw new IOException(first.getMessage() + " (the player window found nothing either)"); }
         }
     }

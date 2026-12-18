@@ -61,7 +61,11 @@ public class StreamResolver {
     private Callback callback;
 
     @SuppressLint("SetJavaScriptEnabled")
-    public void resolve(Context ctx, String embedUrl, int timeoutMs, Callback cb) {
+    public void resolve(Context ctx, String embedUrl, int timeoutMs, Callback cb) { resolve(ctx, embedUrl, null, timeoutMs, cb); }
+
+    /** referer = the page that would normally embed this player. Many players only start for their own sites. */
+    @SuppressLint("SetJavaScriptEnabled")
+    public void resolve(Context ctx, String embedUrl, String referer, int timeoutMs, Callback cb) {
         this.embedUrl = embedUrl;
         this.callback = cb;
         Uri eu = Uri.parse(embedUrl);
@@ -126,7 +130,8 @@ public class StreamResolver {
             }
         });
 
-        w.loadUrl(embedUrl);
+        if (referer != null && referer.startsWith("http")) w.loadUrl(embedUrl, java.util.Collections.singletonMap("Referer", referer));
+        else w.loadUrl(embedUrl);
         main.postDelayed(() -> finish(null), timeoutMs);
     }
 

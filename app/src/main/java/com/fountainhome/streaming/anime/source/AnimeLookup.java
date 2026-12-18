@@ -118,7 +118,27 @@ public final class AnimeLookup {
         union.addAll(ty);
         double j = (double) inter.size() / union.size();
         if (x.contains(y) || y.contains(x)) j = Math.max(j, 0.8);
+        // "Season 2" and "Season 1" of the same show share almost every word: a different season is a different title
+        if (seasonOf(a) != seasonOf(b)) j *= 0.35;
         return j;
+    }
+
+    private static final java.util.regex.Pattern[] SEASON_PATTERNS = {
+        java.util.regex.Pattern.compile("(\\d+)(?:st|nd|rd|th)\\s+season"),
+        java.util.regex.Pattern.compile("season\\s*(\\d+)"),
+        java.util.regex.Pattern.compile("\\bs(\\d)\\b"),
+        java.util.regex.Pattern.compile("\\s(\\d)$"),
+    };
+
+    /** The season a title names (1 when it names none). */
+    static int seasonOf(String title) {
+        String t = title == null ? "" : title.toLowerCase(java.util.Locale.ROOT).replaceAll("[()\\[\\]:!?.,]", " ").trim();
+        for (java.util.regex.Pattern p : SEASON_PATTERNS) {
+            java.util.regex.Matcher m = p.matcher(t);
+            if (m.find()) { try { int n = Integer.parseInt(m.group(1)); if (n >= 1 && n <= 20) return n; } catch (NumberFormatException ignored) { } }
+        }
+        if (t.matches(".*\\s(ii|iii|iv)$")) return t.endsWith("iii") ? 3 : t.endsWith("iv") ? 4 : 2;
+        return 1;
     }
 
     private static class Hit { AnimeSource src; AnimeSource.Entry entry; double score; }

@@ -684,7 +684,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             final java.util.List<String> l = com.fountainhome.streaming.anime.source.AnimeLookup.labels(app, streamRef, ep, dub);
             ui.post(() -> {
                 if (isDestroyed() || isFinishing()) return;
-                if (l.size() < 2) { Toast.makeText(this, "The site did not list any qualities", Toast.LENGTH_SHORT).show(); return; }
+                if (l.size() < 2) { showTrackDialog(C.TRACK_TYPE_VIDEO, "Video quality"); return; }
                 final String[] names = l.subList(1, l.size()).toArray(new String[0]);
                 new AlertDialog.Builder(this).setTitle("Quality on " + l.get(0)).setItems(names, (d, i) -> {
                     streamLabel = names[i];
@@ -702,7 +702,9 @@ public class OfflinePlayerActivity extends BaseActivity {
         final java.util.List<Runnable> acts = new java.util.ArrayList<>();
         names.add("Subtitles"); acts.add(this::showSubtitleMenu);
         names.add("Audio track"); acts.add(() -> showTrackDialog(C.TRACK_TYPE_AUDIO, "Audio track"));
-        if (streamMode) { names.add("Video quality"); acts.add(() -> showTrackDialog(C.TRACK_TYPE_VIDEO, "Video quality")); }
+        final boolean siteQuality = streamMode && !"web".equals(streamKind) && streamRef != null;
+        // on an anime site the qualities are separate streams, so "Video quality" lists what the site offers; the player's own track list only helps single-file streams
+        if (streamMode) { names.add("Video quality"); acts.add(siteQuality ? this::showSiteQualityMenu : () -> showTrackDialog(C.TRACK_TYPE_VIDEO, "Video quality")); }
         names.add("Sleep timer"); acts.add(this::showSleepMenu);
         names.add(loop ? "Loop: on (tap to turn off)" : "Loop this video");
         acts.add(() -> {
@@ -710,7 +712,6 @@ public class OfflinePlayerActivity extends BaseActivity {
             Toast.makeText(this, loop ? "Loop off" : "Loop on", Toast.LENGTH_SHORT).show();
         });
         names.add("Picture-in-picture"); acts.add(this::enterPip);
-        if (streamMode && !"web".equals(streamKind) && streamRef != null) { names.add("Quality (this site)"); acts.add(this::showSiteQualityMenu); }
         if (streamMode && "web".equals(streamKind) && !currentLabel.isEmpty()) {
             names.add("Wrong video? Try another server");
             acts.add(() -> {
