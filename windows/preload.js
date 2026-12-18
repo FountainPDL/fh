@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('fh', {
   importBackup: call('backup:import'),
   pickDir: call('dir:pick'),
   checkUpdate: call('update:check'),
+  installUpdate: call('update:install'),
+  onUpdateProgress: (fn) => ipcRenderer.on('update:progress', (e, d) => fn(d)),
   dl: {
     list: call('dl:list'),
     start: call('dl:start'),

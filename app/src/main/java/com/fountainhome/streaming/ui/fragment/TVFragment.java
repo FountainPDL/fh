@@ -1,5 +1,6 @@
 package com.fountainhome.streaming.ui.fragment;
 
+import com.fountainhome.streaming.ui.PosterGrid;
 import com.fountainhome.streaming.ui.theme.ThemeManager;
 
 import com.fountainhome.streaming.R;
@@ -38,8 +39,7 @@ public class TVFragment extends Fragment {
             Intent i = new Intent(getContext(), WatchActivity.class);
             i.putExtra("type", "tv"); i.putExtra("id", item.id); startActivity(i);
         });
-        GridLayoutManager lm = new GridLayoutManager(getContext(), 3);
-        b.contentRv.setLayoutManager(lm);
+        GridLayoutManager lm = PosterGrid.apply(b.contentRv);
         b.contentRv.setAdapter(adapter);
         b.contentRv.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
@@ -102,4 +102,6 @@ public class TVFragment extends Fragment {
         b.tabPopular.setTextColor(a == 2 ? g : gr);
     }
     @Override public void onDestroyView() { super.onDestroyView(); b = null; }
+    @Override public void onResume() { super.onResume(); if (b != null) PosterGrid.apply(b.contentRv); }
+    @Override public void onHiddenChanged(boolean hidden) { super.onHiddenChanged(hidden); if (!hidden && b != null) PosterGrid.apply(b.contentRv); }
 }

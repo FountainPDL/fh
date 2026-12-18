@@ -9,7 +9,7 @@
   try { info = await window.fh.info(); } catch (e) { /* ignore */ }
   $('#verLine').textContent = 'Version ' + info.version;
 
-  $$('#side .nav').forEach((b) => { b.onclick = () => root(b.dataset.go); });
+  $$('#side .nav').forEach((b) => { b.onclick = () => { const cur = stack[stack.length - 1]; if (cur && cur.name === b.dataset.go && stack.length === 1) return; root(b.dataset.go); }; });
   $('#backBtn').onclick = back;
   document.addEventListener('keydown', (e) => {
     if (e.altKey && e.key === 'ArrowLeft' && $('#player').hidden) { e.preventDefault(); back(); }
@@ -42,12 +42,12 @@
     if (r && r.ok && newer(r.tag, info.version)) {
       const b = $('#updateBanner');
       b.hidden = false;
-      b.innerHTML = 'Version ' + esc(r.tag) + ' is available · <a href="#">Download</a>';
-      b.querySelector('a').onclick = (e) => { e.preventDefault(); window.fh.openExternal(r.url); };
+      b.innerHTML = 'Version ' + esc(r.tag) + ' is available · <a href="#">Update now</a>';
+      b.querySelector('a').onclick = (e) => { e.preventDefault(); startUpdate(r); };
       if (S.settings.notify.updates !== false && S.settings.notify.skipTag !== r.tag) {
         const notes = String(r.notes || '').trim().slice(0, 700);
         const i = await choose('Version ' + r.tag.replace(/^v/i, '') + ' is available', ['Update now', 'Later', 'Skip this version'], 'You have ' + info.version + '.' + (notes ? '\n\n' + notes : ''));
-        if (i === 0) window.fh.openExternal(r.url);
+        if (i === 0) startUpdate(r);
         else if (i === 2) { S.settings.notify.skipTag = r.tag; save(); }
       }
     }

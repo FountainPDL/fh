@@ -33,6 +33,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.fountainhome.streaming.ui.AnimeDetailActivity;
+import com.fountainhome.streaming.ui.PosterGrid;
 import com.fountainhome.streaming.ui.theme.ThemeManager;
 
 import java.util.ArrayList;
@@ -82,12 +83,11 @@ public class AnimeFragment extends Fragment {
         b.tabPopular.setText("This Season");
 
         adapter = new AnimeAdapter(this::open);
-        GridLayoutManager lm = new GridLayoutManager(getContext(), 3);
+        GridLayoutManager lm = PosterGrid.apply(b.contentRv);
         header = new HeaderAdapter();
         lm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-            @Override public int getSpanSize(int pos) { return header.getItemCount() > 0 && pos == 0 ? 3 : 1; }
+            @Override public int getSpanSize(int pos) { return header.getItemCount() > 0 && pos == 0 ? lm.getSpanCount() : 1; }
         });
-        b.contentRv.setLayoutManager(lm);
         b.contentRv.setAdapter(new ConcatAdapter(header, adapter));
         loadHeroes();
         b.contentRv.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -268,6 +268,7 @@ public class AnimeFragment extends Fragment {
 
     @Override public void onResume() {
         super.onResume();
+        if (b != null) PosterGrid.apply(b.contentRv);
         scheduleAdvance();
         boolean enabled = AppPreferences.getAdultEnabled(requireContext());
         if (!enabled && adult) { adult = false; syncAdultUi(); setTab(0); reset("trending"); } else syncAdultUi();
@@ -275,7 +276,7 @@ public class AnimeFragment extends Fragment {
     @Override public void onPause() { super.onPause(); ui.removeCallbacks(advance); }
     @Override public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if (hidden) ui.removeCallbacks(advance); else scheduleAdvance();
+        if (hidden) ui.removeCallbacks(advance); else { if (b != null) PosterGrid.apply(b.contentRv); scheduleAdvance(); }
     }
 
     /** One full-width row on top of the poster grid holding the carousel. */

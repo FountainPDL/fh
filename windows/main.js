@@ -654,6 +654,37 @@ function registerIpc() {
   ipcMain.handle('offline:size', () => { try { return dirSize(offDir()); } catch (err) { return 0; } });
   ipcMain.handle('fs:open', (e, p) => { if (p) shell.openPath(p); return true; });
 
+  let updating = false;
+  ipcMain.handle('update:install', async (e, url) => {
+    if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//.test(String(url))) return { ok: false, error: 'Unexpected download address' };
+    if (process.env.PORTABLE_EXECUTABLE_FILE) return { ok: false, portable: true };   // a portable copy cannot replace itself
+    if (updating) return { ok: false, error: 'The update is already downloading' };
+    updating = true;
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'FountainHome' }, redirect: 'follow' });
+      if (!r.ok || !r.body) throw new Error('The server answered ' + r.status);
+      const total = Number(r.headers.get('content-length')) || 0;
+      const file = path.join(app.getPath('temp'), 'FountainHome-Update.exe');
+      const ws = fs.createWriteStream(file);
+      const reader = r.body.getReader();
+      let got = 0, last = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        await new Promise((res, rej) => ws.write(Buffer.from(value), (er) => (er ? rej(er) : res())));
+        got += value.length;
+        if (Date.now() - last > 200) { last = Date.now(); send('update:progress', { got, total }); }
+      }
+      await new Promise((res) => ws.end(res));
+      if (total && got !== total) throw new Error('The download was cut short');
+      send('update:progress', { got, total, done: true });
+      // the same flags the auto-updater uses: install quietly, then start the new version
+      spawn(file, ['--updated', '/S'], { detached: true, stdio: 'ignore' }).unref();
+      setTimeout(() => app.quit(), 600);
+      return { ok: true };
+    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; } finally { updating = false; }
+  });
+
   ipcMain.handle('update:check', async () => {
     try {
       const r = await fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { 'User-Agent': 'FountainHome', Accept: 'application/vnd.github+json' } });

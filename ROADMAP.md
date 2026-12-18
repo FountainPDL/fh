@@ -142,6 +142,13 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Windows: Anime 18+ titles in the library no longer call AniList.
 - Still open (Phase 16): Windows local video library, Android backup import of private titles, widget, touch gestures. A source from the screenshot site for movies and TV is waiting for the site name.
 
+### Phase 5r: Poster grid, Library view, in-app update (1.59)
+- One column helper (Android `PosterGrid`) decides the columns for Movies, TV, Anime, anime lists and Search. Automatic fits the screen and the chosen poster size (Small, Medium, Large); a fixed number is capped so posters never get thinner than 70dp. Poster items are now full cell width with a 2:3 ratio frame instead of a fixed 115dp. New "Poster size" setting on both apps; Windows poster size drives the grid column width.
+- Library: Grid, List and Compact list; columns; sort (recently added, title, rating, year); toggles for titles, type badge, progress and rating. Android dialog from "View"; Windows "View" button.
+- Same-tab taps do nothing: Library tabs and filter chips, the Android bottom bar, and the Windows sidebar.
+- Update install: Android downloads the APK in the app (progress, cancel, retry, resume from a finished download), asks once for the install permission, then opens the installer. Windows downloads the Setup file, runs it quietly with the same flags the auto-updater uses and restarts.
+- Still open: nothing new. Phase 16 items remain; the movies/TV source and the tokusatsu source still wait for a site name.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

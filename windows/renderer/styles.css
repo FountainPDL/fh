@@ -65,7 +65,9 @@ h2 { font-size: 18px; margin: 28px 0 12px; }
 .rowbtn.l { left: -8px; } .rowbtn.r { right: -8px; }
 .card { flex: none; width: 160px; cursor: pointer; }
 .grid .card { width: auto; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cw, 160px), 1fr)); gap: 18px 14px; }
+.grid.notitle .card .t, .grid.notitle .card .m { display: none; }
+.grid.norate2 .card .rate { display: none; }
 .card .pic { aspect-ratio: 2/3; border-radius: var(--radius); background: var(--surface2) center/cover; position: relative; overflow: hidden; transition: transform .15s, box-shadow .15s; }
 .card:hover .pic { transform: translateY(-3px); box-shadow: 0 8px 22px #0007; }
 .card .t { margin-top: 8px; font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -213,3 +215,5 @@ body.amoled { --bg: #000; --surface: #0b0b0e; --surface2: #15151a; --line: #2222
 .card .pic { position: relative; }
 body.norate .card .rate { display: none; }
 .grid.cols { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) !important; }
+
+.lpic { width: 44px; aspect-ratio: 2/3; border-radius: 6px; background: var(--surface2) center/cover; flex: none; }

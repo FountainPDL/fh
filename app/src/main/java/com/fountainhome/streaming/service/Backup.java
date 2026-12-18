@@ -277,7 +277,7 @@ public final class Backup {
             JsonObject o = p.getAsJsonObject("settings");
             String th = str(o, "theme", ""); for (String m : com.fountainhome.streaming.ui.theme.ThemeManager.MODES) if (m.equals(th)) AppPreferences.setThemeMode(c, th);
             if (o.has("startTab")) AppPreferences.setStartTab(c, Math.max(0, Math.min(3, num(o, "startTab", 0))));
-            if (o.has("gridCols")) { int g = num(o, "gridCols", 3); if (g >= 2 && g <= 4) AppPreferences.setGridColumns(c, g); }
+            if (o.has("gridCols")) { int g = num(o, "gridCols", 0); if (g == 0 || (g >= 2 && g <= 8)) AppPreferences.setGridColumns(c, g); }
             if (o.has("showRating")) AppPreferences.setShowRating(c, bool(o, "showRating", true));
             if (o.has("showContinue")) AppPreferences.setShowContinue(c, bool(o, "showContinue", true));
             if (o.has("showTop10")) AppPreferences.setShowTop10(c, bool(o, "showTop10", true));

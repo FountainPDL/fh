@@ -58,7 +58,13 @@ public class MainActivity extends BaseActivity {
         }
     }
     /** Tabs are kept alive (shown/hidden, not rebuilt) so lists, scroll position and loaded data survive switching. */
+    @Override protected void onResume(){super.onResume();try{com.fountainhome.streaming.service.UpdateChecker.resumePending(this);}catch(Throwable ignored){}}
     public void selectTab(int tab){
+        try{
+            // tapping the tab you are already on does nothing (it used to rebuild the page)
+            androidx.fragment.app.Fragment already=getSupportFragmentManager().findFragmentByTag("tab"+tab);
+            if(tab==selectedTab&&already!=null&&already.isVisible()&&getSupportFragmentManager().getBackStackEntryCount()==0)return;
+        }catch(Throwable ignored){}
         selectedTab=tab;
         try{
             androidx.fragment.app.FragmentManager fm=getSupportFragmentManager();

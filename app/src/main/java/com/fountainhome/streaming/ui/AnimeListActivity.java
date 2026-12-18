@@ -37,8 +37,7 @@ public class AnimeListActivity extends BaseActivity {
         i.putStringArrayListExtra("alts", new java.util.ArrayList<>(item.alts()));
             startActivity(i);
         });
-        GridLayoutManager lm = new GridLayoutManager(this, 3);
-        b.contentRv.setLayoutManager(lm);
+        GridLayoutManager lm = PosterGrid.apply(b.contentRv);
         b.contentRv.setAdapter(adapter);
         // Infinite scroll — AniList supports pagination
         b.contentRv.addOnScrollListener(new RecyclerView.OnScrollListener() {

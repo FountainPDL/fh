@@ -103,8 +103,27 @@ public class AppPreferences {
     public static void    setShowContinue(Context c, boolean v){ p(c).edit().putBoolean("show_continue", v).apply(); }
     public static boolean getShowRating(Context c)            { return p(c).getBoolean("show_rating", true); }
     public static void    setShowRating(Context c, boolean v) { p(c).edit().putBoolean("show_rating", v).apply(); }
-    public static int     getGridColumns(Context c)           { return p(c).getInt("grid_cols", 3); }
+    public static int     getGridColumns(Context c)           { return p(c).getInt("grid_cols", 0); }   // 0 = automatic
     public static void    setGridColumns(Context c, int v)    { p(c).edit().putInt("grid_cols", v).apply(); }
+    /** 0 small, 1 medium, 2 large: how big a poster should be when the columns are automatic. */
+    public static int     getPosterSize(Context c)            { return p(c).getInt("poster_size", 1); }
+    public static void    setPosterSize(Context c, int v)     { p(c).edit().putInt("poster_size", v).apply(); }
+    // ---- Library view
+    public static String  getLibLayout(Context c)             { return p(c).getString("lib_layout", "list"); }   // list | compact | grid
+    public static void    setLibLayout(Context c, String v)   { p(c).edit().putString("lib_layout", v).apply(); }
+    /** 0 = same as the poster grid setting. */
+    public static int     getLibColumns(Context c)            { return p(c).getInt("lib_cols", 0); }
+    public static void    setLibColumns(Context c, int v)     { p(c).edit().putInt("lib_cols", v).apply(); }
+    public static String  getLibSort(Context c)               { return p(c).getString("lib_sort", "added"); }   // added | title | titleDesc | rating | year
+    public static void    setLibSort(Context c, String v)     { p(c).edit().putString("lib_sort", v).apply(); }
+    public static boolean getLibTitles(Context c)             { return p(c).getBoolean("lib_titles", true); }
+    public static void    setLibTitles(Context c, boolean v)  { p(c).edit().putBoolean("lib_titles", v).apply(); }
+    public static boolean getLibBadges(Context c)             { return p(c).getBoolean("lib_badges", true); }
+    public static void    setLibBadges(Context c, boolean v)  { p(c).edit().putBoolean("lib_badges", v).apply(); }
+    public static boolean getLibProgress(Context c)           { return p(c).getBoolean("lib_progress", true); }
+    public static void    setLibProgress(Context c, boolean v){ p(c).edit().putBoolean("lib_progress", v).apply(); }
+    public static boolean getLibRating(Context c)             { return p(c).getBoolean("lib_rating", true); }
+    public static void    setLibRating(Context c, boolean v)  { p(c).edit().putBoolean("lib_rating", v).apply(); }
     // --- Player gestures (new in v1.26) ---
     public static boolean getGestureControls(Context c)       { return p(c).getBoolean("gestures", true); }
     public static void    setGestureControls(Context c, boolean v){ p(c).edit().putBoolean("gestures", v).apply(); }

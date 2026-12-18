@@ -143,8 +143,11 @@ public class SettingsFragment extends Fragment {
             });
         choice("Start screen", "What opens when you launch the app", new String[]{"Home", "Movies", "TV Shows", "Anime"},
             AppPreferences.getStartTab(c), i -> AppPreferences.setStartTab(ctx(), i));
-        choice("Poster grid columns", "Used in lists and search", new String[]{"2", "3", "4"},
-            AppPreferences.getGridColumns(c) - 2, i -> AppPreferences.setGridColumns(ctx(), i + 2));
+        choice("Poster grid columns", "Automatic fits the screen and the poster size", new String[]{"Automatic", "2", "3", "4", "5", "6"},
+            AppPreferences.getGridColumns(c) == 0 ? 0 : Math.max(0, Math.min(5, AppPreferences.getGridColumns(c) - 1)),
+            i -> AppPreferences.setGridColumns(ctx(), i == 0 ? 0 : i + 1));
+        choice("Poster size", "How big posters are when the columns are automatic", new String[]{"Small", "Medium", "Large"},
+            AppPreferences.getPosterSize(c), i -> AppPreferences.setPosterSize(ctx(), i));
         toggle("Show ratings on posters", null, AppPreferences.getShowRating(c), v -> AppPreferences.setShowRating(ctx(), v));
 
         section("HOME");

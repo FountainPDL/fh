@@ -10,6 +10,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -25,7 +26,9 @@ import androidx.fragment.app.Fragment;
 
 import com.bumptech.glide.Glide;
 import com.fountainhome.streaming.R;
+import com.fountainhome.streaming.service.AppPreferences;
 import com.fountainhome.streaming.service.EpisodeTracker;
+import com.fountainhome.streaming.ui.PosterGrid;
 import com.fountainhome.streaming.service.HistoryLog;
 import com.fountainhome.streaming.service.LibraryManager;
 import com.fountainhome.streaming.service.OfflineStore;
@@ -126,7 +129,7 @@ public class LibraryFragment extends Fragment {
             t.setText(TABS[i]);
             t.setTextSize(14);
             t.setGravity(Gravity.CENTER);
-            t.setOnClickListener(v -> { tab = k; privateMode = false; selDay = -1; render(); });
+            t.setOnClickListener(v -> { if (tab == k && !privateMode) return; tab = k; privateMode = false; selDay = -1; render(); });
             tabViews[i] = t;
             tabs.addView(t, new LinearLayout.LayoutParams(0, px(44), 1f));
         }
@@ -201,10 +204,14 @@ public class LibraryFragment extends Fragment {
 
     /** poster + two lines of text, tappable. */
     private View row(String poster, String line1, String line2, View.OnClickListener tap, View.OnLongClickListener hold) {
+        return row(poster, line1, line2, tap, hold, false);
+    }
+
+    private View row(String poster, String line1, String line2, View.OnClickListener tap, View.OnLongClickListener hold, boolean compact) {
         Context ctx = requireContext();
         LinearLayout r = new LinearLayout(ctx);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(px(16), px(6), px(16), px(6));
+        r.setPadding(px(16), px(compact ? 3 : 6), px(16), px(compact ? 3 : 6));
         ImageView im = new ImageView(ctx);
         im.setScaleType(ImageView.ScaleType.CENTER_CROP);
         GradientDrawable g = new GradientDrawable();
@@ -214,15 +221,15 @@ public class LibraryFragment extends Fragment {
         im.setClipToOutline(true);
         if (poster != null && !poster.isEmpty())
             Glide.with(this).load(OfflineStore.image(ctx, poster, "w185")).centerCrop().into(im);
-        r.addView(im, new LinearLayout.LayoutParams(px(48), px(68)));
+        r.addView(im, new LinearLayout.LayoutParams(px(compact ? 32 : 48), px(compact ? 46 : 68)));
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(px(12), 0, 0, 0);
-        TextView a = text(line1, 15, col(R.attr.fhText), true);
-        a.setMaxLines(2);
+        TextView a = text(line1, compact ? 14 : 15, col(R.attr.fhText), true);
+        a.setMaxLines(compact ? 1 : 2);
         a.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(a);
-        if (line2 != null && !line2.isEmpty()) col.addView(text(line2, 12, col(R.attr.fhTextDim), false));
+        if (line2 != null && !line2.isEmpty()) col.addView(text(line2, compact ? 11 : 12, col(R.attr.fhTextDim), false));
         r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         r.setBackgroundResource(android.R.drawable.list_selector_background);
         if (tap != null) r.setOnClickListener(tap);
@@ -321,7 +328,7 @@ public class LibraryFragment extends Fragment {
             t.setPadding(px(14), px(7), px(14), px(7));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.setMargins(px(4), 0, px(4), 0);
-            t.setOnClickListener(v -> { filter = f; render(); });
+            t.setOnClickListener(v -> { if (f.equals(filter)) return; filter = f; render(); });
             chips.addView(t, lp);
         }
         hs.addView(chips);
@@ -338,6 +345,16 @@ public class LibraryFragment extends Fragment {
         });
 
         if ("Downloaded".equals(filter)) { renderDownloaded(c, false); return; }
+        final LinearLayout viewBar = new LinearLayout(c);
+        viewBar.setGravity(Gravity.CENTER_VERTICAL);
+        viewBar.setPadding(px(16), px(2), px(8), px(2));
+        final TextView count = text("", 12, col(R.attr.fhTextFaint), false);
+        viewBar.addView(count, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView viewBtn = text("View  \u25BE", 13, col(R.attr.fhAccent), true);
+        viewBtn.setPadding(px(12), px(8), px(12), px(8));
+        viewBtn.setOnClickListener(v -> viewOptions());
+        viewBar.addView(viewBtn);
+        body.addView(viewBar);
         // everything below reads disk and parses JSON, so it runs off the main thread and the page opens at once
         final int myGen = ++gen;
         final String flt = filter;
@@ -378,21 +395,164 @@ public class LibraryFragment extends Fragment {
                         if (sm.watching > 0) info += "  \u00B7  " + sm.watching + " in progress";
                     }
                     if (fav) info += "  \u2605";
-                    rows.add(new Object[]{it, info});
+                    String prog = "";
+                    if (!"movie".equals(it.mediaType)) {
+                        EpisodeTracker.Summary sm2 = EpisodeTracker.summary(app, it.id, it.mediaType, total);
+                        if (sm2.watched > 0 || total > 0) prog = sm2.watched + (total > 0 ? "/" + total : "");
+                    }
+                    rows.add(new Object[]{it, info, prog, fav});
                 }
             } catch (Throwable ignored) { }
             if (getActivity() == null) return;
             getActivity().runOnUiThread(() -> {
                 if (myGen != gen || !isAdded() || body == null || privateMode || tab != 0 || !flt.equals(filter)) return;
+                sortRows(rows, AppPreferences.getLibSort(app));
+                count.setText(rows.size() + (rows.size() == 1 ? " title" : " titles"));
                 if (rows.isEmpty()) { empty("Nothing here yet.\nAdd titles to your watch list or favorites and they show up here."); }
-                for (Object[] r : rows) {
+                String layout = AppPreferences.getLibLayout(app);
+                if ("grid".equals(layout)) addGrid(rows);
+                else for (Object[] r : rows) {
                     final ContentItem it = (ContentItem) r[0];
-                    body.addView(row(it.posterPath, it.displayTitle(), (String) r[1], v -> open(it), v -> { libraryMenu(it); return true; }));
+                    body.addView(row(it.posterPath, it.displayTitle(), (String) r[1], v -> open(it), v -> { libraryMenu(it); return true; }, "compact".equals(layout)));
                 }
                 final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
                 scroll.post(() -> scroll.scrollTo(0, y));
             });
         });
+    }
+
+    // ---- view options (layout, columns, sort, what to show)
+
+    private static void sortRows(List<Object[]> rows, final String how) {
+        if ("added".equals(how)) return;
+        java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() {
+            @Override public int compare(Object[] x, Object[] y) {
+                ContentItem a = (ContentItem) x[0], b = (ContentItem) y[0];
+                switch (how) {
+                    case "title": return a.displayTitle().compareToIgnoreCase(b.displayTitle());
+                    case "titleDesc": return b.displayTitle().compareToIgnoreCase(a.displayTitle());
+                    case "rating": return Double.compare(b.rating, a.rating);
+                    case "year": {
+                        String ya = a.year(), yb = b.year();
+                        if (ya.isEmpty() != yb.isEmpty()) return ya.isEmpty() ? 1 : -1;
+                        return yb.compareTo(ya);
+                    }
+                    default: return 0;
+                }
+            }
+        });
+    }
+
+    private static final String[] SORT_KEYS = {"added", "title", "titleDesc", "rating", "year"};
+    private static final String[] SORT_NAMES = {"Recently added", "Title A to Z", "Title Z to A", "Rating", "Newest year"};
+    private static final String[] LAYOUT_KEYS = {"list", "compact", "grid"};
+    private static final String[] LAYOUT_NAMES = {"List", "Compact list", "Grid"};
+
+    private static int indexOf(String[] a, String v) { for (int i = 0; i < a.length; i++) if (a[i].equals(v)) return i; return 0; }
+    private static String onOff(boolean b) { return b ? "On" : "Off"; }
+
+    /** One dialog for everything about how the library looks; it reopens after each change so several can be set in a row. */
+    private void viewOptions() {
+        final Context c = requireContext();
+        final boolean grid = "grid".equals(AppPreferences.getLibLayout(c));
+        final int cols = AppPreferences.getLibColumns(c);
+        final String[] labels = {
+            "Layout: " + LAYOUT_NAMES[indexOf(LAYOUT_KEYS, AppPreferences.getLibLayout(c))],
+            "Columns: " + (cols == 0 ? "Same as the poster grid (" + PosterGrid.columns(c) + ")" : String.valueOf(cols)),
+            "Sort: " + SORT_NAMES[indexOf(SORT_KEYS, AppPreferences.getLibSort(c))],
+            "Titles under posters: " + onOff(AppPreferences.getLibTitles(c)),
+            "Type badge: " + onOff(AppPreferences.getLibBadges(c)),
+            "Progress badge: " + onOff(AppPreferences.getLibProgress(c)),
+            "Rating badge: " + onOff(AppPreferences.getLibRating(c)),
+        };
+        new AlertDialog.Builder(c).setTitle(grid ? "Library view" : "Library view (grid options apply in Grid)").setItems(labels, (d, w) -> {
+            switch (w) {
+                case 0: pick("Layout", LAYOUT_NAMES, indexOf(LAYOUT_KEYS, AppPreferences.getLibLayout(c)), i -> AppPreferences.setLibLayout(c, LAYOUT_KEYS[i])); return;
+                case 1: pick("Columns", new String[]{"Same as the poster grid", "2", "3", "4", "5", "6"}, cols == 0 ? 0 : Math.max(0, Math.min(5, cols - 1)), i -> AppPreferences.setLibColumns(c, i == 0 ? 0 : i + 1)); return;
+                case 2: pick("Sort", SORT_NAMES, indexOf(SORT_KEYS, AppPreferences.getLibSort(c)), i -> AppPreferences.setLibSort(c, SORT_KEYS[i])); return;
+                case 3: AppPreferences.setLibTitles(c, !AppPreferences.getLibTitles(c)); break;
+                case 4: AppPreferences.setLibBadges(c, !AppPreferences.getLibBadges(c)); break;
+                case 5: AppPreferences.setLibProgress(c, !AppPreferences.getLibProgress(c)); break;
+                case 6: AppPreferences.setLibRating(c, !AppPreferences.getLibRating(c)); break;
+            }
+            render();
+            viewOptions();
+        }).setPositiveButton("Done", null).show();
+    }
+
+    private interface IntPick { void on(int i); }
+
+    private void pick(String title, String[] names, int selected, final IntPick done) {
+        new AlertDialog.Builder(requireContext()).setTitle(title).setSingleChoiceItems(names, selected, (d, w) -> {
+            done.on(w);
+            d.dismiss();
+            render();
+            viewOptions();
+        }).show();
+    }
+
+    private TextView badge(String t, int gravity, int colour) {
+        TextView v = text(t, 10, colour, true);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(px(4));
+        g.setColor(0xB0000000);
+        v.setBackground(g);
+        v.setPadding(px(5), px(2), px(5), px(2));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, gravity);
+        lp.setMargins(px(4), px(4), px(4), px(4));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** The titles as a grid of posters. Column width is worked out from the screen, so the posters always fill it edge to edge. */
+    private void addGrid(List<Object[]> rows) {
+        final Context c = requireContext();
+        int want = AppPreferences.getLibColumns(c);
+        final int n = PosterGrid.columns(c, want == 0 ? AppPreferences.getGridColumns(c) : want);
+        final boolean titles = AppPreferences.getLibTitles(c), types = AppPreferences.getLibBadges(c),
+            prog = AppPreferences.getLibProgress(c), rate = AppPreferences.getLibRating(c);
+        int side = px(8);
+        int cell = (c.getResources().getDisplayMetrics().widthPixels - side * 2) / n;
+        for (int i = 0; i < rows.size(); i += n) {
+            LinearLayout line = new LinearLayout(c);
+            line.setPadding(side, 0, side, 0);
+            for (int j = i; j < i + n; j++) {
+                if (j >= rows.size()) { line.addView(new View(c), new LinearLayout.LayoutParams(cell, 1)); continue; }
+                Object[] r = rows.get(j);
+                final ContentItem it = (ContentItem) r[0];
+                LinearLayout card = new LinearLayout(c);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(px(4), px(4), px(4), px(4));
+                com.fountainhome.streaming.ui.view.RatioFrameLayout pic = new com.fountainhome.streaming.ui.view.RatioFrameLayout(c);
+                ImageView im = new ImageView(c);
+                im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                GradientDrawable g = new GradientDrawable();
+                g.setCornerRadius(px(8));
+                g.setColor(col(R.attr.fhSurfaceAlt));
+                im.setBackground(g);
+                im.setClipToOutline(true);
+                if (it.posterPath != null && !it.posterPath.isEmpty())
+                    Glide.with(this).load(OfflineStore.image(c, it.posterPath, "w342")).centerCrop().into(im);
+                pic.addView(im, new FrameLayout.LayoutParams(-1, -1));
+                if (types) pic.addView(badge(typeName(it.mediaType), Gravity.TOP | Gravity.START, 0xFFFFFFFF));
+                if (rate && it.rating > 0) pic.addView(badge(String.format(Locale.US, "\u2605%.1f", it.rating), Gravity.TOP | Gravity.END, 0xFFFFC107));
+                String p = (String) r[2];
+                if (prog && !p.isEmpty()) pic.addView(badge(p, Gravity.BOTTOM | Gravity.START, 0xFFFFFFFF));
+                if ((Boolean) r[3]) pic.addView(badge("\u2605", Gravity.BOTTOM | Gravity.END, col(R.attr.fhAccent)));
+                card.addView(pic, new LinearLayout.LayoutParams(-1, -2));
+                if (titles) {
+                    TextView t = text(it.displayTitle(), 11, col(R.attr.fhText), false);
+                    t.setMaxLines(2);
+                    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    t.setPadding(px(2), px(4), px(2), 0);
+                    card.addView(t);
+                }
+                card.setOnClickListener(v -> open(it));
+                card.setOnLongClickListener(v -> { libraryMenu(it); return true; });
+                line.addView(card, new LinearLayout.LayoutParams(cell, -2));
+            }
+            body.addView(line);
+        }
     }
 
     private static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newSingleThreadExecutor();

@@ -574,6 +574,53 @@ async function subtitleMenu(it, s, e) {
   } else if (i === 2) { await window.fh.removeSubsFor(d.file); toast('Subtitles removed'); }
 }
 
+// ------------------------------------------------------------------ Library view options
+const LIB_SORTS = [['added', 'Recently added'], ['title', 'Title A to Z'], ['titleDesc', 'Title Z to A'], ['rating', 'Rating'], ['year', 'Newest year']];
+function libView() {
+  const v = S.settings.library || (S.settings.library = {});
+  return Object.assign({ layout: 'grid', sort: 'added', titles: true, badges: true, progress: true, rating: true, cols: 0, size: 0 }, v);
+}
+function libSet(k, val) { (S.settings.library || (S.settings.library = {}))[k] = val; save(); go('library', { tab: 'library' }, { replace: true }); }
+function sortLib(items, how) {
+  const a = items.slice();
+  if (how === 'title') a.sort((x, y) => String(x.title).localeCompare(String(y.title)));
+  else if (how === 'titleDesc') a.sort((x, y) => String(y.title).localeCompare(String(x.title)));
+  else if (how === 'rating') a.sort((x, y) => (+y.rating || 0) - (+x.rating || 0));
+  else if (how === 'year') a.sort((x, y) => (+y.year || 0) - (+x.year || 0));
+  return a;
+}
+async function libViewMenu() {
+  const v = libView();
+  const on = (b) => (b ? 'On' : 'Off');
+  const i = await choose('Library view', [
+    'Layout: ' + (v.layout === 'list' ? 'List' : 'Grid'),
+    'Columns: ' + (v.cols ? v.cols : 'Same as the poster grid'),
+    'Poster size: ' + ['Same as the poster setting', 'Small', 'Medium', 'Large'][v.size || 0],
+    'Sort: ' + (LIB_SORTS.find((s) => s[0] === v.sort) || LIB_SORTS[0])[1],
+    'Titles under posters: ' + on(v.titles),
+    'Type badge: ' + on(v.badges),
+    'Progress: ' + on(v.progress),
+    'Rating badge: ' + on(v.rating)
+  ]);
+  if (i < 0) return;
+  if (i === 0) { const k = await choose('Layout', ['Grid', 'List']); if (k >= 0) libSet('layout', ['grid', 'list'][k]); }
+  else if (i === 1) { const k = await choose('Columns', ['Same as the poster grid', '3', '4', '5', '6', '8']); if (k >= 0) libSet('cols', [0, 3, 4, 5, 6, 8][k]); }
+  else if (i === 2) { const k = await choose('Poster size', ['Same as the poster setting', 'Small', 'Medium', 'Large']); if (k >= 0) libSet('size', k); }
+  else if (i === 3) { const k = await choose('Sort', LIB_SORTS.map((s) => s[1])); if (k >= 0) libSet('sort', LIB_SORTS[k][0]); }
+  else if (i === 4) libSet('titles', !v.titles);
+  else if (i === 5) libSet('badges', !v.badges);
+  else if (i === 6) libSet('progress', !v.progress);
+  else if (i === 7) libSet('rating', !v.rating);
+}
+function libGridHtml(items, metaOf, lv) {
+  const cols = lv.cols || S.settings.general.gridCols || 0;
+  const style = (lv.size ? '--cw:' + [0, 120, 160, 200][lv.size] + 'px;' : '') + (lv.cols ? '--cols:' + lv.cols : '');
+  return '<div class="grid' + (cols > 0 ? ' cols' : '') + (lv.titles ? '' : ' notitle') + (lv.rating ? '' : ' norate2') + '" style="' + style + '">' + items.map((i) => card(i, { meta: metaOf(i) })).join('') + '</div>';
+}
+function libListHtml(items, metaOf, lv) {
+  return '<div class="panel">' + items.map((i) => '<div class="line click" data-open="' + esc(i.type + ':' + i.id) + '"><div class="lpic" style="background-image:url(\'' + esc(i.poster) + '\')"></div><div class="grow"><div class="lt">' + esc(i.title) + '</div><div class="ls">' + esc([metaOf(i), lv.rating && i.rating ? '★ ' + i.rating : ''].filter(Boolean).join(' · ')) + '</div></div></div>').join('') + '</div>';
+}
+
 // ------------------------------------------------------------------ Library
 let libTab = 'library', libChip = 'All', privView = false;
 PAGES.library = async (args) => {
@@ -584,7 +631,7 @@ PAGES.library = async (args) => {
   wrap.innerHTML = '<div style="display:flex;align-items:center;margin-bottom:6px"><h1 style="margin:0;flex:1">' + (inPriv ? '🔒 Private library' : 'Library') + '</h1>' +
     (inPriv ? '<button class="btn small" data-lock>Lock and leave</button>' : (S.pin ? '<button class="btn small" data-private>🔒 Private</button>' : '')) + '</div>' +
     '<div class="tabs">' + (inPriv ? ['library:Titles', 'downloaded:Downloaded'] : ['library:Library', 'saved:Saved pages', 'history:History', 'upcoming:Upcoming']).map((t) => { const [k, l] = t.split(':'); return '<button class="tab ' + (libTab === k ? 'on' : '') + '" data-tab="' + k + '">' + l + '</button>'; }).join('') + '</div><div id="libBody"></div>';
-  $$('[data-tab]', wrap).forEach((b) => { b.onclick = () => { libTab = b.dataset.tab; go('library', { tab: libTab }, { replace: true }); }; });
+  $$('[data-tab]', wrap).forEach((b) => { b.onclick = () => { if (libTab === b.dataset.tab) return; libTab = b.dataset.tab; go('library', { tab: libTab }, { replace: true }); }; });
   const pb = $('[data-private]', wrap);
   if (pb) pb.onclick = async () => {
     if (!privOpen()) {
@@ -646,10 +693,15 @@ PAGES.library = async (args) => {
     else if (libChip === 'Movies') items = items.filter((x) => x.type === 'movie');
     else if (libChip === 'TV') items = items.filter((x) => x.type === 'tv');
     void watching;
+    const lv = libView();
+    items = sortLib(items, lv.sort);
     remember(items);
+    const metaOf = (i) => (lv.badges ? (i.type === 'movie' ? 'Movie' : i.type === 'anime' ? 'Anime' : 'TV') : '') + (lv.progress && i.type !== 'movie' ? (lv.badges ? ' · ' : '') + watchedCount(i) + ' watched' : '');
     body.innerHTML = '<div class="chips">' + chips.map((c) => '<button class="chip ' + (c === libChip ? 'on' : '') + '" data-chip="' + c + '">' + c + '</button>').join('') + '</div>' +
-      (items.length ? gridHtml(items, (i) => ({ meta: i.type === 'movie' ? 'Movie' : watchedCount(i) + ' watched' })) : '<div class="empty">' + (inPriv ? 'The private library is empty. Use “Move to private” on a title page.' : 'Nothing here yet. Add titles with “+ My list”.') + '</div>');
-    $$('[data-chip]', body).forEach((c) => { c.onclick = () => { libChip = c.dataset.chip; go('library', { tab: 'library' }, { replace: true }); }; });
+      '<div style="display:flex;align-items:center;margin:-6px 0 12px"><div class="small" style="flex:1">' + items.length + (items.length === 1 ? ' title' : ' titles') + '</div><button class="btn small" data-view>View ▾</button></div>' +
+      (items.length ? (lv.layout === 'list' ? libListHtml(items, metaOf, lv) : libGridHtml(items, metaOf, lv)) : '<div class="empty">' + (inPriv ? 'The private library is empty. Use “Move to private” on a title page.' : 'Nothing here yet. Add titles with “+ My list”.') + '</div>');
+    $('[data-view]', body).onclick = () => libViewMenu();
+    $$('[data-chip]', body).forEach((c) => { c.onclick = () => { if (libChip === c.dataset.chip) return; libChip = c.dataset.chip; go('library', { tab: 'library' }, { replace: true }); }; });
   }
   return wrap;
 };

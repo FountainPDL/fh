@@ -71,6 +71,7 @@ function applySubtitleStyle() {
   root.setProperty('--cue-edge', s.edge === 'shadow' ? '2px 2px 3px #000' : s.edge === 'outline' ? '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000' : 'none');
   document.body.classList.toggle('norate', S.settings.general && S.settings.general.showRating === false);
   root.setProperty('--cols', (S.settings.general && S.settings.general.gridCols) || 0);
+  root.setProperty('--cw', [160, 120, 160, 200][(S.settings.general && S.settings.general.posterSize) || 0] + 'px');
   root.setProperty('--cue-bg', s.bg === 'none' ? 'transparent' : s.bg === 'solid' ? '#000' : 'rgba(0,0,0,.6)');
 }
 
@@ -161,4 +162,22 @@ function posterViewer(it) {
     const r = await window.fh.savePoster(url, it.title);
     if (r.ok) toast('Saved: ' + r.file); else if (!r.cancelled) toast('Could not save the poster');
   };
+}
+
+
+/** Downloads the new installer inside the app (with progress), then installs it and restarts. */
+async function startUpdate(r) {
+  const d = modal('<h3>Downloading version ' + esc(String(r.tag).replace(/^v/i, '')) + '</h3><p class="small" id="upTxt">Starting…</p><div class="bar" style="height:8px"><i id="upBar" style="width:0%"></i></div><p class="small">The app closes and opens again by itself when the update is installed.</p>');
+  window.fh.onUpdateProgress((p) => {
+    const t = $('#upTxt'), b = $('#upBar');
+    if (!t || !b) return;
+    const mb = (n) => (n / 1048576).toFixed(1);
+    t.textContent = p.done ? 'Installing…' : mb(p.got) + ' MB' + (p.total ? ' of ' + mb(p.total) + ' MB' : '');
+    b.style.width = (p.total ? Math.round(p.got * 100 / p.total) : 0) + '%';
+  });
+  const res = await window.fh.installUpdate(r.url);
+  if (res && res.ok) return;
+  closeModal();
+  if (res && res.portable) { toast('This is the portable version, so the new one opens in your browser'); window.fh.openExternal(r.page || r.url); return; }
+  if (await ask('Could not download the update', String((res && res.error) || 'Unknown problem') + '\n\nOpen the download page instead?', 'Open page')) window.fh.openExternal(r.page || r.url);
 }

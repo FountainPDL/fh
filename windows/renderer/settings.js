@@ -93,6 +93,7 @@ PAGES['set-home'] = async () => {
   return page('Home and lists', panel([
     line({ title: 'Start screen', sub: 'What opens when you launch the app', select: { opts: [['home', 'Home'], ['movies', 'Movies'], ['tv', 'TV Shows'], ['anime', 'Anime'], ['library', 'Library']], get: () => g.startTab || 'home', set: (v) => { g.startTab = v; save(); } } }),
     line({ title: 'Poster grid columns', sub: 'Used in lists and search. Automatic fits the window.', select: { opts: [[0, 'Automatic'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8']], get: () => g.gridCols || 0, set: (v) => { g.gridCols = +v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Poster size', sub: 'How big posters are when the columns are automatic', select: { opts: [[0, 'Medium'], [1, 'Small'], [3, 'Large']], get: () => g.posterSize || 0, set: (v) => { g.posterSize = +v; save(); applySubtitleStyle(); } } }),
     line({ title: 'Show ratings on posters', toggle: { get: () => g.showRating !== false, set: (v) => { g.showRating = v; save(); applySubtitleStyle(); } } }),
     line({ title: 'Continue watching row', sub: 'Pick up where you left off', toggle: { get: () => g.showContinue !== false, set: (v) => { g.showContinue = v; save(); } } }),
     line({ title: 'Top 10 row', sub: 'The numbered trending row', toggle: { get: () => g.showTop10 !== false, set: (v) => { g.showTop10 = v; save(); } } }),
@@ -300,7 +301,7 @@ PAGES.about = async () => {
         title: 'Check for updates', click: async () => {
           const r = await window.fh.checkUpdate();
           if (!r.ok) return toast(r.error);
-          if (newer(r.tag, info.version)) { if (await ask('Version ' + r.tag + ' is available', 'Download the new installer now?', 'Download')) window.fh.openExternal(r.url); } else toast('You have the latest version');
+          if (newer(r.tag, info.version)) { if (await ask('Version ' + r.tag + ' is available', 'Download it here and install it now? The app restarts when it is done.', 'Update now')) startUpdate(r); } else toast('You have the latest version');
         }
       }),
       line({ title: 'Terms and conditions', click: () => go('terms') }),
