@@ -45,7 +45,7 @@ public class MainActivity extends BaseActivity {
         askNotificationPermission();
         handleIntent(getIntent());
     }
-    @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
+    @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);try{if(intent!=null&&intent.getBooleanExtra(com.fountainhome.streaming.service.UpdateWorker.EXTRA,false))com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this,true);}catch(Throwable ignored){}}
     /** Opened from a download notification: jump to More > Offline. */
     private void handleIntent(android.content.Intent intent){
         if(intent!=null&&intent.getBooleanExtra("open_offline",false)){
@@ -61,7 +61,6 @@ public class MainActivity extends BaseActivity {
         }
     }
     /** Tabs are kept alive (shown/hidden, not rebuilt) so lists, scroll position and loaded data survive switching. */
-    @Override protected void onNewIntent(android.content.Intent i){super.onNewIntent(i);setIntent(i);try{if(i!=null&&i.getBooleanExtra(com.fountainhome.streaming.service.UpdateWorker.EXTRA,false))com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this,true);}catch(Throwable ignored){}}
     @Override protected void onResume(){super.onResume();try{com.fountainhome.streaming.service.UpdateChecker.resumePending(this);com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this);}catch(Throwable ignored){}}
     public void selectTab(int tab){
         try{
