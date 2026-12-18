@@ -355,70 +355,109 @@ public class LibraryFragment extends Fragment {
         viewBtn.setOnClickListener(v -> viewOptions());
         viewBar.addView(viewBtn);
         body.addView(viewBar);
-        // everything below reads disk and parses JSON, so it runs off the main thread and the page opens at once
+        // the last result for this filter is painted at once; the fresh one is worked out off the main thread and replaces it only if it differs
         final int myGen = ++gen;
         final String flt = filter;
         final Context app = c.getApplicationContext();
+        final LinearLayout listBox = new LinearLayout(c);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(listBox);
+        final String[] shown = {null};
+        final List<Object[]>[] cur = new List[]{ROWS.get(flt)};
+        final java.util.function.Consumer<List<Object[]>> paint = rows -> {
+            List<Object[]> r = new ArrayList<>(rows);
+            sortRows(r, AppPreferences.getLibSort(app));
+            String sig = AppPreferences.getLibLayout(app) + "|" + sig(r);
+            if (sig.equals(shown[0])) return;
+            shown[0] = sig;
+            listBox.removeAllViews();
+            count.setText(r.size() + (r.size() == 1 ? " title" : " titles"));
+            if (r.isEmpty()) {
+                TextView t = text("Nothing here yet.\nAdd titles to your watch list or favorites and they show up here.", 14, col(R.attr.fhTextFaint), false);
+                t.setGravity(Gravity.CENTER);
+                t.setPadding(px(32), px(48), px(32), px(48));
+                listBox.addView(t);
+            }
+            String layout = AppPreferences.getLibLayout(app);
+            if ("grid".equals(layout)) addGrid(listBox, r);
+            else for (Object[] o : r) {
+                final ContentItem it = (ContentItem) o[0];
+                listBox.addView(row(it.posterPath, it.displayTitle(), (String) o[1], v -> open(it), v -> { libraryMenu(it); return true; }, "compact".equals(layout)));
+            }
+            final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
+            scroll.post(() -> scroll.scrollTo(0, y));
+        };
+        if (cur[0] != null) paint.accept(cur[0]);
         BG.execute(() -> {
-            final List<Object[]> rows = new ArrayList<>();
-            try {
-                java.util.Set<String> wlKeys = keys(LibraryManager.get(app, LibraryManager.WATCHLIST));
-                List<ContentItem> favs = LibraryManager.get(app, LibraryManager.FAVORITES);
-                java.util.Set<String> favKeys = keys(favs);
-                List<ContentItem> all = new ArrayList<>(LibraryManager.get(app, LibraryManager.WATCHLIST));
-                all.addAll(favs);
-                java.util.Set<String> savedKeys = new java.util.HashSet<>();
-                try { for (OfflineStore.Saved sv : OfflineStore.list(app)) if (sv.item != null) { all.add(sv.item); savedKeys.add(sv.item.mediaType + "_" + sv.item.id); } } catch (Throwable ignored) { }
-                java.util.Set<String> hidden = keys(PrivateLibrary.items(app));
-                java.util.Set<String> seen = new java.util.HashSet<>();
-                for (ContentItem it : all) {
-                    if (it == null) continue;
-                    String k = it.mediaType + "_" + it.id;
-                    if (hidden.contains(k) || !seen.add(k)) continue;
-                    boolean wl = wlKeys.contains(k), fav = favKeys.contains(k);
-                    boolean keep;
-                    switch (flt) {
-                        case "Watch list": keep = wl; break;
-                        case "Favorites": keep = fav; break;
-                        case "Saved": keep = !wl && !fav && savedKeys.contains(k); break;
-                        case "Anime": keep = "anime".equals(it.mediaType); break;
-                        case "Movies": keep = "movie".equals(it.mediaType); break;
-                        case "TV": keep = "tv".equals(it.mediaType); break;
-                        default: keep = true;
-                    }
-                    if (!keep) continue;
-                    int total = it.episodeCount;
-                    String info = typeName(it.mediaType);
-                    if (!"movie".equals(it.mediaType)) {
-                        EpisodeTracker.Summary sm = EpisodeTracker.summary(app, it.id, it.mediaType, total);
-                        info += "  \u00B7  " + sm.watched + (total > 0 ? "/" + total : "") + " watched";
-                        if (sm.watching > 0) info += "  \u00B7  " + sm.watching + " in progress";
-                    }
-                    if (fav) info += "  \u2605";
-                    String prog = "";
-                    if (!"movie".equals(it.mediaType)) {
-                        EpisodeTracker.Summary sm2 = EpisodeTracker.summary(app, it.id, it.mediaType, total);
-                        if (sm2.watched > 0 || total > 0) prog = sm2.watched + (total > 0 ? "/" + total : "");
-                    }
-                    rows.add(new Object[]{it, info, prog, fav});
-                }
-            } catch (Throwable ignored) { }
+            final List<Object[]> rows = computeRows(app, flt);
+            ROWS.put(flt, rows);
             if (getActivity() == null) return;
             getActivity().runOnUiThread(() -> {
                 if (myGen != gen || !isAdded() || body == null || privateMode || tab != 0 || !flt.equals(filter)) return;
-                sortRows(rows, AppPreferences.getLibSort(app));
-                count.setText(rows.size() + (rows.size() == 1 ? " title" : " titles"));
-                if (rows.isEmpty()) { empty("Nothing here yet.\nAdd titles to your watch list or favorites and they show up here."); }
-                String layout = AppPreferences.getLibLayout(app);
-                if ("grid".equals(layout)) addGrid(rows);
-                else for (Object[] r : rows) {
-                    final ContentItem it = (ContentItem) r[0];
-                    body.addView(row(it.posterPath, it.displayTitle(), (String) r[1], v -> open(it), v -> { libraryMenu(it); return true; }, "compact".equals(layout)));
-                }
-                final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
-                scroll.post(() -> scroll.scrollTo(0, y));
+                paint.accept(rows);
             });
         });
+    }
+
+    /** The finished rows of each filter from the last time they were worked out; shown first, refreshed right after. */
+    private static final java.util.Map<String, List<Object[]>> ROWS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String sig(List<Object[]> rows) {
+        StringBuilder b = new StringBuilder();
+        for (Object[] o : rows) {
+            ContentItem it = (ContentItem) o[0];
+            b.append(it.mediaType).append(it.id).append(':').append(it.displayTitle()).append(':').append(it.posterPath).append(':').append(it.rating).append(':').append(o[1]).append(':').append(o[2]).append(o[3]).append(';');
+        }
+        return b.toString();
+    }
+
+    /** Called once at start-up (and after changes): works the library out in the background so the tab opens already filled. */
+    public static void warm(final Context c) {
+        final Context app = c.getApplicationContext();
+        BG.execute(() -> { try { for (String f : new String[]{"All", "Watch list", "Favorites"}) ROWS.put(f, computeRows(app, f)); } catch (Throwable ignored) { } });
+    }
+
+    private static List<Object[]> computeRows(Context app, String flt) {
+        final List<Object[]> rows = new ArrayList<>();
+        try {
+            java.util.Set<String> wlKeys = keys(LibraryManager.get(app, LibraryManager.WATCHLIST));
+            List<ContentItem> favs = LibraryManager.get(app, LibraryManager.FAVORITES);
+            java.util.Set<String> favKeys = keys(favs);
+            List<ContentItem> all = new ArrayList<>(LibraryManager.get(app, LibraryManager.WATCHLIST));
+            all.addAll(favs);
+            java.util.Set<String> savedKeys = new java.util.HashSet<>();
+            try { for (OfflineStore.Saved sv : OfflineStore.list(app)) if (sv.item != null) { all.add(sv.item); savedKeys.add(sv.item.mediaType + "_" + sv.item.id); } } catch (Throwable ignored) { }
+            java.util.Set<String> hidden = keys(PrivateLibrary.items(app));
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (ContentItem it : all) {
+                if (it == null) continue;
+                String k = it.mediaType + "_" + it.id;
+                if (hidden.contains(k) || !seen.add(k)) continue;
+                boolean wl = wlKeys.contains(k), fav = favKeys.contains(k);
+                boolean keep;
+                switch (flt) {
+                    case "Watch list": keep = wl; break;
+                    case "Favorites": keep = fav; break;
+                    case "Saved": keep = !wl && !fav && savedKeys.contains(k); break;
+                    case "Anime": keep = "anime".equals(it.mediaType); break;
+                    case "Movies": keep = "movie".equals(it.mediaType); break;
+                    case "TV": keep = "tv".equals(it.mediaType); break;
+                    default: keep = true;
+                }
+                if (!keep) continue;
+                int total = it.episodeCount;
+                String info = typeName(it.mediaType), prog = "";
+                if (!"movie".equals(it.mediaType)) {
+                    EpisodeTracker.Summary sm = EpisodeTracker.summary(app, it.id, it.mediaType, total);
+                    info += "  \u00B7  " + sm.watched + (total > 0 ? "/" + total : "") + " watched";
+                    if (sm.watching > 0) info += "  \u00B7  " + sm.watching + " in progress";
+                    if (sm.watched > 0 || total > 0) prog = sm.watched + (total > 0 ? "/" + total : "");
+                }
+                if (fav) info += "  \u2605";
+                rows.add(new Object[]{it, info, prog, fav});
+            }
+        } catch (Throwable ignored) { }
+        return rows;
     }
 
     // ---- view options (layout, columns, sort, what to show)
@@ -505,7 +544,7 @@ public class LibraryFragment extends Fragment {
     }
 
     /** The titles as a grid of posters. Column width is worked out from the screen, so the posters always fill it edge to edge. */
-    private void addGrid(List<Object[]> rows) {
+    private void addGrid(LinearLayout into, List<Object[]> rows) {
         final Context c = requireContext();
         int want = AppPreferences.getLibColumns(c);
         final int n = PosterGrid.columns(c, want == 0 ? AppPreferences.getGridColumns(c) : want);
@@ -551,7 +590,7 @@ public class LibraryFragment extends Fragment {
                 card.setOnLongClickListener(v -> { libraryMenu(it); return true; });
                 line.addView(card, new LinearLayout.LayoutParams(cell, -2));
             }
-            body.addView(line);
+            into.addView(line);
         }
     }
 

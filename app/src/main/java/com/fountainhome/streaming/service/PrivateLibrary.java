@@ -48,7 +48,7 @@ public final class PrivateLibrary {
 
     public static List<ContentItem> items(Context c) {
         try {
-            List<ContentItem> l = GSON.fromJson(p(c).getString("items", "[]"), new TypeToken<List<ContentItem>>() { }.getType());
+            List<ContentItem> l = JsonCache.list("private", p(c).getString("items", "[]"), new TypeToken<List<ContentItem>>() { }.getType(), GSON);
             return l != null ? l : new ArrayList<ContentItem>();
         } catch (Exception e) { return new ArrayList<>(); }
     }

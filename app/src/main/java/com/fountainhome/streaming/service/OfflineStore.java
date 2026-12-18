@@ -94,16 +94,27 @@ public final class OfflineStore {
     }
 
     /** All saved pages, newest first. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object[]> LIST_MEM = new java.util.concurrent.ConcurrentHashMap<>();
+
     public static List<Saved> list(Context c) {
         List<Saved> out = new ArrayList<>();
         File[] files = root(c).listFiles((d, n) -> n.endsWith(".json"));
         if (files == null) return out;
+        java.util.Set<String> present = new java.util.HashSet<>();
         for (File f : files) {
+            String key = f.getAbsolutePath();
+            present.add(key);
+            Object[] hit = LIST_MEM.get(key);                       // {modified, length, Saved}: a page file is only parsed again when it changed
+            if (hit != null && (Long) hit[0] == f.lastModified() && (Long) hit[1] == f.length()) { if (hit[2] != null) out.add((Saved) hit[2]); continue; }
+            Saved s = null;
             try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
-                Saved s = GSON.fromJson(r, Saved.class);
-                if (s != null && s.item != null) out.add(s);
-            } catch (Exception ignored) {}
+                s = GSON.fromJson(r, Saved.class);
+                if (s != null && s.item == null) s = null;
+            } catch (Exception ignored) { s = null; }
+            LIST_MEM.put(key, new Object[]{f.lastModified(), f.length(), s});
+            if (s != null) out.add(s);
         }
+        LIST_MEM.keySet().retainAll(present);
         Collections.sort(out, new Comparator<Saved>() {
             @Override public int compare(Saved a, Saved b) { return Long.compare(b.savedAt, a.savedAt); }
         });

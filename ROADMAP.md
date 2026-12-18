@@ -149,6 +149,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Update install: Android downloads the APK in the app (progress, cancel, retry, resume from a finished download), asks once for the install permission, then opens the installer. Windows downloads the Setup file, runs it quietly with the same flags the auto-updater uses and restarts.
 - Still open: nothing new. Phase 16 items remain; the movies/TV source and the tokusatsu source still wait for a site name.
 
+### Phase 5s: Library speed and cache rework (1.60)
+- Library tabs opened slowly because every visit re-read and re-parsed all saved data before drawing. Now the last result of each filter is drawn at once and a fresh one is worked out in the background, replacing it only if something changed. The Library is also worked out in the background when the app starts.
+- New `JsonCache`: the watch list, favorites, history, new-episode updates, upcoming list and private list are parsed only when their stored text changes.
+- `OfflineStore.list`: a saved page file is parsed again only when the file changed.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

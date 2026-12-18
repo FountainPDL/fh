@@ -40,14 +40,14 @@ public final class ReleaseTracker {
 
     public static List<Update> updates(Context c) {
         try {
-            List<Update> l = GSON.fromJson(p(c).getString("updates", "[]"), new TypeToken<List<Update>>() { }.getType());
+            List<Update> l = JsonCache.list("rt_updates", p(c).getString("updates", "[]"), new TypeToken<List<Update>>() { }.getType(), GSON);
             return l != null ? l : new ArrayList<Update>();
         } catch (Exception e) { return new ArrayList<>(); }
     }
 
     public static List<Upcoming> upcoming(Context c) {
         try {
-            List<Upcoming> l = GSON.fromJson(p(c).getString("upcoming", "[]"), new TypeToken<List<Upcoming>>() { }.getType());
+            List<Upcoming> l = JsonCache.list("rt_upcoming", p(c).getString("upcoming", "[]"), new TypeToken<List<Upcoming>>() { }.getType(), GSON);
             return l != null ? l : new ArrayList<Upcoming>();
         } catch (Exception e) { return new ArrayList<>(); }
     }

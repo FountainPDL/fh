@@ -27,7 +27,7 @@ public final class HistoryLog {
 
     public static List<Entry> get(Context c) {
         try {
-            List<Entry> l = GSON.fromJson(c.getSharedPreferences(PREFS, 0).getString(KEY, "[]"), new TypeToken<List<Entry>>() { }.getType());
+            List<Entry> l = JsonCache.list("history", c.getSharedPreferences(PREFS, 0).getString(KEY, "[]"), new TypeToken<List<Entry>>() { }.getType(), GSON);
             if (l == null) return new ArrayList<>();
             // older versions logged one entry per episode: fold them into one per title (newest wins)
             List<Entry> out = new ArrayList<>();
