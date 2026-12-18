@@ -36,7 +36,7 @@ public class WatchActivity extends BaseActivity {
         vm.getLoading().observe(this,l->b.loadingView.setVisibility(l?View.VISIBLE:View.GONE));
         vm.getContent().observe(this,ci->{if(ci==null)return;item=ci;populate(ci);});
         vm.getSeason().observe(this,sd->{if(sd==null)return;eps=sd.episodes!=null?sd.episodes:new ArrayList<>();filteredEps=new ArrayList<>(eps);populateEps(filteredEps);});
-        vm.getSimilar().observe(this,items->{if(items==null||items.isEmpty()){b.similarSection.setVisibility(View.GONE);return;}b.similarSection.setVisibility(View.VISIBLE);ContentAdapter a=new ContentAdapter(sim->{Intent i=new Intent(this,WatchActivity.class);i.putExtra("type",sim.mediaType);i.putExtra("id",sim.id);startActivity(i);});b.similarRv.setLayoutManager(new LinearLayoutManager(this,LinearLayoutManager.HORIZONTAL,false));b.similarRv.setAdapter(a);a.submitList(items);});
+        vm.getSimilar().observe(this,items->{if(items==null||items.isEmpty()){b.similarSection.setVisibility(View.GONE);return;}b.similarSection.setVisibility(View.VISIBLE);ContentAdapter a=new ContentAdapter(sim->{Intent i=new Intent(this,WatchActivity.class);i.putExtra("type",sim.mediaType);i.putExtra("id",sim.id);startActivity(i);}).fixedWidthDp(115);b.similarRv.setLayoutManager(new LinearLayoutManager(this,LinearLayoutManager.HORIZONTAL,false));b.similarRv.setAdapter(a);a.submitList(items);});
         vm.getOfflineMode().observe(this,off->{offline=off!=null&&off;if(item!=null)populateMeta(item);});
         vm.getSaveState().observe(this,st->{
             if(st==null)return;

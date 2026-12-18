@@ -50,6 +50,7 @@ public class WatchViewModel extends AndroidViewModel {
         loading.postValue(true);
         io.execute(() -> {
             saved = OfflineStore.load(getApplication(), type, id);
+            if (saved != null) { if (saved.seasons == null) saved.seasons = new java.util.TreeMap<>(); if (saved.similar == null) saved.similar = new ArrayList<>(); if (saved.item == null) saved = null; }
             saveState.postValue(saved != null ? SAVE_DONE : SAVE_NONE);
             if (saved != null) {            // a saved page shows at once; the network only refreshes it
                 offlineMode.postValue(false);
@@ -84,7 +85,8 @@ public class WatchViewModel extends AndroidViewModel {
     public void loadSeason(int tvId, int sn) {
         io.execute(() -> {
             Models.SeasonDetail sd = null;
-            final Models.SeasonDetail keep = saved != null ? saved.seasons.get(sn) : null;
+            final OfflineStore.Saved sv = saved;
+            final Models.SeasonDetail keep = sv != null && sv.seasons != null ? sv.seasons.get(sn) : null;
             if (keep != null) season.postValue(released(keep));      // show the saved episodes straight away
             try {
                 Response<Models.SeasonDetail> r = TMDBClient.get().getSeason(tvId, sn).execute();
@@ -92,11 +94,11 @@ public class WatchViewModel extends AndroidViewModel {
             } catch (Exception ignored) { }
             if (sd != null) {
                 season.postValue(released(sd));
-                if (saved != null) {
-                    saved.seasons.put(sn, released(sd));
-                    try { OfflineStore.save(getApplication(), saved); } catch (Exception ignored) { }
+                if (sv != null && sv.seasons != null) {
+                    sv.seasons.put(sn, released(sd));
+                    try { OfflineStore.save(getApplication(), sv); } catch (Exception ignored) { }
                 }
-            } else if (keep == null && saved != null && saved.seasons.get(sn) != null) season.postValue(released(saved.seasons.get(sn)));
+            } else if (keep == null && sv != null && sv.seasons != null && sv.seasons.get(sn) != null) season.postValue(released(sv.seasons.get(sn)));
         });
     }
 

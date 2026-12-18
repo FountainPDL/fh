@@ -14,10 +14,13 @@ import com.fountainhome.streaming.ui.viewmodel.ContentItem;
 public class ContentAdapter extends ListAdapter<ContentItem,ContentAdapter.VH> {
     public interface OnClick{void onClick(ContentItem item);}
     private final OnClick l;
+    private int fixedWidthDp = 0;
+    /** For horizontal rows (e.g. More Like This): every poster gets this width instead of filling the whole row. */
+    public ContentAdapter fixedWidthDp(int dp) { fixedWidthDp = dp; return this; }
     @Override public void submitList(java.util.List<ContentItem> list){super.submitList(com.fountainhome.streaming.service.PrivateLibrary.filter(list));}
     @Override public void submitList(java.util.List<ContentItem> list,Runnable r){super.submitList(com.fountainhome.streaming.service.PrivateLibrary.filter(list),r);}
     public ContentAdapter(@NonNull OnClick l){super(new DiffUtil.ItemCallback<ContentItem>(){public boolean areItemsTheSame(@NonNull ContentItem a,@NonNull ContentItem b){return a.id==b.id;}public boolean areContentsTheSame(@NonNull ContentItem a,@NonNull ContentItem b){return a.id==b.id;}});this.l=l;}
-    @NonNull public VH onCreateViewHolder(@NonNull ViewGroup p,int t){return new VH(ItemPosterBinding.inflate(LayoutInflater.from(p.getContext()),p,false));}
+    @NonNull public VH onCreateViewHolder(@NonNull ViewGroup p,int t){ItemPosterBinding bb=ItemPosterBinding.inflate(LayoutInflater.from(p.getContext()),p,false);if(fixedWidthDp>0){ViewGroup.LayoutParams lp=bb.getRoot().getLayoutParams();if(lp==null)lp=new ViewGroup.LayoutParams(-2,-2);lp.width=Math.round(fixedWidthDp*p.getResources().getDisplayMetrics().density);bb.getRoot().setLayoutParams(lp);}return new VH(bb);}
     public void onBindViewHolder(@NonNull VH h,int pos){
         ContentItem item=getItem(pos);
         h.b.titleText.setText(item.displayTitle());

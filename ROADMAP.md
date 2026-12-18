@@ -154,6 +154,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - New `JsonCache`: the watch list, favorites, history, new-episode updates, upcoming list and private list are parsed only when their stored text changes.
 - `OfflineStore.list`: a saved page file is parsed again only when the file changed.
 
+### Phase 5t: More Like This fix (1.61)
+- The poster grid rebuild (1.59) made the "More Like This" posters fill the whole row. That row now gives each poster a fixed 115dp width (`ContentAdapter.fixedWidthDp`).
+- Series page crash: not reproduced from here; the saved-season code was made null-safe. The app's own crash screen (shown the next time it opens) holds the real cause.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
