@@ -243,8 +243,8 @@ public class SettingsFragment extends Fragment {
         action("Delete all saved pages", "Removes pages saved for offline viewing", true, this::confirmDeleteSavedPages);
         refreshStorage();
 
-        toggle("Convert new downloads to MP4", "Off keeps files exactly as downloaded (both formats play and seek). Existing videos are never converted automatically; use Options > Convert to MP4 in the player",
-            AppPreferences.getConvertTs(c), v -> AppPreferences.setConvertTs(ctx(), v));
+        convertInfo = action("Convert new downloads to MP4", convertSummary(c), false, this::pickConvertTypes);
+        action("Convert existing downloads", "Converts the videos already downloaded (for the kinds chosen above) so they seek smoothly. A video is only replaced when the new copy passes every check", false, this::convertExisting);
 
         section("NEW EPISODES");
         toggle("New episode notifications", "Checks every few hours and tells you when a title in your library has a new episode",
@@ -424,6 +424,78 @@ public class SettingsFragment extends Fragment {
     }
 
     /** A tappable row. Returns the summary TextView so callers can update it. */
+    private TextView convertInfo;
+
+    private void convertExisting() {
+        final Context app = ctx().getApplicationContext();
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(ctx(), null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        final android.widget.FrameLayout box = new android.widget.FrameLayout(ctx());
+        box.setPadding(48, 24, 48, 0);
+        box.addView(bar);
+        final java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final AlertDialog dlg = new AlertDialog.Builder(ctx()).setTitle("Looking for videos\u2026").setView(box).setCancelable(false)
+            .setNegativeButton("Stop", (x, w) -> cancel.set(true)).show();
+        new Thread(() -> {
+            int ok = 0, kept = 0, total = 0;
+            try {
+                final java.util.List<com.fountainhome.streaming.download.DownloadItem> todo = new java.util.ArrayList<>();
+                for (com.fountainhome.streaming.download.DownloadItem d : com.fountainhome.streaming.download.AppDatabase.get(app).downloadDao().getCompletedNow()) {
+                    if (d.localPath != null && AppPreferences.convertsType(app, d.type) && com.fountainhome.streaming.download.Mp4Converter.canConvert(new java.io.File(d.localPath))) todo.add(d);
+                }
+                total = todo.size();
+                int n = 0;
+                for (com.fountainhome.streaming.download.DownloadItem d : todo) {
+                    if (cancel.get()) break;
+                    n++;
+                    final String head = "Converting " + n + " of " + todo.size();
+                    final String name = d.title + ("movie".equals(d.type) ? "" : "  S" + d.season + "E" + d.episode);
+                    if (getActivity() != null) requireActivity().runOnUiThread(() -> { dlg.setTitle(head); dlg.setMessage(name); bar.setProgress(0); });
+                    com.fountainhome.streaming.download.Mp4Converter.Result r = com.fountainhome.streaming.download.Mp4Converter.convert(new java.io.File(d.localPath),
+                        pct -> { if (getActivity() != null) requireActivity().runOnUiThread(() -> bar.setProgress(pct)); }, cancel);
+                    if (r.ok()) {
+                        d.localPath = r.file.getAbsolutePath();
+                        d.totalBytes = r.file.length();
+                        com.fountainhome.streaming.download.AppDatabase.get(app).downloadDao().update(d);
+                        com.fountainhome.streaming.download.DownloadRecovery.recordDownload(d);
+                        ok++;
+                    } else if (!cancel.get()) {
+                        kept++;
+                        com.fountainhome.streaming.CrashLogger.append(app, "=== NOT CONVERTED " + name + " ===\n" + r.error);
+                    }
+                }
+            } catch (Throwable t) { com.fountainhome.streaming.CrashLogger.log(app, "convert existing", t); }
+            final int fOk = ok, fKept = kept, fTotal = total;
+            if (getActivity() != null) requireActivity().runOnUiThread(() -> {
+                try { dlg.dismiss(); } catch (Throwable ignored) { }
+                toast(fTotal == 0 ? "Nothing to convert" : "Converted " + fOk + (fKept > 0 ? ", kept " + fKept + " as downloaded (see Error log)" : ""));
+                refreshStorage();
+            });
+        }, "fh-convert-all").start();
+    }
+
+    private static String convertSummary(android.content.Context c) {
+        int m = AppPreferences.getConvertTypes(c);
+        if (m == 0) return "Off. New downloads stay exactly as downloaded";
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if ((m & 1) != 0) l.add("Movies");
+        if ((m & 2) != 0) l.add("Series");
+        if ((m & 4) != 0) l.add("Anime");
+        return "On for " + android.text.TextUtils.join(", ", l) + ". Makes seeking smooth. Existing videos: Options > Convert to MP4 in the player";
+    }
+
+    private void pickConvertTypes() {
+        final String[] names = {"Movies", "Series", "Anime"};
+        final int m = AppPreferences.getConvertTypes(ctx());
+        final boolean[] on = {(m & 1) != 0, (m & 2) != 0, (m & 4) != 0};
+        new AlertDialog.Builder(ctx()).setTitle("Convert new downloads to MP4")
+            .setMultiChoiceItems(names, on, (d, which, checked) -> on[which] = checked)
+            .setPositiveButton("Save", (d, w) -> {
+                AppPreferences.setConvertTypes(ctx(), (on[0] ? 1 : 0) | (on[1] ? 2 : 0) | (on[2] ? 4 : 0));
+                if (convertInfo != null) convertInfo.setText(convertSummary(ctx()));
+            }).setNegativeButton("Cancel", null).show();
+    }
+
     private TextView action(String title, @Nullable String summary, boolean danger, @Nullable Runnable run) {
         View r = inflate(R.layout.row_choice);
         TextView t = r.findViewById(R.id.title);

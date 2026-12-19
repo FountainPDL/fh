@@ -99,20 +99,148 @@ public final class UpdateChecker {
     }
 
     public static void show(final Activity a, final Result r, boolean offerSkip) {
-        TextView tv = new TextView(a);
-        tv.setPadding(48, 24, 48, 8);
-        tv.setTextSize(14);
-        String notes = r.notes == null ? "" : r.notes.trim();
-        tv.setText("You have version " + BuildConfig.VERSION_NAME + ".\n\n" + (notes.isEmpty() ? "A new version is ready." : notes));
-        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("Version " + r.tag.replaceFirst("^[vV]", "") + " is available").setView(tv)
-            .setPositiveButton("Update now", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface d, int w) { install(a, r); }
-            }).setNegativeButton("Later", null);
-        if (offerSkip) b.setNeutralButton("Skip this version", new android.content.DialogInterface.OnClickListener() {
-            @Override public void onClick(android.content.DialogInterface d, int w) { a.getSharedPreferences(PREFS, 0).edit().putString("skip", r.tag).apply(); }
-        });
-        b.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() { @Override public void onDismiss(android.content.DialogInterface d) { SHOWING = false; } });
-        b.show();
+        final float dp = a.getResources().getDisplayMetrics().density;
+        final int pad = (int) (20 * dp);
+        final int accent = com.fountainhome.streaming.ui.theme.ThemeManager.accent(a);
+        final int bg = com.fountainhome.streaming.ui.theme.ThemeManager.color(a, com.fountainhome.streaming.R.attr.fhBg);
+        final int fg = com.fountainhome.streaming.ui.theme.ThemeManager.color(a, com.fountainhome.streaming.R.attr.fhText);
+        final int dim = com.fountainhome.streaming.ui.theme.ThemeManager.color(a, com.fountainhome.streaming.R.attr.fhTextDim);
+        final android.app.Dialog dlg = new android.app.Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar);
+        dlg.setCancelable(true);
+
+        android.widget.LinearLayout root = new android.widget.LinearLayout(a);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg);
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        android.widget.LinearLayout col = new android.widget.LinearLayout(a);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        col.setPadding(pad, (int) (56 * dp), pad, pad);
+
+        android.widget.ImageView icon = new android.widget.ImageView(a);
+        icon.setImageResource(com.fountainhome.streaming.R.drawable.ic_download);
+        icon.setColorFilter(accent);
+        col.addView(icon, new android.widget.LinearLayout.LayoutParams((int) (56 * dp), (int) (56 * dp)));
+
+        TextView head = new TextView(a);
+        head.setText("New version available!");
+        head.setTextSize(32);
+        head.setTextColor(fg);
+        head.setPadding(0, (int) (28 * dp), 0, (int) (8 * dp));
+        col.addView(head);
+
+        TextView ver = new TextView(a);
+        ver.setText("v" + r.tag.replaceFirst("^[vV]", "") + "   (you have " + BuildConfig.VERSION_NAME + ")");
+        ver.setTextSize(16);
+        ver.setTextColor(dim);
+        ver.setPadding(0, 0, 0, (int) (20 * dp));
+        col.addView(ver);
+
+        TextView body = new TextView(a);
+        body.setTextSize(15);
+        body.setTextColor(fg);
+        body.setLineSpacing(0, 1.15f);
+        body.setText(notesText(r.notes, accent, fg));
+        col.addView(body);
+
+        if (r.page != null && !r.page.isEmpty()) {
+            TextView gh = new TextView(a);
+            gh.setText("Open on GitHub  \u2197");
+            gh.setTextSize(15);
+            gh.setTextColor(accent);
+            gh.setPadding(0, (int) (24 * dp), 0, (int) (8 * dp));
+            gh.setOnClickListener(new android.view.View.OnClickListener() {
+                @Override public void onClick(android.view.View v) { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.page))); } catch (Exception ignored) { } }
+            });
+            col.addView(gh);
+        }
+        sv.addView(col);
+        root.addView(sv, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+
+        android.view.View line = new android.view.View(a);
+        line.setBackgroundColor(0x33888888);
+        root.addView(line, new android.widget.LinearLayout.LayoutParams(-1, Math.max(1, (int) dp)));
+
+        android.widget.LinearLayout bar = new android.widget.LinearLayout(a);
+        bar.setOrientation(android.widget.LinearLayout.VERTICAL);
+        bar.setPadding(pad, (int) (16 * dp), pad, (int) (16 * dp));
+        boolean light = android.graphics.Color.luminance(accent) > 0.5f;
+        TextView install = pill(a, "Install", light ? 0xFF10151C : 0xFFFFFFFF, accent, 0);
+        install.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) { dlg.dismiss(); install(a, r); } });
+        bar.addView(install, rowParams(dp, 0));
+        TextView later = pill(a, "Not now", dim, 0, 0x55888888);
+        later.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) { dlg.dismiss(); } });
+        bar.addView(later, rowParams(dp, 12));
+        if (offerSkip) {
+            TextView skip = new TextView(a);
+            skip.setText("Skip this version");
+            skip.setTextSize(13);
+            skip.setTextColor(dim);
+            skip.setGravity(android.view.Gravity.CENTER);
+            skip.setPadding(0, (int) (14 * dp), 0, 0);
+            skip.setOnClickListener(new android.view.View.OnClickListener() {
+                @Override public void onClick(android.view.View v) { a.getSharedPreferences(PREFS, 0).edit().putString("skip", r.tag).apply(); dlg.dismiss(); }
+            });
+            bar.addView(skip);
+        }
+        root.addView(bar);
+
+        dlg.setContentView(root);
+        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() { @Override public void onDismiss(android.content.DialogInterface d) { SHOWING = false; } });
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setLayout(-1, -1);
+            dlg.getWindow().setStatusBarColor(bg);
+            dlg.getWindow().setNavigationBarColor(bg);
+        }
+    }
+
+    private static android.widget.LinearLayout.LayoutParams rowParams(float dp, int top) {
+        android.widget.LinearLayout.LayoutParams p = new android.widget.LinearLayout.LayoutParams(-1, (int) (56 * dp));
+        p.topMargin = (int) (top * dp);
+        return p;
+    }
+
+    /** A full-width rounded button: filled when fill != 0, outlined when stroke != 0. */
+    private static TextView pill(Activity a, String label, int textColor, int fill, int stroke) {
+        float dp = a.getResources().getDisplayMetrics().density;
+        TextView t = new TextView(a);
+        t.setText(label);
+        t.setTextSize(16);
+        t.setTextColor(textColor);
+        t.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(28 * dp);
+        if (fill != 0) g.setColor(fill);
+        if (stroke != 0) g.setStroke((int) Math.max(1, 1.5f * dp), stroke);
+        t.setBackground(g);
+        return t;
+    }
+
+    /** Release notes as styled text: "## Heading" lines become headings, "- item" lines become bullets, links keep only their text. */
+    private static CharSequence notesText(String notes, int accent, int fg) {
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder();
+        String src = notes == null ? "" : notes.trim();
+        if (src.isEmpty()) return "A new version is ready.";
+        for (String raw : src.split("\\r?\\n")) {
+            String line = raw.replaceAll("\\[([^\\]]*)\\]\\([^)]*\\)", "$1").replace("**", "").replace("`", "");
+            String t = line.trim();
+            if (t.isEmpty()) continue;
+            boolean head = t.startsWith("#") || t.toLowerCase(java.util.Locale.ROOT).startsWith("what's new");
+            if (head && out.length() > 0) out.append("\n");
+            int start = out.length();
+            if (head) {
+                out.append(t.replaceFirst("^#+\\s*", "")).append("\n");
+                out.setSpan(new android.text.style.RelativeSizeSpan(1.5f), start, out.length(), 0);
+                out.setSpan(new android.text.style.ForegroundColorSpan(fg), start, out.length(), 0);
+            } else if (t.startsWith("- ") || t.startsWith("* ")) {
+                out.append("\u2022  ").append(t.substring(2)).append("\n");
+                out.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, (int) (22 * 2.5f)), start, out.length(), 0);
+            } else {
+                out.append(t).append("\n");
+            }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------ download and install inside the app

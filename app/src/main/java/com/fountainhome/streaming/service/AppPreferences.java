@@ -78,8 +78,13 @@ public class AppPreferences {
     public static void    setAdultMode(Context c, boolean v)  { p(c).edit().putBoolean("adult_mode", v).apply(); }
 
     // ---- subtitles
-    public static boolean getConvertTs(Context c)             { return p(c).getBoolean("convert_ts", false); }
-    public static void    setConvertTs(Context c, boolean v)  { p(c).edit().putBoolean("convert_ts", v).apply(); }
+    /** Which kinds of new download are converted to MP4: bit 1 movies, 2 series, 4 anime (default all three, 0 = none). */
+    public static int     getConvertTypes(Context c)          { return p(c).getInt("convert_types", 7); }
+    public static void    setConvertTypes(Context c, int v)   { p(c).edit().putInt("convert_types", v & 7).apply(); }
+    public static boolean convertsType(Context c, String type) {
+        int bit = "movie".equals(type) ? 1 : "anime".equals(type) ? 4 : 2;
+        return (getConvertTypes(c) & bit) != 0;
+    }
     public static boolean getSubDownload(Context c)           { return p(c).getBoolean("sub_dl", true); }
     public static void    setSubDownload(Context c, boolean v) { p(c).edit().putBoolean("sub_dl", v).apply(); }
     public static int     getSubSize(Context c)               { return p(c).getInt("sub_size", 100); }       // percent

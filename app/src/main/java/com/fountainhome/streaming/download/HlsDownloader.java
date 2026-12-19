@@ -143,7 +143,7 @@ public final class HlsDownloader {
         if (!atext.contains("#EXTM3U")) throw new IOException("Sound playlist is not valid");
         File audio = downloadMedia(http, audioUrl, atext, headers, dir, baseName + ".a", true, new Slice(cb, 88, 99));
         File joined = new File(dir, baseName + ".mp4");
-        String err = Remuxer.merge(video, audio, joined, null, null);
+        String err = Mp4Converter.merge(video, audio, joined, null, null);
         if (err == null) {
             //noinspection ResultOfMethodCallIgnored
             video.delete();

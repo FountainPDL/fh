@@ -41,7 +41,7 @@ import com.fountainhome.streaming.download.AppDatabase;
 import com.fountainhome.streaming.download.DownloadDao;
 import com.fountainhome.streaming.download.DownloadItem;
 import com.fountainhome.streaming.download.DownloadManager2;
-import com.fountainhome.streaming.download.Remuxer;
+import com.fountainhome.streaming.download.Mp4Converter;
 import com.fountainhome.streaming.download.ShareHelper;
 import com.fountainhome.streaming.service.AppPreferences;
 import com.fountainhome.streaming.service.LibraryManager;
@@ -246,7 +246,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     private void convertCurrent() {
         if (item == null || item.localPath == null) return;
         final File f = new File(item.localPath);
-        if (!Remuxer.canConvert(f)) { Toast.makeText(this, "This file is already a normal MP4", Toast.LENGTH_SHORT).show(); return; }
+        if (!Mp4Converter.canConvert(f)) { Toast.makeText(this, "This file is already a normal MP4 that seeks properly", Toast.LENGTH_SHORT).show(); return; }
         new AlertDialog.Builder(this).setTitle("Convert to MP4?")
             .setMessage("Makes scrubbing smoother. Nothing is re-encoded, and your current file is only replaced if the converted copy passes a check (all picture and sound present and in sync).")
             .setPositiveButton("Convert", (d, w) -> runConvert(f))
@@ -266,7 +266,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             .setNegativeButton("Cancel", (x, w) -> cancel.set(true)).show();
         final DownloadItem target = item;
         new Thread(() -> {
-            Remuxer.Result r = Remuxer.convert(f, pct -> ui.post(() -> bar.setProgress(pct)), cancel);
+            Mp4Converter.Result r = Mp4Converter.convert(f, pct -> ui.post(() -> bar.setProgress(pct)), cancel);
             if (r.ok()) {
                 target.localPath = r.file.getAbsolutePath();
                 target.totalBytes = r.file.length();
@@ -721,7 +721,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             });
         }
         if (!streamMode) {
-            if (Remuxer.canConvert(new File(item.localPath))) { names.add("Convert to MP4\u2026"); acts.add(this::convertCurrent); }
+            if (Mp4Converter.canConvert(new File(item.localPath))) { names.add("Convert to MP4\u2026"); acts.add(this::convertCurrent); }
             names.add("Play in another app"); acts.add(this::playElsewhere);
             names.add("File info"); acts.add(this::showFileInfo);
         }

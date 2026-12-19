@@ -198,7 +198,7 @@ public class AnimeDetailActivity extends BaseActivity {
 
     /** Shows the cached count, or a line you tap to check (checking asks the site about every episode, so it never runs by itself). */
     private void loadLanguageCounts() {
-        if (anilistId <= 0 || getIntent().getBooleanExtra("offline", false)) return;
+        if ((anilistId <= 0 && ref.pinSource == null) || getIntent().getBooleanExtra("offline", false)) return;
         int[] c = AnimeLookup.cachedCount(getApplicationContext(), anilistId);
         if (c != null && (totalEpisodes <= 0 || c[2] == totalEpisodes)) { showCounts(Math.min(c[0], c[2]), Math.min(c[1], c[2]), c[2], c[2], true); return; }
         b.subdubText.setText("Subbed / dubbed episodes \u2014 tap to check");
@@ -297,7 +297,7 @@ public class AnimeDetailActivity extends BaseActivity {
                     bindInfo();
                     if (OfflineStore.isSaved(AnimeDetailActivity.this, "anime", anilistId)) saveOffline(true);       // keep the saved copy current
                 });
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) { com.fountainhome.streaming.CrashLogger.log(app, "episode list " + r.english, t); }
         }, "fh-eps").start();
     }
 

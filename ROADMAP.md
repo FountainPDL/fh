@@ -181,6 +181,13 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Each finished download now writes a small ".fhmeta" file next to the video (title, ids, poster, episode). At every launch the download folders are scanned and any video missing from the list is added back, from that file or, for older downloads, by a guess (folder = title, "S01E05" = episode, anime matched by name on AniList). Settings > Find existing downloads does the same on demand. Only works when the videos survive the reinstall (a folder you picked, not the app's own folder, which Android deletes on uninstall).
 - Episode lists that keep counting from the earlier season (13 to 23 for an 11-episode season) are renumbered from 1, so the page shows 11 episodes instead of 23.
 
+### Phase 5y: New MP4 converter, one title file, new update screen (1.66)
+- The old converter (Remuxer, built on Android's MediaMuxer) is deleted. The new one (Mp4Writer + Mp4Converter) writes the MP4 itself: full sample index, key pictures marked, B-frame timing stored as an edit list so sound stays in step, joined streams (clock jumps) carried on, sound kept as AAC with its language. Written to be testable off the phone: checked here against ffmpeg/ffprobe on a B-frame stream (959 frames, every timestamp within 0.3 ms, decodes clean, seeks to 5 s, 17 s and 39 s) and on two streams joined with a clock jump. On the phone every converted file is read back (frame counts, and a jump to the middle must land on a key picture) before it replaces the original. H.264 + AAC only; anything else stays as downloaded.
+- Settings > Convert new downloads to MP4: pick any of Movies, Series, Anime (default all three). Settings > Convert existing downloads converts what is already on the phone.
+- One "title.fhmeta" per title folder replaces the per-episode files: title info, which file is which episode, and the saved page (episode list, names, similar titles). Saved pages and downloads come back after a reinstall.
+- Update screen is now a full page: big title, version, styled release notes, Install and Not now buttons.
+- 18+ titles get the subbed/dubbed check. Season numbering is also fixed for lists cached before 1.65.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

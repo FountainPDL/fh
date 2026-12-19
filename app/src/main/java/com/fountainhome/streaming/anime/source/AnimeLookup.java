@@ -188,7 +188,9 @@ public final class AnimeLookup {
         File f = cacheFile(c, id);
         if (!f.isFile()) return null;
         try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
-            return GSON.fromJson(r, new TypeToken<Series>() { }.getType());
+            Series c = GSON.fromJson(r, new TypeToken<Series>() { }.getType());
+            if (c != null && c.episodes != null) renumber(c.episodes);      // lists saved before the renumbering existed
+            return c;
         } catch (Exception e) { return null; }
     }
 
@@ -430,6 +432,7 @@ public final class AnimeLookup {
             try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
                 Series cached = GSON.fromJson(r, new TypeToken<Series>() { }.getType());
                 if (cached != null && cached.episodes != null && !cached.episodes.isEmpty()) {
+                    renumber(cached.episodes);
                     if (System.currentTimeMillis() - f.lastModified() < 3L * 3600 * 1000) return cached;
                     stale = cached;                    // older than 3 hours: refresh it, but keep it when the site cannot be reached
                 }

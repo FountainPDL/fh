@@ -146,11 +146,36 @@ public final class OfflineStore {
         }
         if (out.exists()) out.delete();
         if (!tmp.renameTo(out)) throw new IOException("Could not write offline data");
+        com.fountainhome.streaming.download.DownloadRecovery.savePage(app, s);     // a copy next to the videos, for after a reinstall
+    }
+
+    /** Puts a page back from the copy kept in a title folder: the data first, the pictures afterwards in the background. */
+    public static void restore(final Context c, final Saved s) {
+        try {
+            if (s == null || s.item == null) return;
+            final Context app = c.getApplicationContext();
+            File out = jsonFile(app, s.item.mediaType, s.item.id);
+            File tmp = new File(out.getPath() + ".tmp");
+            try (OutputStream os = new FileOutputStream(tmp)) { os.write(GSON.toJson(s).getBytes(StandardCharsets.UTF_8)); }
+            if (out.exists()) out.delete();
+            if (!tmp.renameTo(out)) return;
+            new Thread(() -> {
+                tryCache(app, s.item.posterPath, "w500");
+                tryCache(app, s.item.posterPath, "w342");
+                tryCache(app, s.item.backdropPath, "w780");
+                for (ContentItem sim : s.similar) tryCache(app, sim.posterPath, "w342");
+                for (Models.SeasonDetail sd : s.seasons.values()) {
+                    if (sd == null || sd.episodes == null) continue;
+                    for (Models.Episode e : sd.episodes) tryCache(app, e.still_path, "w300");
+                }
+            }, "fh-restore-img").start();
+        } catch (Throwable ignored) { }
     }
 
     public static void remove(Context c, String type, int id) {
         Saved s = load(c, type, id);
         jsonFile(c, type, id).delete();
+        com.fountainhome.streaming.download.DownloadRecovery.removePage(c, type, id);
         if (s == null) return;
         deleteImage(c, s.item.posterPath, "w500");
         deleteImage(c, s.item.posterPath, "w342");

@@ -25,7 +25,7 @@ import com.fountainhome.streaming.download.DownloadDao;
 import com.fountainhome.streaming.download.DownloadItem;
 import com.fountainhome.streaming.download.DownloadManager2;
 import com.fountainhome.streaming.download.HlsDownloader;
-import com.fountainhome.streaming.download.Remuxer;
+import com.fountainhome.streaming.download.Mp4Converter;
 import com.fountainhome.streaming.download.StreamResolver;
 import com.fountainhome.streaming.ui.MainActivity;
 
@@ -364,13 +364,12 @@ public class DownloadService extends Service {
             throw e;
         }
         dao.setProgress(id, 100);
-        // Converting is only done when the user turned it on; the downloaded file is otherwise left exactly as it is.
-        if (AppPreferences.getConvertTs(this) && Remuxer.canConvert(out)) {
+        // Converting is only done for the kinds of video chosen in Settings; anything else stays exactly as downloaded.
+        if (AppPreferences.convertsType(this, it.type) && Mp4Converter.canConvert(out)) {
             notifyProgress(id, label, "Converting to MP4\u2026", 0, false);
-            for (int tryNo = 0; tryNo < 2; tryNo++) {
-                Remuxer.Result r = Remuxer.convert(out, pct -> notifyProgress(id, label, "Converting to MP4 " + pct + "%", pct, false), null);
-                if (r.ok()) { out = r.file; break; }
-            }
+            Mp4Converter.Result r = Mp4Converter.convert(out, pct -> notifyProgress(id, label, "Converting to MP4 " + pct + "%", pct, false), null);
+            if (r.ok()) out = r.file;
+            else com.fountainhome.streaming.CrashLogger.append(this, "=== NOT CONVERTED " + label + " ===\n" + r.error);
         }
         if (AppPreferences.getSubDownload(this)) {
             notifyProgress(id, label, "Getting subtitles\u2026", -1, true);
@@ -393,7 +392,7 @@ public class DownloadService extends Service {
         it.progress = 100;
         it.error = null;
         dao.update(it);
-        com.fountainhome.streaming.download.DownloadRecovery.writeMeta(it);
+        com.fountainhome.streaming.download.DownloadRecovery.recordDownload(it);
         cacheArtwork(it);
         notifyDone(it, label, true, qualityNote[0]);
         return true;
