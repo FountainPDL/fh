@@ -164,13 +164,63 @@ public final class UpdateChecker {
         android.widget.LinearLayout bar = new android.widget.LinearLayout(a);
         bar.setOrientation(android.widget.LinearLayout.VERTICAL);
         bar.setPadding(pad, (int) (16 * dp), pad, (int) (16 * dp));
-        boolean light = android.graphics.Color.luminance(accent) > 0.5f;
-        TextView install = pill(a, "Install", light ? 0xFF10151C : 0xFFFFFFFF, accent, 0);
-        install.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) { dlg.dismiss(); install(a, r); } });
-        bar.addView(install, rowParams(dp, 0));
-        TextView later = pill(a, "Not now", dim, 0, 0x55888888);
-        later.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) { dlg.dismiss(); } });
+        final boolean light = android.graphics.Color.luminance(accent) > 0.5f;
+        final int onAccent = light ? 0xFF10151C : 0xFFFFFFFF;
+        // one button, three steps: Download -> a progress bar while it downloads -> Install
+        final android.widget.FrameLayout main = new android.widget.FrameLayout(a);
+        final android.graphics.drawable.GradientDrawable track = new android.graphics.drawable.GradientDrawable();
+        track.setCornerRadius(28 * dp);
+        track.setColor(accent);
+        main.setBackground(track);
+        main.setClipToOutline(true);
+        final android.view.View fill = new android.view.View(a);
+        fill.setBackgroundColor(accent);
+        main.addView(fill, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        final TextView mainLabel = new TextView(a);
+        mainLabel.setTextSize(16);
+        mainLabel.setTextColor(onAccent);
+        mainLabel.setGravity(android.view.Gravity.CENTER);
+        main.addView(mainLabel, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        bar.addView(main, rowParams(dp, 0));
+        final TextView later = pill(a, "Not now", dim, 0, 0x55888888);
         bar.addView(later, rowParams(dp, 12));
+        final java.io.File[] file = {ready(a, r)};
+        final Runnable idle = new Runnable() { @Override public void run() {
+            boolean haveApk = file[0] != null;
+            track.setColor(accent);
+            setFill(fill, main, 100);
+            mainLabel.setTextColor(onAccent);
+            mainLabel.setText(haveApk ? "Install" : "Download");
+            later.setText("Not now");
+        } };
+        idle.run();
+        later.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) {
+            if (isDownloading()) { cancelDownload(); return; }
+            dlg.dismiss();
+        } });
+        main.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) {
+            if (isDownloading()) return;
+            if (file[0] != null) { dlg.dismiss(); installApk(a, file[0]); return; }
+            if (r.apkUrl == null || r.apkUrl.isEmpty()) { dlg.dismiss(); openPage(a, r); return; }
+            track.setColor(0x33888888);
+            setFill(fill, main, 0);
+            mainLabel.setTextColor(fg);
+            mainLabel.setText("Downloading\u2026 0%");
+            later.setText("Cancel");
+            fetchApk(a, r, new FetchListener() {
+                @Override public void onProgress(long g, long total) {
+                    int pct = total > 0 ? (int) (g * 100 / total) : 0;
+                    setFill(fill, main, pct);
+                    mainLabel.setText(total > 0 ? "Downloading\u2026 " + pct + "%" : String.format(java.util.Locale.US, "Downloading\u2026 %.1f MB", g / 1048576.0));
+                }
+                @Override public void onDone(java.io.File done, String fe) {
+                    if (!dlg.isShowing()) { if (done != null) file[0] = done; return; }
+                    if (done != null) { file[0] = done; idle.run(); return; }
+                    idle.run();
+                    if (!"Cancelled".equals(fe)) { mainLabel.setText("Try again"); Toast.makeText(a, "Download failed: " + fe, Toast.LENGTH_LONG).show(); }
+                }
+            });
+        } });
         if (offerSkip) {
             TextView skip = new TextView(a);
             skip.setText("Skip this version");
@@ -193,6 +243,15 @@ public final class UpdateChecker {
             dlg.getWindow().setStatusBarColor(bg);
             dlg.getWindow().setNavigationBarColor(bg);
         }
+    }
+
+    /** Fills the button from the left to pct percent (the rounded corners clip it). */
+    private static void setFill(android.view.View fill, android.view.View parent, int pct) {
+        int w = parent.getWidth();
+        if (w <= 0) { parent.post(new Runnable() { @Override public void run() { } }); }
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) fill.getLayoutParams();
+        lp.width = pct >= 100 ? -1 : Math.max(0, (int) (Math.max(w, parent.getMeasuredWidth()) * pct / 100f));
+        fill.setLayoutParams(lp);
     }
 
     private static android.widget.LinearLayout.LayoutParams rowParams(float dp, int top) {
@@ -254,36 +313,41 @@ public final class UpdateChecker {
         try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { Toast.makeText(a, "Could not open the download", Toast.LENGTH_LONG).show(); }
     }
 
-    /** Downloads the new APK here (with progress), then hands it to the system installer. */
-    public static void install(final Activity a, final Result r) {
-        if (r.apkUrl == null || r.apkUrl.isEmpty()) { openPage(a, r); return; }
-        if (busy) { Toast.makeText(a, "The update is already downloading", Toast.LENGTH_SHORT).show(); return; }
+    public interface FetchListener {
+        void onProgress(long got, long total);
+        /** file is null on failure (error says why; "Cancelled" when the person stopped it). */
+        void onDone(java.io.File file, String error);
+    }
+
+    private static java.io.File apkFile(Activity a, Result r) {
+        java.io.File base = a.getExternalFilesDir(null) != null ? a.getExternalFilesDir(null) : a.getCacheDir();
+        return new java.io.File(new java.io.File(base, "updates"), "FountainHome-" + r.tag.replaceFirst("^[vV]", "") + ".apk");
+    }
+
+    /** The APK of this version when it is already downloaded and whole, else null. */
+    public static java.io.File ready(Activity a, Result r) {
+        java.io.File f = apkFile(a, r);
+        return f.isFile() && f.length() > 1_000_000L ? f : null;
+    }
+
+    public static void cancelDownload() { cancelled = true; }
+    public static boolean isDownloading() { return busy; }
+
+    /** Downloads the new APK (progress and result arrive on the main thread). Nothing is installed here. */
+    public static void fetchApk(final Activity a, final Result r, final FetchListener l) {
+        if (busy) { l.onDone(null, "The update is already downloading"); return; }
         busy = true; cancelled = false;
-        final android.widget.LinearLayout box = new android.widget.LinearLayout(a);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        box.setPadding(56, 32, 56, 8);
-        final TextView status = new TextView(a);
-        status.setTextSize(14);
-        status.setText("Starting\u2026");
-        final android.widget.ProgressBar bar = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100); bar.setIndeterminate(true);
-        box.addView(status); box.addView(bar);
-        final AlertDialog dlg = new AlertDialog.Builder(a).setTitle("Downloading version " + r.tag.replaceFirst("^[vV]", "")).setView(box).setCancelable(false)
-            .setNegativeButton("Cancel", new android.content.DialogInterface.OnClickListener() {
-                @Override public void onClick(android.content.DialogInterface d, int w) { cancelled = true; }
-            }).show();
         new Thread(new Runnable() {
             @Override public void run() {
                 java.io.File out = null; String err = null;
                 try {
-                    java.io.File dir = new java.io.File(a.getExternalFilesDir(null) != null ? a.getExternalFilesDir(null) : a.getCacheDir(), "updates");
+                    out = apkFile(a, r);
+                    java.io.File dir = out.getParentFile();
                     dir.mkdirs();
                     java.io.File[] old = dir.listFiles();
-                    String keep = "FountainHome-" + r.tag.replaceFirst("^[vV]", "") + ".apk";
-                    if (old != null) for (java.io.File o : old) if (!o.getName().equals(keep)) o.delete();
-                    out = new java.io.File(dir, keep);
+                    if (old != null) for (java.io.File o : old) if (!o.getName().equals(out.getName())) o.delete();
                     if (!(out.isFile() && out.length() > 1_000_000L)) {
-                        java.io.File part = new java.io.File(dir, keep + ".part");
+                        java.io.File part = new java.io.File(dir, out.getName() + ".part");
                         OkHttpClient c = new OkHttpClient.Builder().connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build();
                         try (Response resp = c.newCall(new Request.Builder().url(r.apkUrl).header("User-Agent", "FountainHome").build()).execute()) {
                             if (!resp.isSuccessful() || resp.body() == null) throw new IOException("The server answered " + resp.code());
@@ -297,13 +361,10 @@ public final class UpdateChecker {
                                     os.write(buf, 0, n);
                                     got += n;
                                     long now = System.currentTimeMillis();
-                                    if (now - lastUi > 150) {
+                                    if (now - lastUi > 120) {
                                         lastUi = now;
                                         final long g = got;
-                                        a.runOnUiThread(new Runnable() { @Override public void run() {
-                                            if (total > 0) { bar.setIndeterminate(false); bar.setProgress((int) (g * 100 / total)); }
-                                            status.setText(String.format(java.util.Locale.US, "%.1f MB%s", g / 1048576.0, total > 0 ? String.format(java.util.Locale.US, " of %.1f MB", total / 1048576.0) : ""));
-                                        } });
+                                        a.runOnUiThread(new Runnable() { @Override public void run() { l.onProgress(g, total); } });
                                     }
                                 }
                             }
@@ -314,18 +375,45 @@ public final class UpdateChecker {
                 } catch (Exception e) { err = e.getMessage() == null ? "Download failed" : e.getMessage(); out = null; }
                 final java.io.File done = out; final String fe = err;
                 busy = false;
-                a.runOnUiThread(new Runnable() { @Override public void run() {
-                    try { dlg.dismiss(); } catch (Exception ignored) { }
-                    if (a.isFinishing() || a.isDestroyed()) return;
-                    if (done != null) { installApk(a, done); return; }
-                    if ("Cancelled".equals(fe)) return;
-                    new AlertDialog.Builder(a).setTitle("Could not download the update").setMessage(fe + "\n\nYou can try again, or download it in the browser.")
-                        .setPositiveButton("Try again", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { install(a, r); } })
-                        .setNeutralButton("Open in browser", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { openPage(a, r); } })
-                        .setNegativeButton("Close", null).show();
-                } });
+                a.runOnUiThread(new Runnable() { @Override public void run() { l.onDone(done, fe); } });
             }
         }, "fh-update-dl").start();
+    }
+
+    /** Downloads the new APK in a progress dialog, then hands it to the system installer (used where there is no update screen). */
+    public static void install(final Activity a, final Result r) {
+        if (r.apkUrl == null || r.apkUrl.isEmpty()) { openPage(a, r); return; }
+        java.io.File have = ready(a, r);
+        if (have != null) { installApk(a, have); return; }
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(a);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(56, 32, 56, 8);
+        final TextView status = new TextView(a);
+        status.setTextSize(14);
+        status.setText("Starting\u2026");
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100); bar.setIndeterminate(true);
+        box.addView(status); box.addView(bar);
+        final AlertDialog dlg = new AlertDialog.Builder(a).setTitle("Downloading version " + r.tag.replaceFirst("^[vV]", "")).setView(box).setCancelable(false)
+            .setNegativeButton("Cancel", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int w) { cancelled = true; }
+            }).show();
+        fetchApk(a, r, new FetchListener() {
+            @Override public void onProgress(long g, long total) {
+                if (total > 0) { bar.setIndeterminate(false); bar.setProgress((int) (g * 100 / total)); }
+                status.setText(String.format(java.util.Locale.US, "%.1f MB%s", g / 1048576.0, total > 0 ? String.format(java.util.Locale.US, " of %.1f MB", total / 1048576.0) : ""));
+            }
+            @Override public void onDone(java.io.File done, String fe) {
+                try { dlg.dismiss(); } catch (Exception ignored) { }
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (done != null) { installApk(a, done); return; }
+                if ("Cancelled".equals(fe)) return;
+                new AlertDialog.Builder(a).setTitle("Could not download the update").setMessage(fe + "\n\nYou can try again, or download it in the browser.")
+                    .setPositiveButton("Try again", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { install(a, r); } })
+                    .setNeutralButton("Open in browser", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { openPage(a, r); } })
+                    .setNegativeButton("Close", null).show();
+            }
+        });
     }
 
     /** Opens the system installer for the downloaded file. Android asks once to allow installs from this app. */

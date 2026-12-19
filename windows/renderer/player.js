@@ -336,46 +336,75 @@ function hideCtlSoon() {
 
 // ---- menus
 function closeMenu() { if (P && P.menu) { P.menu.remove(); P.menu = null; } }
-function openMenu(items) {
+/** The player menu as pages inside one card: a list of sections, each opening its own page with a back arrow. */
+function openMenu(pages, start) {
   closeMenu();
-  const m = h('<div class="pmenu">' + items.map((x, i) => x.head ? '<div class="small" style="padding:6px 12px">' + esc(x.head) + '</div>' : '<button data-i="' + i + '" class="' + (x.on ? 'on' : '') + '">' + esc(x.label) + '</button>').join('') + '</div>');
+  const m = h('<div class="pmenu"></div>');
   $('#player').appendChild(m);
   P.menu = m;
-  $$('[data-i]', m).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const x = items[+b.dataset.i]; closeMenu(); x.run(); }; });
+  const show = (id) => {
+    const pg = pages[id];
+    const items = pg.items;
+    m.innerHTML = '<div class="phd">' + (id === 'root' ? '' : '<button data-back title="Back">‹</button>') + '<span>' + esc(pg.title) + '</span></div>'
+      + items.map((x, i) => '<button data-i="' + i + '" class="' + (x.on ? 'on' : '') + '"><span>' + esc(x.label) + '</span>' + (x.page ? '<span class="v">' + esc(x.value || '') + ' ›</span>' : (x.on ? '<span class="v">✓</span>' : '')) + '</button>').join('');
+    const back = $('[data-back]', m);
+    if (back) back.onclick = (e) => { e.stopPropagation(); show('root'); };
+    $$('[data-i]', m).forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const x = items[+b.dataset.i];
+        if (x.page) show(x.page); else { closeMenu(); x.run(); }
+      };
+    });
+  };
+  show(start || 'root');
   setTimeout(() => { const off = (e) => { if (!m.contains(e.target)) { closeMenu(); document.removeEventListener('mousedown', off, true); } }; document.addEventListener('mousedown', off, true); }, 0);
 }
 function settingsMenu() {
   const v = P.video;
-  const items = [{ head: 'Speed' }];
-  [0.5, 0.75, 1, 1.25, 1.5, 2, 3].forEach((x) => items.push({ label: x + '×', on: v.playbackRate === x, run: () => { v.playbackRate = x; } }));
+  const pages = {};
+  const root = [];
+  const section = (id, title, value, items) => { pages[id] = { title, items }; root.push({ label: title, page: id, value }); };
+
+  section('speed', 'Speed', v.playbackRate + '×', [0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((x) => ({ label: x + '×', on: v.playbackRate === x, run: () => { v.playbackRate = x; } })));
+
   if (P.hls && P.hls.levels && P.hls.levels.length > 1) {
-    items.push({ head: 'Video quality' });
-    items.push({ label: 'Auto', on: P.hls.currentLevel === -1, run: () => { P.hls.currentLevel = -1; } });
-    P.hls.levels.map((l, i) => ({ h: l.height || 0, i })).sort((a, b) => b.h - a.h).forEach((l) => items.push({ label: l.h ? l.h + 'p' : 'Level ' + l.i, on: P.hls.currentLevel === l.i, run: () => { P.hls.currentLevel = l.i; } }));
+    const lv = P.hls.currentLevel;
+    const items = [{ label: 'Auto', on: lv === -1, run: () => { P.hls.currentLevel = -1; } }];
+    P.hls.levels.map((l, i) => ({ h: l.height || 0, i })).sort((a, b) => b.h - a.h).forEach((l) => items.push({ label: l.h ? l.h + 'p' : 'Level ' + l.i, on: lv === l.i, run: () => { P.hls.currentLevel = l.i; } }));
+    const cur = lv === -1 ? 'Auto' : ((P.hls.levels[lv] && P.hls.levels[lv].height) ? P.hls.levels[lv].height + 'p' : 'Level ' + lv);
+    section('quality', 'Video quality', cur, items);
   }
   if (P.hls && P.hls.audioTracks && P.hls.audioTracks.length > 1) {
-    items.push({ head: 'Audio track' });
-    P.hls.audioTracks.forEach((t, i) => items.push({ label: t.name || t.lang || ('Track ' + (i + 1)), on: P.hls.audioTrack === i, run: () => { P.hls.audioTrack = i; } }));
+    const items = P.hls.audioTracks.map((t, i) => ({ label: t.name || t.lang || ('Track ' + (i + 1)), on: P.hls.audioTrack === i, run: () => { P.hls.audioTrack = i; } }));
+    const at = P.hls.audioTracks[P.hls.audioTrack];
+    section('audio', 'Audio track', at ? (at.name || at.lang || '') : '', items);
   }
-  items.push({ head: 'Picture size' });
-  [['fit', 'Fit'], ['stretch', 'Stretch'], ['crop', 'Crop']].forEach((x) => items.push({ label: x[1], on: S.settings.play.resize === x[0], run: () => { S.settings.play.resize = x[0]; v.style.objectFit = ({ fit: 'contain', stretch: 'fill', crop: 'cover' })[x[0]]; save(); } }));
-  items.push({ head: 'Subtitles' });
-  items.push({ label: 'Choose a subtitle file…', run: async () => { const vtt = await window.fh.pickSubs(); if (vtt) addSubtitleText(vtt); else toast('That file could not be read'); } });
-  items.push({ label: 'Search subtitles in another language…', run: () => searchSubsMenu() });
-  items.push({ label: 'Turn subtitles off', run: () => { if (P.track) { P.track.track.mode = 'disabled'; paintCC(); } } });
-  items.push({ head: 'More' });
-  items.push({ label: P.loop ? 'Loop: on (click to turn off)' : 'Loop this video', run: () => { P.loop = !P.loop; v.loop = P.loop; toast(P.loop ? 'Loop on' : 'Loop off'); } });
-  items.push({ label: 'Sleep timer…', run: () => sleepMenu() });
+  const sizeName = ({ fit: 'Fit', stretch: 'Stretch', crop: 'Crop' })[S.settings.play.resize] || 'Fit';
+  section('size', 'Picture size', sizeName, [['fit', 'Fit'], ['stretch', 'Stretch'], ['crop', 'Crop']].map((x) => ({ label: x[1], on: S.settings.play.resize === x[0], run: () => { S.settings.play.resize = x[0]; v.style.objectFit = ({ fit: 'contain', stretch: 'fill', crop: 'cover' })[x[0]]; save(); } })));
+
+  section('subs', 'Subtitles', '', [
+    { label: 'Choose a subtitle file…', run: async () => { const vtt = await window.fh.pickSubs(); if (vtt) addSubtitleText(vtt); else toast('That file could not be read'); } },
+    { label: 'Search subtitles in another language…', run: () => searchSubsMenu() },
+    { label: 'Turn subtitles off', run: () => { if (P.track) { P.track.track.mode = 'disabled'; paintCC(); } } }
+  ]);
+
+  const more = [
+    { label: P.loop ? 'Loop: on (click to turn off)' : 'Loop this video', run: () => { P.loop = !P.loop; v.loop = P.loop; toast(P.loop ? 'Loop on' : 'Loop off'); } },
+    { label: 'Sleep timer…', run: () => sleepMenu() }
+  ];
   if (P.src && P.src.kind === 'stream') {
-    items.push({ label: 'Choose a server…', run: () => serverMenu() });
-    if (P.it.type === 'anime') items.push({ label: 'Anime quality…', run: () => animeQualityMenu() });
-    if (P.src.label && P.it.type !== 'anime') items.push({ label: 'Wrong video? Try another server', run: () => wrongVideo() });
+    more.push({ label: 'Choose a server…', run: () => serverMenu() });
+    if (P.it.type === 'anime') more.push({ label: 'Anime quality…', run: () => animeQualityMenu() });
+    if (P.src.label && P.it.type !== 'anime') more.push({ label: 'Wrong video? Try another server', run: () => wrongVideo() });
   }
   if (P.src && P.src.kind === 'file') {
-    items.push({ label: 'Play in another app', run: () => { window.fh.openPath(P.src.file); toast('Opened in your default video app'); } });
-    items.push({ label: 'File info', run: () => fileInfo() });
+    more.push({ label: 'Play in another app', run: () => { window.fh.openPath(P.src.file); toast('Opened in your default video app'); } });
+    more.push({ label: 'File info', run: () => fileInfo() });
   }
-  openMenu(items);
+  section('more', 'More', '', more);
+  pages.root = { title: 'Player settings', items: root };
+  openMenu(pages, 'root');
 }
 async function sleepMenu() {
   const opts = ['5 min', '10 min', '15 min', '30 min', '1 hour', 'Cancel timer'];

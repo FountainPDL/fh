@@ -50,6 +50,22 @@ function hostOf(u) { try { return new URL(u).hostname; } catch (e) { return ''; 
 // ------------------------------------------------------------------ saved data
 const userData = () => app.getPath('userData');
 const storeFile = () => path.join(userData(), 'store.json');
+const errFile = () => path.join(userData(), 'error-log.txt');
+
+/** Adds one entry to the error log (newest last, kept to about 200 KB). Never throws. */
+function logError(where, err) {
+  try {
+    const stamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const text = (err && err.stack) ? err.stack : String(err);
+    let old = '';
+    try { old = fs.readFileSync(errFile(), 'utf8'); } catch (e) { /* none yet */ }
+    let all = old + (old ? '\n' : '') + '=== ERROR ' + stamp + ' (' + where + ') ===\n' + text.split('\n').slice(0, 25).join('\n') + '\n';
+    if (all.length > 200000) { all = all.slice(all.length - 200000); const i = all.indexOf('\n=== '); if (i > 0) all = all.slice(i + 1); }
+    fs.writeFileSync(errFile(), all);
+  } catch (e) { /* ignore */ }
+}
+process.on('uncaughtException', (err) => { logError('main process', err); });
+process.on('unhandledRejection', (err) => { logError('main process (promise)', err); });
 const dlFile = () => path.join(userData(), 'downloads.json');
 
 function readJson(file, fallback) {
@@ -479,6 +495,9 @@ function registerIpc() {
   ipcMain.on('store:load', (e) => { e.returnValue = readJson(storeFile(), null); });
   ipcMain.on('store:save', (e, obj) => { try { writeJson(storeFile(), obj); e.returnValue = true; } catch (err) { e.returnValue = false; } });
 
+  ipcMain.handle('errlog:add', (e, where, text) => { logError(String(where || 'page'), String(text || '')); return true; });
+  ipcMain.handle('errlog:get', () => { try { return fs.readFileSync(errFile(), 'utf8'); } catch (err) { return ''; } });
+  ipcMain.handle('errlog:clear', () => { try { fs.rmSync(errFile(), { force: true }); } catch (err) { /* ignore */ } return true; });
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(), platform: process.platform, userData: userData(),
     videos: path.join(app.getPath('videos'), 'Fountain Home'), ffmpeg: !!(ffmpegPath && fs.existsSync(ffmpegPath))
@@ -654,18 +673,19 @@ function registerIpc() {
   ipcMain.handle('offline:size', () => { try { return dirSize(offDir()); } catch (err) { return 0; } });
   ipcMain.handle('fs:open', (e, p) => { if (p) shell.openPath(p); return true; });
 
-  let updating = false;
-  ipcMain.handle('update:install', async (e, url) => {
+  let updating = false, updateFile = null;
+  // step 1: download the installer (progress is sent to the page); nothing is run yet
+  ipcMain.handle('update:download', async (e, url) => {
     if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//.test(String(url))) return { ok: false, error: 'Unexpected download address' };
     if (process.env.PORTABLE_EXECUTABLE_FILE) return { ok: false, portable: true };   // a portable copy cannot replace itself
     if (updating) return { ok: false, error: 'The update is already downloading' };
     updating = true;
+    const file = path.join(app.getPath('temp'), 'FountainHome-Update.exe');
     try {
       const r = await fetch(url, { headers: { 'User-Agent': 'FountainHome' }, redirect: 'follow' });
       if (!r.ok || !r.body) throw new Error('The server answered ' + r.status);
       const total = Number(r.headers.get('content-length')) || 0;
-      const file = path.join(app.getPath('temp'), 'FountainHome-Update.exe');
-      const ws = fs.createWriteStream(file);
+      const ws = fs.createWriteStream(file + '.part');
       const reader = r.body.getReader();
       let got = 0, last = 0;
       for (;;) {
@@ -673,16 +693,24 @@ function registerIpc() {
         if (done) break;
         await new Promise((res, rej) => ws.write(Buffer.from(value), (er) => (er ? rej(er) : res())));
         got += value.length;
-        if (Date.now() - last > 200) { last = Date.now(); send('update:progress', { got, total }); }
+        if (Date.now() - last > 150) { last = Date.now(); send('update:progress', { got, total }); }
       }
       await new Promise((res) => ws.end(res));
       if (total && got !== total) throw new Error('The download was cut short');
+      fs.rmSync(file, { force: true });
+      fs.renameSync(file + '.part', file);
+      updateFile = file;
       send('update:progress', { got, total, done: true });
-      // the same flags the auto-updater uses: install quietly, then start the new version
-      spawn(file, ['--updated', '/S'], { detached: true, stdio: 'ignore' }).unref();
-      setTimeout(() => app.quit(), 600);
       return { ok: true };
-    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; } finally { updating = false; }
+    } catch (err) { try { fs.rmSync(file + '.part', { force: true }); } catch (x) { /* ignore */ } return { ok: false, error: String((err && err.message) || err) }; } finally { updating = false; }
+  });
+  // step 2: install what was downloaded, then the app restarts by itself
+  ipcMain.handle('update:run', () => {
+    if (!updateFile || !fs.existsSync(updateFile)) return { ok: false, error: 'The update file is missing. Download it again.' };
+    // the same flags the auto-updater uses: install quietly, then start the new version
+    spawn(updateFile, ['--updated', '/S'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 600);
+    return { ok: true };
   });
 
   ipcMain.handle('update:check', async () => {
@@ -709,7 +737,7 @@ if (!gotLock) {
     saveDownloads();
     lookup.init({ cacheDir: path.join(userData(), 'anime_eps') });
     animeNet.setWebResolver(resolveStream);
-    const ch = challenge.create({ BrowserWindow, session, parent: () => win });
+    const ch = challenge.create({ BrowserWindow, session, Menu, parent: () => win });
     animeNet.setChallenge((u) => { try { send('toast', 'A check window opened. Complete it once and the app continues.'); } catch (e) { /* ignore */ } return ch.solve(u); }, ch.fetch, ch.hasCookies);
     setupSession();
     registerIpc();

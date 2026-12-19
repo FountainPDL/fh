@@ -197,10 +197,14 @@ select, .field { background: var(--surface2); border: 1px solid var(--line); bor
 .bbrow { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
 .bbrow .time { font-size: 13px; margin: 0 12px; color: #ddd; }
 .bbrow input[type=range] { width: 90px; }
-.skip { position: absolute; right: 22px; bottom: 112px; padding: 11px 22px; border-radius: 999px; background: #000b; border: 1px solid #fff5; font-weight: 700; }
-.skip:hover { background: var(--accent); color: var(--on-accent); }
-.pmenu { position: absolute; right: 18px; bottom: 90px; background: #111e; border: 1px solid #fff2; border-radius: 12px; padding: 6px; min-width: 190px; max-height: 50vh; overflow: auto; }
-.pmenu button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
+.skip, .ctl .bb button.skip { position: absolute; right: 22px; bottom: 112px; width: auto; height: auto; padding: 11px 22px; border-radius: 999px; background: #000b; border: 1px solid #fff5; font-weight: 700; font-size: 15px; line-height: 1.2; white-space: nowrap; }
+.skip:hover, .ctl .bb button.skip:hover { background: var(--accent); color: var(--on-accent); }
+.pmenu { position: absolute; right: 18px; bottom: 90px; background: #111f; border: 1px solid #fff2; border-radius: 14px; padding: 6px; width: 280px; max-height: 56vh; overflow: auto; }
+.pmenu .phd { display: flex; align-items: center; gap: 6px; padding: 8px 10px 10px; font-weight: 700; font-size: 15px; border-bottom: 1px solid #fff2; margin-bottom: 4px; position: sticky; top: -6px; background: #111f; }
+.pmenu .phd button { width: 30px; height: 30px; padding: 0; text-align: center; font-size: 22px; line-height: 1; border-radius: 50%; display: inline-block; }
+.pmenu button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+.pmenu button .v { color: #fffa; font-size: 13px; white-space: nowrap; }
+.pmenu button.on .v { color: var(--accent); }
 .pmenu button:hover { background: #fff2; }
 .pmenu button.on { color: var(--accent); font-weight: 700; }
 .nextcard { position: absolute; right: 22px; bottom: 112px; background: #000d; padding: 14px 18px; border-radius: 14px; border: 1px solid #fff3; display: flex; gap: 12px; align-items: center; }

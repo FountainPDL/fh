@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('fh', {
   loadStore: () => ipcRenderer.sendSync('store:load'),
   saveStore: (obj) => ipcRenderer.sendSync('store:save', obj),
   info: call('app:info'),
+  errlog: { add: call('errlog:add'), get: call('errlog:get'), clear: call('errlog:clear') },
   offline: { get: call('offline:get'), set: call('offline:set'), pin: call('offline:pin'), clear: call('offline:clear'), size: call('offline:size') },
   setMediaHeaders: call('media:headers'),
   resolve: call('stream:resolve'),
@@ -23,7 +24,8 @@ contextBridge.exposeInMainWorld('fh', {
   importBackup: call('backup:import'),
   pickDir: call('dir:pick'),
   checkUpdate: call('update:check'),
-  installUpdate: call('update:install'),
+  downloadUpdate: call('update:download'),
+  runUpdate: call('update:run'),
   onUpdateProgress: (fn) => ipcRenderer.on('update:progress', (e, d) => fn(d)),
   dl: {
     list: call('dl:list'),

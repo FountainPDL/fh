@@ -469,6 +469,9 @@ public class OfflinePlayerActivity extends BaseActivity {
                 .setSeekForwardIncrementMs(seekStepMs)
                 .setHandleAudioBecomingNoisy(true)
                 .build();
+            // Seek to the nearest picture that can start a clean decode. An exact seek into the middle of a
+            // group of pictures (common in unconverted TS/fMP4) left the video frozen while the sound played on.
+            player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
             if (streamMode && "anime".equals(streamKind)) {

@@ -1,6 +1,8 @@
-What's new in 1.67
+What's new in 1.68
 ## Added
-- Keep the original after converting (on by default), with Settings > Delete kept originals to free the space.
+- Update popup shows Download first, then a progress bar, then Install (Android and Windows).
+- Windows: Error log page under More; player menu split into pages.
 ## Fixed
-- 18+ downloads now appear on the private library's Downloaded page.
-- MP4 converter: safer handling of the video data, and failures are written to Settings > Error log with the exact cause.
+- Windows: Cloudflare check window rebuilt.
+- Windows player: skip intro/outro text now sits inside its button.
+- Android: video no longer freezes after seeking in unconverted downloads.

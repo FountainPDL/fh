@@ -117,3 +117,7 @@ function addWatchTime(ms) {
 const STATUSES = [['planning', 'Planning to Watch'], ['watching', 'Watching'], ['watched', 'Watched'], ['dropped', 'Dropped']];
 const getStatus = (it) => (S.status && S.status[keyOf(it)]) || '';
 function setStatus(it, v) { S.status = S.status || {}; if (v) S.status[keyOf(it)] = v; else delete S.status[keyOf(it)]; save(); }
+
+// anything the page fails on goes to the error log (More > Error log)
+window.addEventListener('error', (e) => { try { window.fh.errlog.add('page', (e.error && e.error.stack) || (e.message + ' at ' + e.filename + ':' + e.lineno)); } catch (x) { /* ignore */ } });
+window.addEventListener('unhandledrejection', (e) => { try { const r = e.reason; window.fh.errlog.add('page (promise)', (r && r.stack) || String(r)); } catch (x) { /* ignore */ } });

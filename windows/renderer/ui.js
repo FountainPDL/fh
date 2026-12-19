@@ -165,19 +165,57 @@ function posterViewer(it) {
 }
 
 
-/** Downloads the new installer inside the app (with progress), then installs it and restarts. */
-async function startUpdate(r) {
-  const d = modal('<h3>Downloading version ' + esc(String(r.tag).replace(/^v/i, '')) + '</h3><p class="small" id="upTxt">Starting…</p><div class="bar" style="height:8px"><i id="upBar" style="width:0%"></i></div><p class="small">The app closes and opens again by itself when the update is installed.</p>');
+/** Release notes as small HTML: "## heading" lines, "- item" lines, links reduced to their text. */
+function notesHtml(text) {
+  const lines = String(text || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/`/g, '').split(/\r?\n/);
+  let out = '', open = false;
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t) continue;
+    if (/^#/.test(t) || /^what's new/i.test(t)) { if (open) { out += '</ul>'; open = false; } out += '<h4 style="margin:14px 0 6px">' + esc(t.replace(/^#+\s*/, '')) + '</h4>'; }
+    else if (/^[-*] /.test(t)) { if (!open) { out += '<ul style="margin:0 0 6px;padding-left:20px">'; open = true; } out += '<li>' + esc(t.slice(2)) + '</li>'; }
+    else { if (open) { out += '</ul>'; open = false; } out += '<p class="small">' + esc(t) + '</p>'; }
+  }
+  return out + (open ? '</ul>' : '');
+}
+
+/**
+ * The update screen: version and release notes, then one button that goes Download -> a progress bar -> Install.
+ * "Install" closes the app, installs the update and opens the new version.
+ */
+function showUpdate(r, current) {
+  const d = modal('<h2 style="margin:0 0 4px">New version available!</h2><div class="sub" style="margin-bottom:12px">v' + esc(String(r.tag).replace(/^v/i, '')) + (current ? ' · you have ' + esc(current) : '') + '</div>'
+    + '<div style="max-height:46vh;overflow:auto;margin:0 0 16px;padding-right:6px">' + (notesHtml(r.notes) || '<p class="small">A new version is ready.</p>') + '</div>'
+    + '<div id="upBtn" class="btn primary" style="position:relative;overflow:hidden;justify-content:center;width:100%;box-sizing:border-box;cursor:pointer"><i id="upFill" style="position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent)"></i><span id="upLbl" style="position:relative">Download</span></div>'
+    + '<div class="acts" style="margin-top:10px"><button class="btn" id="upLater" style="width:100%;justify-content:center">Not now</button></div>'
+    + '<div class="small" style="text-align:center;margin-top:8px"><a href="#" id="upSkip">Skip this version</a> · <a href="#" id="upPage">Open on GitHub</a></div>', { sticky: true });
+  const btn = $('#upBtn', d), fill = $('#upFill', d), lbl = $('#upLbl', d), later = $('#upLater', d);
+  let state = 'idle', downloading = false;
   window.fh.onUpdateProgress((p) => {
-    const t = $('#upTxt'), b = $('#upBar');
-    if (!t || !b) return;
-    const mb = (n) => (n / 1048576).toFixed(1);
-    t.textContent = p.done ? 'Installing…' : mb(p.got) + ' MB' + (p.total ? ' of ' + mb(p.total) + ' MB' : '');
-    b.style.width = (p.total ? Math.round(p.got * 100 / p.total) : 0) + '%';
+    if (!downloading) return;
+    const pct = p.total ? Math.round(p.got * 100 / p.total) : 0;
+    fill.style.width = pct + '%';
+    lbl.textContent = p.total ? 'Downloading… ' + pct + '%' : 'Downloading… ' + (p.got / 1048576).toFixed(1) + ' MB';
   });
-  const res = await window.fh.installUpdate(r.url);
-  if (res && res.ok) return;
-  closeModal();
-  if (res && res.portable) { toast('This is the portable version, so the new one opens in your browser'); window.fh.openExternal(r.page || r.url); return; }
-  if (await ask('Could not download the update', String((res && res.error) || 'Unknown problem') + '\n\nOpen the download page instead?', 'Open page')) window.fh.openExternal(r.page || r.url);
+  btn.onclick = async () => {
+    if (state === 'ready') {
+      lbl.textContent = 'Installing…';
+      const res = await window.fh.runUpdate();
+      if (!(res && res.ok)) { toast((res && res.error) || 'Could not start the installer'); state = 'idle'; lbl.textContent = 'Download'; }
+      return;
+    }
+    if (downloading) return;
+    downloading = true; fill.style.width = '0%'; btn.style.background = '#ffffff22'; lbl.textContent = 'Downloading… 0%'; later.textContent = 'Close';
+    const res = await window.fh.downloadUpdate(r.url);
+    downloading = false;
+    if (res && res.ok) { state = 'ready'; fill.style.width = '100%'; btn.style.background = ''; lbl.textContent = 'Install'; return; }
+    btn.style.background = ''; fill.style.width = '100%'; lbl.textContent = 'Download';
+    if (res && res.portable) { closeModal(); toast('This is the portable version, so the new one opens in your browser'); window.fh.openExternal(r.page || r.url); return; }
+    lbl.textContent = 'Try again';
+    toast('Could not download the update: ' + String((res && res.error) || 'unknown problem'));
+  };
+  later.onclick = () => closeModal();
+  $('#upSkip', d).onclick = (e) => { e.preventDefault(); S.settings.notify.skipTag = r.tag; save(); closeModal(); };
+  $('#upPage', d).onclick = (e) => { e.preventDefault(); window.fh.openExternal(r.page || r.url); };
+  fill.style.width = '100%';
 }

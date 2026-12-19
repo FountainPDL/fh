@@ -43,12 +43,9 @@
       const b = $('#updateBanner');
       b.hidden = false;
       b.innerHTML = 'Version ' + esc(r.tag) + ' is available · <a href="#">Update now</a>';
-      b.querySelector('a').onclick = (e) => { e.preventDefault(); startUpdate(r); };
+      b.querySelector('a').onclick = (e) => { e.preventDefault(); showUpdate(r, info.version); };
       if (S.settings.notify.updates !== false && S.settings.notify.skipTag !== r.tag) {
-        const notes = String(r.notes || '').trim().slice(0, 700);
-        const i = await choose('Version ' + r.tag.replace(/^v/i, '') + ' is available', ['Update now', 'Later', 'Skip this version'], 'You have ' + info.version + '.' + (notes ? '\n\n' + notes : ''));
-        if (i === 0) startUpdate(r);
-        else if (i === 2) { S.settings.notify.skipTag = r.tag; save(); }
+        showUpdate(r, info.version);
       }
     }
   } catch (e) { /* offline */ }

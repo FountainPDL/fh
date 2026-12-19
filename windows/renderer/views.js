@@ -27,7 +27,7 @@ async function paint(scrollTo) {
   clearInterval(heroTimer);
   const v = $('#view');
   const top = ['home', 'movies', 'tv', 'anime', 'library', 'downloads', 'more'];
-  const base = top.includes(cur.name) ? cur.name : (cur.name === 'details' || cur.name === 'search' ? (cur.args.from || null) : (cur.name.startsWith('set-') || ['stats', 'storage', 'backup', 'about', 'help', 'terms'].includes(cur.name) ? 'more' : null));
+  const base = top.includes(cur.name) ? cur.name : (cur.name === 'details' || cur.name === 'search' ? (cur.args.from || null) : (cur.name.startsWith('set-') || ['stats', 'storage', 'backup', 'about', 'help', 'terms', 'errorlog'].includes(cur.name) ? 'more' : null));
   $$('.nav').forEach((n) => n.classList.toggle('on', n.dataset.go === base));
   $('#backBtn').style.visibility = stack.length > 1 ? 'visible' : 'hidden';
   v.innerHTML = '<div class="empty">Loading…</div>';

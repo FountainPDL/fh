@@ -50,6 +50,7 @@ PAGES.more = async () => {
     ['set-privacy', 'Private library', 'PIN for hidden titles'],
     ['stats', 'Stats', 'Watch time, streak, most watched'],
     ['storage', 'Storage manager', 'See what downloads use and clean up'],
+    ['errorlog', 'Error log', 'Crashes and errors the app has run into'],
     ['backup', 'Backup and restore', 'Save or restore your library and settings'],
     ['set-data', 'Data and reset', ''],
     ['help', 'Help', 'How to use the app, step by step'],
@@ -301,7 +302,7 @@ PAGES.about = async () => {
         title: 'Check for updates', click: async () => {
           const r = await window.fh.checkUpdate();
           if (!r.ok) return toast(r.error);
-          if (newer(r.tag, info.version)) { if (await ask('Version ' + r.tag + ' is available', 'Download it here and install it now? The app restarts when it is done.', 'Update now')) startUpdate(r); } else toast('You have the latest version');
+          if (newer(r.tag, info.version)) showUpdate(r, info.version); else toast('You have the latest version');
         }
       }),
       line({ title: 'Terms and conditions', click: () => go('terms') }),
@@ -362,6 +363,17 @@ New versions are published on the project page and the app can tell you when one
 9. Contact
 Project page: github.com/FountainPDL/fh
 `;
+PAGES.errorlog = async () => {
+  const text = await window.fh.errlog.get();
+  const box = h('<div class="panel" style="padding:14px 18px;white-space:pre-wrap;font-family:Consolas,monospace;font-size:12px;line-height:1.5;max-width:980px;max-height:62vh;overflow:auto;user-select:text"></div>');
+  box.textContent = text || 'No errors have been recorded.';
+  setTimeout(() => { box.scrollTop = box.scrollHeight; }, 0);
+  const bar = h('<div style="display:flex;gap:10px;margin:0 0 14px"></div>');
+  const btn = (label, fn) => { const b = h('<button class="btn">' + esc(label) + '</button>'); b.onclick = fn; bar.appendChild(b); };
+  btn('Copy', async () => { if (!text) return toast('Nothing to copy'); try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { toast('Could not copy'); } });
+  btn('Clear', async () => { if (!text) return; if (await ask('Clear the error log?', 'The recorded errors are removed.', 'Clear')) { await window.fh.errlog.clear(); go('errorlog', {}, { replace: true }); } });
+  return page('Error log', bar, box);
+};
 PAGES.terms = async () => page('Terms and conditions', h('<div class="panel" style="padding:18px 22px;white-space:pre-wrap;line-height:1.6;max-width:880px">' + esc(TERMS_TEXT.replace(/^TERMS AND CONDITIONS\n\n/, '')) + '</div>'));
 PAGES.help = async () => {
   const w = page('Help', h('<div class="small" style="margin:-8px 0 14px">Click a question to open the answer.</div>'));

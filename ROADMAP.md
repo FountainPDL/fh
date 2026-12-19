@@ -193,6 +193,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - "Keep the original after converting" (default on): the file as downloaded stays beside the new one as "name.original.ext" (not listed anywhere). Settings > Delete kept originals frees the space.
 - Downloads of 18+ titles (negative ids) always go to the private library's Downloaded page, and are left out of the normal Downloaded list, storage and stats, even before the title is moved to the private library.
 
+### Phase 6a: Update flow, Windows fixes, smoother seeking (1.68)
+- Update popup (Android and Windows): first shows "Download"; pressing it turns the button into a progress bar, then "Install" once the file is ready. Cancel while downloading.
+- Windows: Cloudflare check window rebuilt (one window per site, auto-retry on load failure, Reload/Cancel menu, cool-down after Cancel). Error log page added under More. Player: skip intro/outro text fits its button; player menu is paged inside the card (Speed, Quality, Audio, Picture size, Subtitles, More).
+- Android player: seeks land on the nearest clean picture (CLOSEST_SYNC) so video no longer freezes after a seek on unconverted files.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
