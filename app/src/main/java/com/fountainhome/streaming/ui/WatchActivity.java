@@ -68,7 +68,7 @@ public class WatchActivity extends BaseActivity {
             if(rel!=null)showNotReleased(rel);
             else try{setupMovieRow(ci);}catch(Throwable t){android.util.Log.w("Watch","movie row",t);}
         }
-        if("tv".equals(type)){b.tvSection.setVisibility(View.VISIBLE);setupSeasons(WatchViewModel.releasedSeasons(ci));vm.loadSeason(tmdbId,selSeason);b.epSearchBar.setVisibility(View.VISIBLE);b.epSearchBar.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int t){}public void onTextChanged(CharSequence s,int a,int b,int c){filterEps(s.toString());}public void afterTextChanged(Editable s){}});}
+        if("tv".equals(type)){b.tvSection.setVisibility(View.VISIBLE);setupSeasons(WatchViewModel.releasedSeasons(ci));vm.loadSeason(tmdbId,selSeason);b.epSearchBar.setVisibility(View.VISIBLE);if(!searchWired&&(searchWired=true))b.epSearchBar.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int t){}public void onTextChanged(CharSequence s,int a,int b,int c){filterEps(s.toString());}public void afterTextChanged(Editable s){}});}
         String[]srcs={"VidSrc","VidLink","VidCore","VidRock","VIDEASY","VidFast","VidKing","111Movies","Peachify","SuperFlix","VidNest","2Embed","AutoEmbed","SuperEmbed VIP","SuperEmbed"};
         ArrayAdapter<String>sa=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,srcs);sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);b.sourceSpinner.setAdapter(sa);
         String pref=AppPreferences.getSource(this);for(int i=0;i<srcs.length;i++)if(srcs[i].equals(pref)){b.sourceSpinner.setSelection(i);break;}
@@ -117,21 +117,28 @@ public class WatchActivity extends BaseActivity {
     private void updateStatusBadge(ContentItem ci){String status=AppPreferences.getItemStatus(this,ci.id,ci.mediaType);b.statusBtn.setText(ThemeManager.statusLabel(status));b.statusBtn.setTextColor(ThemeManager.statusColor(this,status));}
     private void setupSeasons(final List<Integer> nums){b.seasonButtonsContainer.removeAllViews();int ac=AppPreferences.getAccentColor(this);if(!nums.contains(selSeason))selSeason=nums.get(0);for(final int sn:nums){TextView btn=new TextView(this);btn.setText("S"+sn);btn.setPadding(28,14,28,14);btn.setTextColor(sn==selSeason?ac:ThemeManager.color(this, R.attr.fhTextDim));btn.setTextSize(13);btn.setOnClickListener(v->{selSeason=sn;selEpisode=1;vm.loadSeason(tmdbId,sn);setupSeasons(nums);});b.seasonButtonsContainer.addView(btn);}
         b.seasonButtonsContainer.addView(com.fountainhome.streaming.download.DownloadAll.button(this,ac,v->{List<Integer> all=new ArrayList<>();for(Models.Episode e:eps)all.add(e.episode_number);if(all.isEmpty()){Toast.makeText(this,"Episodes are still loading",Toast.LENGTH_SHORT).show();return;}com.fountainhome.streaming.download.DownloadAll.ask(this,item,selSeason,all);}));}
-    private void populateEps(List<Models.Episode>list){EpisodeAdapter a=new EpisodeAdapter(list,(ep,num)->{selEpisode=num;openPlayer(item);},(ep,num)->startDownload(item,selSeason,num),tmdbId,type,selSeason,this).setOnChanged(this::refreshTracking);b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));b.episodeListRv.setAdapter(a);refreshTracking();}
+    private void populateEps(List<Models.Episode>list){EpisodeAdapter a=new EpisodeAdapter(list,(ep,num)->{selEpisode=num;openPlayer(item);},(ep,num)->startDownload(item,selSeason,num),tmdbId,type,selSeason,this).setOnChanged(this::refreshTracking).setLimit(30);b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));b.episodeListRv.setAdapter(a);a.attachMore(b.episodeListRv).loadDownloads();refreshTracking();}
     private final com.fountainhome.streaming.ui.Countdown countdown=new com.fountainhome.streaming.ui.Countdown();
-    @Override protected void onResume(){super.onResume();refreshTracking();if(b.episodeListRv.getAdapter()!=null)b.episodeListRv.getAdapter().notifyDataSetChanged();}
+    @Override protected void onResume(){super.onResume();refreshTracking();if(b.episodeListRv.getAdapter() instanceof EpisodeAdapter)((EpisodeAdapter)b.episodeListRv.getAdapter()).loadDownloads();}
     @Override protected void onDestroy(){countdown.stop();super.onDestroy();}
     /** Watched / watching / not watched for the season on screen. */
+    private int trackGen=0;
+    private boolean searchWired=false;
     private void refreshTracking(){
         if(!"tv".equals(type)&&item!=null&&futureRelease(item.releaseDate)!=null)return;   // keeps the "Releases …" line
         if(!"tv".equals(type)||eps==null||eps.isEmpty()){b.trackText.setVisibility(View.GONE);return;}
-        java.util.Set<String> prog=WatchProgress.inProgress(this,tmdbId,type);
-        int w=0,g=0,n=0;
-        for(Models.Episode e:eps){int num=e.episode_number;
-            if(com.fountainhome.streaming.service.EpisodeTracker.isWatched(this,tmdbId,type,selSeason,num))w++;
-            else if(prog.contains(selSeason+":"+num))g++;else n++;}
-        b.trackText.setText("Season "+selSeason+":  Watched "+w+"  \u00B7  Watching "+g+"  \u00B7  Not watched "+n);
-        b.trackText.setVisibility(View.VISIBLE);
+        final int gen=++trackGen;
+        final List<Models.Episode> snap=new ArrayList<>(eps);
+        final int season=selSeason,id=tmdbId;final String t=type;final android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            java.util.Set<String> prog=WatchProgress.inProgress(app,id,t);
+            int w=0,g=0,n=0;
+            for(Models.Episode e:snap){int num=e.episode_number;
+                if(com.fountainhome.streaming.service.EpisodeTracker.isWatched(app,id,t,season,num))w++;
+                else if(prog.contains(season+":"+num))g++;else n++;}
+            final String text="Season "+season+":  Watched "+w+"  \u00B7  Watching "+g+"  \u00B7  Not watched "+n;
+            runOnUiThread(()->{if(isDestroyed()||gen!=trackGen)return;b.trackText.setText(text);b.trackText.setVisibility(View.VISIBLE);});
+        },"fh-track").start();
     }
     private void loadNextEpisode(){
         new Thread(()->{try{

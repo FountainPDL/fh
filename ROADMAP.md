@@ -165,6 +165,12 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Player windows used for MegaPlay-type servers (Anikoto, AnimeFlixer) now open with the source site as referer, since those players refuse to start without it. Unverified from here.
 - Crash screen: when the app is closed by the system with no Java trace (memory, native crash), Android 11+ now gives a reason and the screen shows it on the next launch.
 
+### Phase 5v: Series page rebuild, verification window rebuild (1.63)
+- The series freeze was an ANR: the episode list built every episode at once, and each row asked the database on the main thread. The list now loads 30 episodes at a time ("Show more"), downloads are looked up once in the background, tracking counts are computed in the background, and the episode search is wired once. Same list on the anime page.
+- Anime page: the subbed/dubbed count is ignored when it does not match the episodes on screen (it showed 52 for an 11-episode show from a wrong earlier match); it is cleared and re-checked after the real list loads.
+- Verification window (AnimePahe): requests blocked together now share one window; a request that began before the last pass is just repeated; a cancel is respected for 90 seconds; a site that still refuses the app's own requests is read through a hidden browser. The page uses the plain browser identity (the WebView marker caused the loading loop), shows a progress bar, has Reload, and closes when the site's pass cookie appears.
+- Video helper: at most 4 requests at once, and failing or busy answers are tried again (the stream stopped with a bad HTTP status after a few seconds).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

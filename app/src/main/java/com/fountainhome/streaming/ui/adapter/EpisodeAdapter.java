@@ -22,6 +22,47 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
     private final int season;
     private final Context ctx;
     private Runnable onChanged;
+    /** Episode numbers that are downloaded; filled in the background so binding a row never touches the database. */
+    private volatile java.util.Set<Integer> downloadedSet = new java.util.HashSet<>();
+    private int limit = Integer.MAX_VALUE;
+    private Runnable moreChanged;
+
+    /** Show only the first n episodes (the rest appear with "Show more"); long seasons used to be built all at once. */
+    public EpisodeAdapter setLimit(int n) { this.limit = n; return this; }
+
+    /** Looks up which episodes are downloaded off the main thread, then refreshes the rows. */
+    public EpisodeAdapter loadDownloads() {
+        final android.content.Context app = ctx.getApplicationContext();
+        new Thread(() -> {
+            final java.util.Set<Integer> s = DownloadManager2.downloadedSet(app, tmdbId, type, season);
+            if (ctx instanceof android.app.Activity) ((android.app.Activity) ctx).runOnUiThread(() -> { downloadedSet = s; notifyDataSetChanged(); });
+        }, "fh-ep-dl").start();
+        return this;
+    }
+
+    /** Adds a "Show more episodes" button under the list. */
+    public EpisodeAdapter attachMore(final RecyclerView rv) {
+        final ViewGroup parent = (ViewGroup) rv.getParent();
+        View old = parent.findViewWithTag("ep_more");
+        if (old != null) parent.removeView(old);
+        final TextView more = new TextView(ctx);
+        more.setTag("ep_more");
+        more.setGravity(Gravity.CENTER);
+        more.setTextSize(14);
+        more.setTextColor(com.fountainhome.streaming.ui.theme.ThemeManager.color(ctx, R.attr.fhAccent));
+        more.setPadding(0, 28, 0, 28);
+        more.setOnClickListener(v -> { limit += 40; notifyDataSetChanged(); updateMore(more); });
+        parent.addView(more, parent.indexOfChild(rv) + 1, new ViewGroup.LayoutParams(-1, -2));
+        moreChanged = () -> updateMore(more);
+        updateMore(more);
+        return this;
+    }
+
+    private void updateMore(TextView more) {
+        int left = eps.size() - Math.min(limit, eps.size());
+        more.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
+        more.setText("Show more episodes (" + left + " left)");
+    }
     public EpisodeAdapter setOnChanged(Runnable r) { this.onChanged = r; return this; }
 
     public EpisodeAdapter(List<Models.Episode> eps, OnEpClick l, int tmdbId, String type, int season, Context ctx) {
@@ -47,7 +88,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         if (ep.runtime > 0) { h.duration.setText(ep.runtime + "m"); h.duration.setVisibility(View.VISIBLE); }
         Glide.with(ctx).load(OfflineStore.image(ctx, ep.still_path, "w300"))
             .placeholder(android.R.color.darker_gray).into(h.thumb);
-        boolean downloaded = DownloadManager2.isDownloaded(ctx, tmdbId, type, season, num);
+        boolean downloaded = downloadedSet.contains(num);
         h.dlIcon.setImageResource(downloaded ? R.drawable.ic_check : R.drawable.ic_download);
         h.dlIcon.setBackgroundResource(downloaded ? R.drawable.bg_dl_done : R.drawable.bg_dl_idle);
         h.dlIcon.setColorFilter(com.fountainhome.streaming.ui.theme.ThemeManager.color(ctx, downloaded ? R.attr.fhOnAccent : R.attr.fhAccent));
@@ -69,7 +110,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         h.dlIcon.setVisibility(dl != null ? View.VISIBLE : View.GONE);
         h.dlIcon.setOnClickListener(v -> {
             if (dl == null) return;
-            if (DownloadManager2.isDownloaded(ctx, tmdbId, type, season, num)) {
+            if (downloadedSet.contains(num)) {
                 DownloadItem got = DownloadManager2.completed(ctx, tmdbId, type, season, num);
                 if (got != null) com.fountainhome.streaming.download.ExternalPlayers.play(ctx, got);
                 return;
@@ -93,7 +134,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
             if (w == subAt && dl != null) { com.fountainhome.streaming.ui.SubtitleDialog.show(ctx, dl); return; }
             if (w == delAt && dl != null) {
                 new androidx.appcompat.app.AlertDialog.Builder(ctx).setMessage("Delete the downloaded file?")
-                    .setPositiveButton("Delete", (x, y) -> { DownloadManager2.delete(ctx.getApplicationContext(), dl); notifyDataSetChanged(); })
+                    .setPositiveButton("Delete", (x, y) -> { DownloadManager2.delete(ctx.getApplicationContext(), dl); loadDownloads(); })
                     .setNegativeButton("Cancel", null).show();
                 return;
             }
@@ -104,7 +145,7 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
             if (onChanged != null) onChanged.run();
         }).show();
     }
-    @Override public int getItemCount() { return eps.size(); }
+    @Override public int getItemCount() { return Math.min(limit, eps.size()); }
     static class VH extends RecyclerView.ViewHolder {
         TextView num, title, overview, duration;
         ImageView thumb, dlIcon;

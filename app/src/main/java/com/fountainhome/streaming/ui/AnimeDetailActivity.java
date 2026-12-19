@@ -169,15 +169,16 @@ public class AnimeDetailActivity extends BaseActivity {
 
     private final com.fountainhome.streaming.ui.Countdown countdown = new com.fountainhome.streaming.ui.Countdown();
 
-    @Override protected void onResume() { super.onResume(); refreshTracking(); if (adapter != null) adapter.notifyDataSetChanged(); }
+    @Override protected void onResume() { super.onResume(); refreshTracking(); if (adapter != null) adapter.loadDownloads(); }
     @Override protected void onDestroy() { countdown.stop(); stopCount.set(true); super.onDestroy(); }
 
     private void refreshTracking() {
-        com.fountainhome.streaming.service.EpisodeTracker.Summary sm =
-            com.fountainhome.streaming.service.EpisodeTracker.summary(this, anilistId, "anime", totalEpisodes);
-        String t = sm.text();
-        b.trackText.setText(t);
-        b.trackText.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+        final android.content.Context app = getApplicationContext();
+        final int total = totalEpisodes, id = anilistId;
+        new Thread(() -> {
+            final String t = com.fountainhome.streaming.service.EpisodeTracker.summary(app, id, "anime", total).text();
+            runOnUiThread(() -> { if (isDestroyed()) return; b.trackText.setText(t); b.trackText.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE); });
+        }, "fh-track").start();
     }
 
     /** "Episode 12 in 2d 4h 13m 05s" for airing shows. */
@@ -199,7 +200,7 @@ public class AnimeDetailActivity extends BaseActivity {
     private void loadLanguageCounts() {
         if (anilistId <= 0 || getIntent().getBooleanExtra("offline", false)) return;
         int[] c = AnimeLookup.cachedCount(getApplicationContext(), anilistId);
-        if (c != null) { showCounts(c[0], c[1], c[2], c[2], true); return; }
+        if (c != null && (totalEpisodes <= 0 || c[2] == totalEpisodes)) { showCounts(Math.min(c[0], c[2]), Math.min(c[1], c[2]), c[2], c[2], true); return; }
         b.subdubText.setText("Subbed / dubbed episodes \u2014 tap to check");
         b.subdubText.setVisibility(View.VISIBLE);
         b.subdubText.setOnClickListener(v -> startCount());
@@ -283,6 +284,8 @@ public class AnimeDetailActivity extends BaseActivity {
                 runOnUiThread(() -> {
                     if (isDestroyed() || n <= 0 || n == totalEpisodes) return;
                     totalEpisodes = n; item.episodeCount = n;
+                    getSharedPreferences("fh_subdub", MODE_PRIVATE).edit().remove("c" + anilistId).apply();
+                    loadLanguageCounts();
                     eps.clear(); shown.clear();
                     for (int k = 1; k <= n; k++) {
                         eps.add(newEpisode(k));
@@ -446,6 +449,7 @@ public class AnimeDetailActivity extends BaseActivity {
         b.episodeListRv.setLayoutManager(new LinearLayoutManager(this));
         b.episodeListRv.setNestedScrollingEnabled(false);
         b.episodeListRv.setAdapter(adapter);
+        adapter.setLimit(30).attachMore(b.episodeListRv).loadDownloads();
     }
 
     private void filter(String q) {

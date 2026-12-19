@@ -34,6 +34,18 @@ public class DownloadManager2 {
         return d != null && DownloadItem.COMPLETED.equals(d.status) && d.localPath != null && new File(d.localPath).isFile();
     }
 
+    /** Episode numbers of one season that are fully downloaded: one query for the whole list instead of one per row. Blocking. */
+    public static java.util.Set<Integer> downloadedSet(Context c, int tmdbId, String type, int season) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        try {
+            for (DownloadItem d : AppDatabase.get(c).downloadDao().getCompletedNow()) {
+                if (d.tmdbId != tmdbId || !type.equals(d.type) || d.season != norm(type, season)) continue;
+                if (d.localPath != null && new File(d.localPath).isFile()) out.add(d.episode);
+            }
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
     /** Bytes written so far for a running download (partial and joined files in its folder), or 0. */
     public static long partialBytes(Context c, DownloadItem d) {
         try {

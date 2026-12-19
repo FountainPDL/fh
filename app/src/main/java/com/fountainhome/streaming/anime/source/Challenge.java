@@ -66,22 +66,45 @@ public final class Challenge {
         catch (Exception e) { return null; }
     }
 
-    /** Opens the check and waits (up to 4 minutes) until it is passed. */
-    public static void solve(Context c, String url) throws IOException {
+    /** One open check that every waiting request shares. */
+    private static final class Check {
+        final CountDownLatch done = new CountDownLatch(1);
+        volatile boolean ok;
+    }
+
+    private static final Object LOCK = new Object();
+    private static Check active;                                              // the check that is on screen right now, if any
+    private static final java.util.Map<String, Long> PASSED = new java.util.concurrent.ConcurrentHashMap<>();   // host -> when it was last passed
+    private static volatile long cancelledAt;
+
+    /**
+     * Asks for the check and waits (up to 4 minutes). since = when the request that got blocked began:
+     * if the site was passed after that, the request just needs to be repeated, so no new window opens.
+     * Many requests can be blocked at once; they all wait for the same window.
+     */
+    public static void solve(Context c, String url, long since) throws IOException {
         if (c == null) throw new IOException("Not ready");
         if (Looper.myLooper() == Looper.getMainLooper()) throw new IOException("Check requested on the main thread");
-        synchronized (ONE_AT_A_TIME) {
-            waiting = new CountDownLatch(1);
-            passed = false;
-            Intent i = new Intent(c, ChallengeActivity.class).putExtra("url", AnimeNet.origin(url) + "/").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        String h = host(url);
+        final Check mine;
+        boolean opener = false;
+        synchronized (LOCK) {
+            Long p = h == null ? null : PASSED.get(h);
+            if (p != null && p >= since) return;
+            if (System.currentTimeMillis() - cancelledAt < 90_000L) throw new IOException("The verification was cancelled");
+            if (active == null) { active = new Check(); opener = true; }
+            mine = active;
+        }
+        if (opener) {
+            Intent i = new Intent(c, ChallengeActivity.class).putExtra("url", AnimeNet.origin(url) + "/")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             try { c.startActivity(i); } catch (Exception ignored) { /* the notification below still lets the person open it */ }
             notifyPerson(c, i);
-            boolean finished;
-            try { finished = waiting.await(4, TimeUnit.MINUTES); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
-            cancelNotice(c);
-            if (!finished || !passed) throw new IOException("The verification was not completed");
         }
+        boolean finished;
+        try { finished = mine.done.await(4, TimeUnit.MINUTES); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
+        if (!finished || !mine.ok) throw new IOException("The verification was not completed");
     }
 
     /** Called by the check page when it is done (true) or closed early (false). */
@@ -90,13 +113,81 @@ public final class Challenge {
             SharedPreferences p = prefs(c);
             Set<String> hosts = new HashSet<>(p.getStringSet("hosts", new HashSet<String>()));
             String h = host(url);
-            if (h != null) hosts.add(h);
+            if (h != null) { hosts.add(h); PASSED.put(h, System.currentTimeMillis()); }
             p.edit().putStringSet("hosts", hosts).putString("ua", ua).apply();
             try { CookieManager.getInstance().flush(); } catch (Exception ignored) { }
+        } else cancelledAt = System.currentTimeMillis();
+        Check ch;
+        synchronized (LOCK) { ch = active; active = null; }
+        if (ch != null) { ch.ok = ok; ch.done.countDown(); }
+        cancelNotice(c);
+    }
+
+    // ------------------------------------------------------------ fetching through the browser
+
+    private static final java.util.concurrent.Semaphore BROWSER = new java.util.concurrent.Semaphore(2);
+
+    /**
+     * For a site that keeps refusing the app's own requests even after the check: load the address in a hidden browser
+     * (which the site already trusts) and read the page text back. Blocking; GET only.
+     */
+    public static String fetchViaBrowser(final Context c, final String url, final java.util.Map<String, String> headers) throws IOException {
+        if (c == null) throw new IOException("Not ready");
+        final android.os.Handler main = new android.os.Handler(Looper.getMainLooper());
+        final String[] out = new String[1];
+        final CountDownLatch done = new CountDownLatch(1);
+        try { if (!BROWSER.tryAcquire(60, TimeUnit.SECONDS)) throw new IOException("Browser busy"); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
+        final android.webkit.WebView[] holder = new android.webkit.WebView[1];
+        try {
+            main.post(new Runnable() {
+                @android.annotation.SuppressLint("SetJavaScriptEnabled")
+                @Override public void run() {
+                    try {
+                        final android.webkit.WebView w = new android.webkit.WebView(c.getApplicationContext());
+                        holder[0] = w;
+                        android.webkit.WebSettings s = w.getSettings();
+                        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
+                        s.setUserAgentString(userAgentFor(c, url, cleanUa(s.getUserAgentString())));
+                        CookieManager.getInstance().setAcceptCookie(true);
+                        w.setWebViewClient(new android.webkit.WebViewClient());
+                        java.util.Map<String, String> h = new java.util.HashMap<>();
+                        if (headers != null && headers.get("Referer") != null) h.put("Referer", headers.get("Referer"));
+                        w.loadUrl(url, h);
+                        final long t0 = System.currentTimeMillis();
+                        main.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                if (out[0] != null || holder[0] == null) return;
+                                if (System.currentTimeMillis() - t0 > 30000L) { done.countDown(); return; }
+                                w.evaluateJavascript("(function(){var t=(document.title||'').toLowerCase(), b=document.body?document.body.innerText:'';"
+                                    + "if(!document.body||t.indexOf('just a moment')>=0||t.indexOf('attention required')>=0||b.indexOf('Checking your browser')>=0)return null;"
+                                    + "var pre=document.body.children.length==1&&document.body.firstElementChild.tagName=='PRE';"
+                                    + "return pre?document.body.innerText:document.documentElement.outerHTML;})()", new android.webkit.ValueCallback<String>() {
+                                    @Override public void onReceiveValue(String v) {
+                                        if (v != null && !"null".equals(v) && v.length() > 4 && w.getProgress() >= 100) {
+                                            try { out[0] = new com.google.gson.Gson().fromJson(v, String.class); } catch (Exception e) { out[0] = null; }
+                                            if (out[0] != null) { done.countDown(); return; }
+                                        }
+                                    }
+                                });
+                                main.postDelayed(this, 800);
+                            }
+                        }, 1200);
+                    } catch (Throwable t) { done.countDown(); }
+                }
+            });
+            try { done.await(40, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        } finally {
+            main.post(new Runnable() { @Override public void run() { try { if (holder[0] != null) { holder[0].stopLoading(); holder[0].destroy(); holder[0] = null; } } catch (Throwable ignored) { } } });
+            BROWSER.release();
         }
-        passed = ok;
-        CountDownLatch l = waiting;
-        if (l != null) l.countDown();
+        if (out[0] == null) throw new IOException("The site did not answer in the browser either");
+        return out[0];
+    }
+
+    /** The WebView identity without the "wv" marker that makes sites treat it as an embedded browser. */
+    static String cleanUa(String ua) {
+        return ua == null ? null : ua.replace("; wv", "").replace("Version/4.0 ", "");
     }
 
     private static void notifyPerson(Context c, Intent open) {

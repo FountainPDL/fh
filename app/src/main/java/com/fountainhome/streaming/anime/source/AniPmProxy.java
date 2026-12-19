@@ -81,6 +81,26 @@ public final class AniPmProxy {
         return rb;
     }
 
+    /** At most 4 requests to the sites at once (video hosts refuse a player that opens many), and a busy or failing answer is tried again. */
+    private final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(4);
+
+    private Response send(Request.Builder rb) throws IOException {
+        try { slots.acquire(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
+        try {
+            IOException last = null;
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    Response r = http.newCall(rb.build()).execute();
+                    int c = r.code();
+                    if ((c == 429 || c >= 500) && attempt < 2) { r.close(); Thread.sleep(400L * (attempt + 1)); continue; }
+                    return r;
+                } catch (IOException e) { last = e; try { Thread.sleep(300L * (attempt + 1)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; } }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+            }
+            throw last != null ? last : new IOException("No answer");
+        } finally { slots.release(); }
+    }
+
     private static void reply(OutputStream out, int code, String type, byte[] body) throws IOException {
         String head = "HTTP/1.1 " + code + " " + (code == 200 ? "OK" : "Error") + "\r\nContent-Type: " + type
             + "\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n";
@@ -109,7 +129,7 @@ public final class AniPmProxy {
 
             Request.Builder rb = upstream(url, ref, org);
             if (range != null) rb.header("Range", range);
-            try (Response r = http.newCall(rb.build()).execute()) {
+            try (Response r = send(rb)) {
                 if (!r.isSuccessful() && r.code() != 206) { reply(out, r.code(), "text/plain", ("Upstream " + r.code()).getBytes()); return; }
                 String type = r.header("Content-Type", "");
                 boolean manifest = URI.create(url).getPath().toLowerCase().endsWith(".m3u8") || type.toLowerCase().contains("mpegurl");
@@ -172,7 +192,7 @@ public final class AniPmProxy {
     }
 
     private String fetch(String url, String ref, String org) throws IOException {
-        try (Response r = http.newCall(upstream(url, ref, org).build()).execute()) {
+        try (Response r = send(upstream(url, ref, org))) {
             if (!r.isSuccessful()) throw new IOException("Upstream " + r.code());
             return r.body() != null ? r.body().string() : "";
         }
