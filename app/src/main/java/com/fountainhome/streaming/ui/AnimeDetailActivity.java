@@ -274,13 +274,15 @@ public class AnimeDetailActivity extends BaseActivity {
     private void loadRealEpisodes() {
         final android.content.Context app = getApplicationContext();
         final AnimeLookup.Ref r = ref;
+        final int known = ref.episodes;
         new Thread(() -> {
             try {
                 AnimeLookup.Series sr = AnimeLookup.series(app, r);
                 int max = 0;
                 for (com.fountainhome.streaming.anime.source.AnimeSource.Ep e : sr.episodes) max = Math.max(max, (int) e.number);
                 max = Math.max(max, sr.episodes.size());
-                final int n = max;
+                // a site list more than twice as long as AniList's own count is a wrong match (joined seasons), not the show
+                final int n = known > 0 && max > known * 2 ? 0 : max;
                 runOnUiThread(() -> {
                     if (isDestroyed() || n <= 0 || n == totalEpisodes) return;
                     totalEpisodes = n; item.episodeCount = n;

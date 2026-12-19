@@ -57,7 +57,7 @@ public final class AnimeLookup {
         }
     }
 
-    public static final String[] SITE_NAMES = {"Auto", "AniPM", "Anikoto", "AnimeFlixer", "AnimePahe", "AnimeParadise", "AnimeStream"};
+    public static final String[] SITE_NAMES = {"Auto", "AnimePahe", "AniPM", "Anikoto", "AnimeFlixer", "AnimeParadise", "AnimeStream"};
 
     private static final List<AnimeSource> ALL = Arrays.asList(
         new AnimePaheSource(), new AniPmSource(), new AnikotoSource(), new AnimeFlixerSource(),
@@ -76,7 +76,8 @@ public final class AnimeLookup {
         String pref = AppPreferences.getAnimeSite(c);
         List<AnimeSource> out = new ArrayList<>();
         for (AnimeSource s : ALL) if (!s.adult() && s.name().equalsIgnoreCase(pref)) out.add(s);
-        for (AnimeSource s : ALL) if (!s.adult() && !out.contains(s)) out.add(s);
+        // AnimeStream lists a different series (or all seasons joined) too often: it is only used when picked by hand
+        for (AnimeSource s : ALL) if (!s.adult() && !out.contains(s) && !"animestream".equals(s.id())) out.add(s);
         return out;
     }
 
@@ -163,7 +164,8 @@ public final class AnimeLookup {
             }
             if (best != null && best.score >= 0.6) hits.add(best);
         }
-        java.util.Collections.sort(hits, (a, b) -> Double.compare(b.score, a.score));
+        // a clearly good match on an earlier site (the chosen one first) beats a slightly better score on a later one
+        java.util.Collections.sort(hits, (a, b) -> Integer.compare(b.score >= 0.85 ? 1 : 0, a.score >= 0.85 ? 1 : 0));
         return hits;
     }
 

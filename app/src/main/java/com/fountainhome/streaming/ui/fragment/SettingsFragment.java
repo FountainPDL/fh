@@ -313,6 +313,8 @@ public class SettingsFragment extends Fragment {
             LibraryManager.clearList(ctx(), LibraryManager.WATCHLIST);
             toast("Cleared");
         }));
+        action("Error log", "Crashes and errors the app has run into, to copy or send", false,
+            () -> startActivity(new android.content.Intent(ctx(), com.fountainhome.streaming.ui.ErrorLogActivity.class)));
         action("Reset all settings", "Puts every option back to its default", true, () -> confirm("Reset all settings?", () -> {
             AppPreferences.clearAll(ctx());
             ThemeManager.applyNightMode(ctx());

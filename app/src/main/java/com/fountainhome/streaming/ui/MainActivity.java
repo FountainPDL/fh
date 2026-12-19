@@ -16,21 +16,12 @@ public class MainActivity extends BaseActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.Theme_FountainHome);
         super.onCreate(savedInstanceState);
-        String prev=CrashLogger.read(this);
-        if(prev.equals("No crash log yet.")){String ex=CrashLogger.exitInfo(this);if(ex!=null)prev=ex;}
-        if(!prev.equals("No crash log yet.")){
-            ScrollView sv=new ScrollView(this);
-            LinearLayout ll=new LinearLayout(this);ll.setOrientation(LinearLayout.VERTICAL);ll.setBackgroundColor(ThemeManager.color(this, R.attr.fhBg));
-            Button btn=new Button(this);btn.setText("DISMISS - OPEN APP");
-            btn.setOnClickListener(v->{try{new java.io.File(getExternalFilesDir(null),"crash_log.txt").delete();}catch(Exception ignored){}launch(savedInstanceState);sv.setVisibility(View.GONE);});
-            ll.addView(btn);
-            TextView tv=new TextView(this);tv.setPadding(24,16,24,24);tv.setTextSize(10);tv.setTextColor(ThemeManager.color(this, R.attr.fhDanger));tv.setText(prev);
-            ll.addView(tv);sv.addView(ll);setContentView(sv);return;
-        }
+        // what the last run left behind goes to Settings > Error log instead of a screen in the way at launch
+        new Thread(()->CrashLogger.collect(getApplicationContext()),"fh-errlog").start();
         launch(savedInstanceState);
     }
     private void launch(Bundle s){
-        try{setContentView(R.layout.activity_main);}catch(Throwable t){TextView tv=new TextView(this);tv.setText("Layout error: "+t.getMessage());tv.setTextColor(ThemeManager.color(this, R.attr.fhDanger));tv.setPadding(32,80,32,32);setContentView(tv);return;}
+        try{setContentView(R.layout.activity_main);}catch(Throwable t){CrashLogger.log(this,"main layout",t);TextView tv=new TextView(this);tv.setText("Layout error: "+t.getMessage());tv.setTextColor(ThemeManager.color(this, R.attr.fhDanger));tv.setPadding(32,80,32,32);setContentView(tv);return;}
         accentColor=AppPreferences.getAccentColor(this);
         try{com.fountainhome.streaming.service.UpdateWorker.schedule(this);}catch(Throwable ignored){}
         try{com.fountainhome.streaming.service.UpdateChecker.promptIfNew(this,getIntent()!=null&&getIntent().getBooleanExtra(com.fountainhome.streaming.service.UpdateWorker.EXTRA,false));}catch(Throwable ignored){}

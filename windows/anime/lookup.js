@@ -19,7 +19,7 @@ const HentaiMama = require('./sources/hentaimama');
 const HentaiPlay = require('./sources/hentaiplay');
 const XAnimePorn = require('./sources/xanimeporn');
 
-const SITE_NAMES = ['Auto', 'AniPM', 'Anikoto', 'AnimeFlixer', 'AnimePahe', 'AnimeParadise', 'AnimeStream'];
+const SITE_NAMES = ['Auto', 'AnimePahe', 'AniPM', 'Anikoto', 'AnimeFlixer', 'AnimeParadise', 'AnimeStream'];
 const ALL = [AnimePahe, AniPm, Anikoto, AnimeFlixer, AnimeParadise, UniqueStream, HentaiMama, HentaiPlay, XAnimePorn];
 const THREE_HOURS = 3 * 3600 * 1000;
 
@@ -35,7 +35,8 @@ const byId = (id) => ALL.find((s) => s.id === id) || null;
 function ordered(pref) {
   const normal = ALL.filter((s) => !s.adult);
   const first = normal.filter((s) => s.name.toLowerCase() === String(pref || '').toLowerCase());
-  return first.concat(normal.filter((s) => !first.includes(s)));
+  // AnimeStream lists a different series (or all seasons joined) too often: only used when picked by hand
+  return first.concat(normal.filter((s) => !first.includes(s) && s.id !== 'animestream'));
 }
 
 function queriesOf(ref) {
@@ -97,7 +98,8 @@ async function matches(pref, ref) {
     const h = await bestHit(s, ref);
     if (h) hits.push(h);
   }
-  hits.sort((a, b) => b.score - a.score);
+  // a clearly good match on an earlier site (the chosen one first) beats a slightly better score on a later one
+  hits.sort((a, b) => (b.score >= 0.85 ? 1 : 0) - (a.score >= 0.85 ? 1 : 0));
   return hits;
 }
 

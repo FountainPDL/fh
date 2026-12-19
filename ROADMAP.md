@@ -171,6 +171,12 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Verification window (AnimePahe): requests blocked together now share one window; a request that began before the last pass is just repeated; a cancel is respected for 90 seconds; a site that still refuses the app's own requests is read through a hidden browser. The page uses the plain browser identity (the WebView marker caused the loading loop), shows a progress bar, has Reload, and closes when the site's pass cookie appears.
 - Video helper: at most 4 requests at once, and failing or busy answers are tried again (the stream stopped with a bad HTTP status after a few seconds).
 
+### Phase 5w: Error log, AnimeStream out of Auto, AnimePahe first (1.64)
+- No error screen at launch any more. Crash reports and the system's reason for closing the app are moved into a log; Settings > Error log shows it (copy, send, clear).
+- AnimeStream is never used for episode lists, counts or streams unless it is the site picked by hand (it kept matching a different series or all seasons joined, e.g. 52 episodes for an 11-episode show). A site list more than twice AniList's own count is ignored as a wrong match.
+- A good match on the chosen site now wins over a slightly better score on another site.
+- AnimePahe is first under Auto in every site list (Android and Windows).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

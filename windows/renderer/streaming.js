@@ -2,7 +2,7 @@
 /* Which server plays what: default server, wrong-video memory, anime sites, and the source name shown to the user. */
 
 const DEFAULT_SERVERS = ['VidSrc', 'VidLink', 'VidCore', 'VidRock', 'VIDEASY', 'VidFast', 'VidKing', '111Movies', 'Peachify', 'SuperFlix', 'VidNest', '2Embed', 'AutoEmbed', 'SuperEmbed VIP', 'SuperEmbed'];
-let ANIME_SITES = ['Auto', 'AniPM', 'Anikoto', 'AnimeFlixer', 'AnimePahe', 'AnimeParadise', 'AnimeStream'];
+let ANIME_SITES = ['Auto', 'AnimePahe', 'AniPM', 'Anikoto', 'AnimeFlixer', 'AnimeParadise', 'AnimeStream'];
 (async () => { try { const l = await window.fh.anime.sites(); if (l && l.length) ANIME_SITES = l; } catch (e) { /* keep the built-in list */ } })();
 
 // ---- "wrong video" memory: servers that showed the wrong show for one title are skipped for it

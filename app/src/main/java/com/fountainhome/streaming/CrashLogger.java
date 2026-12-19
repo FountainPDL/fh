@@ -70,4 +70,70 @@ public class CrashLogger {
         } catch (Throwable ignored) { }
         return null;
     }
+
+    // ------------------------------------------------------------------ error log (Settings > Error log)
+
+    private static final Object LOG_LOCK = new Object();
+    private static final int LOG_MAX = 200_000;
+
+    private static File logFile(Context ctx) { return new File(ctx.getFilesDir(), "error_log.txt"); }
+
+    /** Adds one entry (newest last). Never throws. */
+    public static void append(Context ctx, String text) {
+        try {
+            synchronized (LOG_LOCK) {
+                File f = logFile(ctx);
+                String old = "";
+                if (f.isFile()) { try (java.io.InputStream in = new FileInputStream(f)) { old = new String(readAll(in), "UTF-8"); } }
+                String all = old + (old.isEmpty() ? "" : "\n") + text.trim() + "\n";
+                if (all.length() > LOG_MAX) { all = all.substring(all.length() - LOG_MAX); int nl = all.indexOf("\n=== "); if (nl > 0) all = all.substring(nl + 1); }
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(all.getBytes("UTF-8")); }
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192]; int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        return b.toByteArray();
+    }
+
+    /** A handled problem worth keeping for the Error log page. */
+    public static void log(Context ctx, String where, Throwable t) {
+        StringBuilder sb = new StringBuilder("=== ERROR " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()) + " (" + where + ") ===\n");
+        sb.append(t.toString()).append("\n");
+        int n = 0;
+        for (StackTraceElement e : t.getStackTrace()) { if (n++ >= 25) break; sb.append("  at ").append(e).append("\n"); }
+        append(ctx, sb.toString());
+    }
+
+    /**
+     * Moves what the last run left behind (a Java crash report, or the system's reason for closing the app) into the
+     * error log. Runs quietly at launch: nothing is shown on the way in.
+     */
+    public static void collect(Context ctx) {
+        try {
+            File f = new File(ctx.getExternalFilesDir(null), "crash_log.txt");
+            if (f.isFile()) {
+                String t = read(ctx);
+                if (t != null && !t.startsWith("Error:") && !t.startsWith("No crash log")) {
+                    append(ctx, t.replaceFirst("=== CRASH ", "=== CRASH " + new SimpleDateFormat("yyyy-MM-dd ", Locale.US).format(new Date(f.lastModified()))));
+                }
+                f.delete();
+            }
+            String ex = exitInfo(ctx);
+            if (ex != null) append(ctx, ex);
+        } catch (Throwable ignored) { }
+    }
+
+    public static String readLog(Context ctx) {
+        try {
+            File f = logFile(ctx);
+            if (!f.isFile()) return "";
+            try (java.io.InputStream in = new FileInputStream(f)) { return new String(readAll(in), "UTF-8"); }
+        } catch (Throwable e) { return ""; }
+    }
+
+    public static void clearLog(Context ctx) { synchronized (LOG_LOCK) { logFile(ctx).delete(); } }
 }
