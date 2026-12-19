@@ -188,9 +188,9 @@ public final class AnimeLookup {
         File f = cacheFile(c, id);
         if (!f.isFile()) return null;
         try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
-            Series c = GSON.fromJson(r, new TypeToken<Series>() { }.getType());
-            if (c != null && c.episodes != null) renumber(c.episodes);      // lists saved before the renumbering existed
-            return c;
+            Series cached = GSON.fromJson(r, new TypeToken<Series>() { }.getType());
+            if (cached != null && cached.episodes != null) renumber(cached.episodes);      // lists saved before the renumbering existed
+            return cached;
         } catch (Exception e) { return null; }
     }
 
