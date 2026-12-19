@@ -112,7 +112,7 @@ public class StatsFragment extends Fragment {
         int files = 0; long bytes = 0;
         try {
             for (DownloadItem d : AppDatabase.get(c).downloadDao().getCompletedNow()) {
-                if (PrivateLibrary.isHidden(d.tmdbId, d.type)) continue;
+                if (PrivateLibrary.isPrivateDownload(d.tmdbId, d.type)) continue;
                 files++; bytes += d.totalBytes;
             }
         } catch (Throwable ignored) { }

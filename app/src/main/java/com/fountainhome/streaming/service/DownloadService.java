@@ -367,7 +367,7 @@ public class DownloadService extends Service {
         // Converting is only done for the kinds of video chosen in Settings; anything else stays exactly as downloaded.
         if (AppPreferences.convertsType(this, it.type) && Mp4Converter.canConvert(out)) {
             notifyProgress(id, label, "Converting to MP4\u2026", 0, false);
-            Mp4Converter.Result r = Mp4Converter.convert(out, pct -> notifyProgress(id, label, "Converting to MP4 " + pct + "%", pct, false), null);
+            Mp4Converter.Result r = Mp4Converter.convert(out, pct -> notifyProgress(id, label, "Converting to MP4 " + pct + "%", pct, false), null, AppPreferences.getKeepOriginal(this));
             if (r.ok()) out = r.file;
             else com.fountainhome.streaming.CrashLogger.append(this, "=== NOT CONVERTED " + label + " ===\n" + r.error);
         }

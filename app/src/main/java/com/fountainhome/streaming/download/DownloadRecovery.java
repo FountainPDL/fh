@@ -173,7 +173,7 @@ public final class DownloadRecovery {
 
     private static boolean isVideo(String n) {
         String l = n.toLowerCase(Locale.ROOT);
-        if (l.contains(".audio.") || l.contains(".part") || l.contains(".convert.")) return false;
+        if (l.contains(".audio.") || l.contains(".part") || l.contains(".convert.") || l.contains(".original.")) return false;
         return l.endsWith(".mp4") || l.endsWith(".mkv") || l.endsWith(".webm") || l.endsWith(".m4v") || l.endsWith(".ts") || l.endsWith(".mov");
     }
 

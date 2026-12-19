@@ -30,7 +30,7 @@ public final class Mp4Converter {
         public boolean ok() { return error == null; }
     }
 
-    private static final int BUF = 16 * 1024 * 1024;
+    private static final int BUF = 8 * 1024 * 1024;
 
     // ------------------------------------------------------------------ what can be converted
 
@@ -68,7 +68,7 @@ public final class Mp4Converter {
     // ------------------------------------------------------------------ entry points
 
     /** Converts one download (joining its separate sound file when it has one). The original is replaced only if every check passes. */
-    public static Result convert(File in, Progress p, AtomicBoolean cancel) {
+    public static Result convert(File in, Progress p, AtomicBoolean cancel, boolean keepOriginal) {
         if (!canConvert(in)) return new Result(in, "This file does not need converting");
         File side = DownloadManager2.audioSidecar(in);
         String name = in.getName();
@@ -78,22 +78,35 @@ public final class Mp4Converter {
         File tmp = new File(dir, stem + ".convert.part");
         String err;
         try { err = run(side == null ? new File[]{in} : new File[]{in, side}, tmp, p, cancel); }
-        catch (Throwable t) { err = "Conversion failed: " + t; }
+        catch (Throwable t) { err = "Conversion failed: " + describe(t); }
         if (err != null) { //noinspection ResultOfMethodCallIgnored
             tmp.delete(); return new Result(in, err); }
 
         File target = mp4 ? in : new File(dir, stem + ".mp4");
+        String ext = name.substring(name.lastIndexOf('.'));
+        // with "keep original" the file as downloaded stays beside the new one as "<name>.original.<ext>" (it is not listed anywhere)
+        File kept = new File(dir, stem + ".original" + ext);
         if (mp4) {
-            File bak = new File(dir, stem + ".convert.bak");
-            if (!in.renameTo(bak)) { tmp.delete(); return new Result(in, "Could not replace the file"); }
-            if (!tmp.renameTo(target)) { bak.renameTo(in); tmp.delete(); return new Result(in, "Could not replace the file"); }
-            bak.delete();
+            if (kept.exists()) kept.delete();
+            if (!in.renameTo(kept)) { tmp.delete(); return new Result(in, "Could not replace the file"); }
+            if (!tmp.renameTo(target)) { kept.renameTo(in); tmp.delete(); return new Result(in, "Could not replace the file"); }
+            if (!keepOriginal) kept.delete();
         } else {
             if (target.exists() && !target.delete()) { tmp.delete(); return new Result(in, "Could not replace the file"); }
             if (!tmp.renameTo(target)) { tmp.delete(); return new Result(in, "Could not save the converted file"); }
-            in.delete();
+            if (keepOriginal) {
+                if (kept.exists()) kept.delete();
+                if (!in.renameTo(kept)) in.delete();
+            } else in.delete();
         }
-        if (side != null) side.delete();
+        if (side != null) {
+            if (keepOriginal) {
+                String sn = side.getName();
+                File sk = new File(dir, stem + ".original" + sn.substring(stem.length()));
+                if (sk.exists()) sk.delete();
+                if (!side.renameTo(sk)) side.delete();
+            } else side.delete();
+        }
         return new Result(target, null);
     }
 
@@ -102,11 +115,19 @@ public final class Mp4Converter {
         File tmp = new File(out.getPath() + ".merge.part");
         String err;
         try { err = run(new File[]{video, audio}, tmp, p, cancel); }
-        catch (Throwable t) { err = "Joining sound and picture failed: " + t; }
+        catch (Throwable t) { err = "Joining sound and picture failed: " + describe(t); }
         if (err != null) { tmp.delete(); return err; }
         if (out.exists()) out.delete();
         if (!tmp.renameTo(out)) { tmp.delete(); return "Could not save the joined file"; }
         return null;
+    }
+
+    /** The exception and where it happened, so the Error log says exactly what went wrong. */
+    private static String describe(Throwable t) {
+        StringBuilder b = new StringBuilder(t.toString());
+        int n = 0;
+        for (StackTraceElement e : t.getStackTrace()) { if (n++ >= 6) break; b.append("\n  at ").append(e); }
+        return b.toString();
     }
 
     // ------------------------------------------------------------------ the copy
@@ -205,17 +226,17 @@ public final class Mp4Converter {
                     if (!p.video) {
                         w.sample(p.out, arr, 0, size, us, true);
                     } else {
-                        if (p.annexB < 0) {
-                            p.annexB = NalUtil.isAnnexB(arr, 0, size) ? 1 : 0;
-                            if (p.annexB == 0) p.lenSize = NalUtil.lengthSize(arr, 0, size);
-                        }
-                        if (p.annexB == 1) {
+                        // what the sample really is decides how it is copied; anything unrecognised stops the conversion
+                        // (a wrong guess would give a broken picture that still has the right number of frames)
+                        if (NalUtil.walks(arr, 0, size, 4)) {
+                            w.sample(p.out, arr, 0, size, us, flagSync || NalUtil.hasKeyPicture(arr, 0, size, 4));
+                        } else if (NalUtil.startsWithStartCode(arr, 0, size)) {
                             int[] r = NalUtil.toLengthPrefixed(arr, 0, size, conv);
                             if (r[0] > 0) w.sample(p.out, conv, 0, r[0], us, r[1] == 1 || flagSync);
-                        } else if (p.lenSize == 4) {
-                            w.sample(p.out, arr, 0, size, us, flagSync || NalUtil.hasKeyPicture(arr, 0, size, 4));
                         } else {
-                            int n = NalUtil.relength(arr, 0, size, p.lenSize, conv);
+                            int ls = NalUtil.lengthSize(arr, 0, size);
+                            if (ls == 4 || !NalUtil.walks(arr, 0, size, ls)) return "Not converted: the picture data of this video is in a form the converter does not recognise. The original was kept.";
+                            int n = NalUtil.relength(arr, 0, size, ls, conv);
                             if (n > 0) w.sample(p.out, conv, 0, n, us, flagSync || NalUtil.hasKeyPicture(conv, 0, n, 4));
                         }
                     }
@@ -233,8 +254,6 @@ public final class Mp4Converter {
             w.close();
             int[] counts = new int[picks.size()];
             for (Pick p : picks) counts[p.out] = w.sampleCount(p.out);
-            int videoSyncs = 0;
-            for (Pick p : picks) if (p.video) videoSyncs = w.syncCount(p.out);
             w = null;
             for (int i = 0; i < ex.length; i++) { ex[i].release(); ex[i] = null; }
             String bad = verify(out, counts, picks.size());

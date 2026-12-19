@@ -614,7 +614,7 @@ public class LibraryFragment extends Fragment {
             catch (Throwable t) { done = new ArrayList<>(); }
             final java.util.LinkedHashMap<String, List<com.fountainhome.streaming.download.DownloadItem>> groups = new java.util.LinkedHashMap<>();
             for (com.fountainhome.streaming.download.DownloadItem d : done) {
-                if (PrivateLibrary.isHidden(d.tmdbId, d.type) != priv) continue;
+                if (PrivateLibrary.isPrivateDownload(d.tmdbId, d.type) != priv) continue;
                 if (d.localPath == null || !new java.io.File(d.localPath).isFile()) continue;
                 String k = d.type + ":" + d.tmdbId;
                 List<com.fountainhome.streaming.download.DownloadItem> g = groups.get(k);

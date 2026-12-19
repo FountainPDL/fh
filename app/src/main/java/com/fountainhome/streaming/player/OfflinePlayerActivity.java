@@ -266,11 +266,12 @@ public class OfflinePlayerActivity extends BaseActivity {
             .setNegativeButton("Cancel", (x, w) -> cancel.set(true)).show();
         final DownloadItem target = item;
         new Thread(() -> {
-            Mp4Converter.Result r = Mp4Converter.convert(f, pct -> ui.post(() -> bar.setProgress(pct)), cancel);
+            Mp4Converter.Result r = Mp4Converter.convert(f, pct -> ui.post(() -> bar.setProgress(pct)), cancel, com.fountainhome.streaming.service.AppPreferences.getKeepOriginal(getApplicationContext()));
+            if (!r.ok()) com.fountainhome.streaming.CrashLogger.append(getApplicationContext(), "=== NOT CONVERTED " + f.getName() + " ===\n" + r.error);
             if (r.ok()) {
                 target.localPath = r.file.getAbsolutePath();
                 target.totalBytes = r.file.length();
-                try { AppDatabase.get(getApplicationContext()).downloadDao().update(target); } catch (Throwable ignored) { }
+                try { AppDatabase.get(getApplicationContext()).downloadDao().update(target); com.fountainhome.streaming.download.DownloadRecovery.recordDownload(target); } catch (Throwable ignored) { }
             }
             ui.post(() -> {
                 try { dlg.dismiss(); } catch (Throwable ignored) { }

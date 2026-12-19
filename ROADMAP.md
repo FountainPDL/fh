@@ -188,6 +188,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Update screen is now a full page: big title, version, styled release notes, Install and Not now buttons.
 - 18+ titles get the subbed/dubbed check. Season numbering is also fixed for lists cached before 1.65.
 
+### Phase 5z: Converter hardening, kept originals, private downloads (1.67)
+- Converter: each video sample is checked for what it really is (length-prefixed or start-code stream) instead of guessed from its first bytes; unrecognised data stops the conversion instead of producing a broken picture. Smaller buffers. A failure now logs the exception and where it happened in Settings > Error log.
+- "Keep the original after converting" (default on): the file as downloaded stays beside the new one as "name.original.ext" (not listed anywhere). Settings > Delete kept originals frees the space.
+- Downloads of 18+ titles (negative ids) always go to the private library's Downloaded page, and are left out of the normal Downloaded list, storage and stats, even before the title is moved to the private library.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

@@ -64,6 +64,9 @@ public final class PrivateLibrary {
         KEYS = k;
     }
 
+    /** 18+ sites give their titles a negative id: their downloads belong to the private library even before the title is moved there. */
+    public static boolean isPrivateDownload(int id, String type) { return isHidden(id, type) || ("anime".equals(type) && id < 0); }
+
     public static boolean isHidden(int id, String type) { return KEYS.contains(type + ":" + id); }
 
     /** The list without the hidden titles. */

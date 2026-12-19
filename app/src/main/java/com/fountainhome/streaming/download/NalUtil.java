@@ -112,4 +112,21 @@ final class NalUtil {
         }
         return w;
     }
+
+    /** True when the whole sample is one clean run of NAL units with ls-byte lengths (nothing left over, no zero length). */
+    static boolean walks(byte[] a, int off, int len, int ls) {
+        int p = off, end = off + len, count = 0;
+        while (p < end) {
+            if (p + ls > end) return false;
+            long n = 0;
+            for (int i = 0; i < ls; i++) n = (n << 8) | (a[p + i] & 0xFF);
+            if (n <= 0 || p + ls + n > end) return false;
+            if ((a[p + ls] & 0x80) != 0) return false;           // forbidden_zero_bit: not a NAL header
+            p += ls + (int) n;
+            count++;
+        }
+        return count > 0;
+    }
+
+    static boolean startsWithStartCode(byte[] a, int off, int len) { return isAnnexB(a, off, len); }
 }

@@ -244,6 +244,9 @@ public class SettingsFragment extends Fragment {
         refreshStorage();
 
         convertInfo = action("Convert new downloads to MP4", convertSummary(c), false, this::pickConvertTypes);
+        toggle("Keep the original after converting", "Keeps the video as it was downloaded next to the converted one, so nothing is lost if a converted file misbehaves. Uses more storage",
+            AppPreferences.getKeepOriginal(c), v -> AppPreferences.setKeepOriginal(ctx(), v));
+        action("Delete kept originals", "Frees the space used by originals kept after converting", true, this::deleteKeptOriginals);
         action("Convert existing downloads", "Converts the videos already downloaded (for the kinds chosen above) so they seek smoothly. A video is only replaced when the new copy passes every check", false, this::convertExisting);
 
         section("NEW EPISODES");
@@ -426,6 +429,26 @@ public class SettingsFragment extends Fragment {
     /** A tappable row. Returns the summary TextView so callers can update it. */
     private TextView convertInfo;
 
+    private void deleteKeptOriginals() {
+        confirm("Delete the kept original files?", () -> {
+            final Context app = ctx().getApplicationContext();
+            new Thread(() -> {
+                long freed = 0;
+                java.util.List<java.io.File> roots = new java.util.ArrayList<>();
+                roots.add(com.fountainhome.streaming.download.DownloadManager2.offlineRoot(app));
+                for (java.io.File r : roots) {
+                    java.io.File[] dirs = r == null ? null : r.listFiles();
+                    if (dirs != null) for (java.io.File d : dirs) {
+                        java.io.File[] fs = d.isDirectory() ? d.listFiles((x, n) -> n.contains(".original.")) : null;
+                        if (fs != null) for (java.io.File f : fs) { long l = f.length(); if (f.delete()) freed += l; }
+                    }
+                }
+                final long fr = freed;
+                if (getActivity() != null) requireActivity().runOnUiThread(() -> { toast("Freed " + (fr >> 20) + " MB"); refreshStorage(); });
+            }, "fh-del-originals").start();
+        });
+    }
+
     private void convertExisting() {
         final Context app = ctx().getApplicationContext();
         final android.widget.ProgressBar bar = new android.widget.ProgressBar(ctx(), null, android.R.attr.progressBarStyleHorizontal);
@@ -452,7 +475,7 @@ public class SettingsFragment extends Fragment {
                     final String name = d.title + ("movie".equals(d.type) ? "" : "  S" + d.season + "E" + d.episode);
                     if (getActivity() != null) requireActivity().runOnUiThread(() -> { dlg.setTitle(head); dlg.setMessage(name); bar.setProgress(0); });
                     com.fountainhome.streaming.download.Mp4Converter.Result r = com.fountainhome.streaming.download.Mp4Converter.convert(new java.io.File(d.localPath),
-                        pct -> { if (getActivity() != null) requireActivity().runOnUiThread(() -> bar.setProgress(pct)); }, cancel);
+                        pct -> { if (getActivity() != null) requireActivity().runOnUiThread(() -> bar.setProgress(pct)); }, cancel, AppPreferences.getKeepOriginal(app));
                     if (r.ok()) {
                         d.localPath = r.file.getAbsolutePath();
                         d.totalBytes = r.file.length();

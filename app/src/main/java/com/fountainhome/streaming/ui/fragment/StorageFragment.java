@@ -55,7 +55,7 @@ public class StorageFragment extends Fragment {
             final List<DownloadItem> all = new ArrayList<>();
             try {
                 for (DownloadItem d : AppDatabase.get(c).downloadDao().getCompletedNow())
-                    if (!PrivateLibrary.isHidden(d.tmdbId, d.type)) all.add(d);
+                    if (!PrivateLibrary.isPrivateDownload(d.tmdbId, d.type)) all.add(d);
             } catch (Throwable ignored) { }
             long free = 0;
             try { StatFs st = new StatFs(c.getFilesDir().getAbsolutePath()); free = st.getAvailableBytes(); } catch (Throwable ignored) { }

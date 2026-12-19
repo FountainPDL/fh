@@ -81,6 +81,9 @@ public class AppPreferences {
     /** Which kinds of new download are converted to MP4: bit 1 movies, 2 series, 4 anime (default all three, 0 = none). */
     public static int     getConvertTypes(Context c)          { return p(c).getInt("convert_types", 7); }
     public static void    setConvertTypes(Context c, int v)   { p(c).edit().putInt("convert_types", v & 7).apply(); }
+    /** After converting, keep the file as downloaded beside the new one (default on). */
+    public static boolean getKeepOriginal(Context c)           { return p(c).getBoolean("convert_keep", true); }
+    public static void    setKeepOriginal(Context c, boolean v) { p(c).edit().putBoolean("convert_keep", v).apply(); }
     public static boolean convertsType(Context c, String type) {
         int bit = "movie".equals(type) ? 1 : "anime".equals(type) ? 4 : 2;
         return (getConvertTypes(c) & bit) != 0;
