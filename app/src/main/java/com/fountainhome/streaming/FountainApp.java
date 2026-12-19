@@ -19,6 +19,8 @@ public class FountainApp extends Application {
         // A download that was running when the process died is not running any more.
         new Thread(() -> {
             try { AppDatabase.get(this).downloadDao().failInterrupted(); } catch (Throwable ignored) {}
+            // after a reinstall the videos are still in their folder: put them back in the list
+            try { com.fountainhome.streaming.download.DownloadRecovery.restore(this); } catch (Throwable ignored) {}
         }, "fh-dl-cleanup").start();
     }
 }

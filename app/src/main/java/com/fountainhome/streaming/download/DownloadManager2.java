@@ -190,6 +190,7 @@ public class DownloadManager2 {
             File aud = audioSidecar(f);
             if (aud != null) aud.delete();
             f.delete();
+            DownloadRecovery.metaFile(f).delete();
             File dir = f.getParentFile();
             if (dir != null && !dir.equals(offlineRoot(app))) {
                 String[] left = dir.list();

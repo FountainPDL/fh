@@ -231,6 +231,14 @@ public class SettingsFragment extends Fragment {
         folderInfo = action("Download folder", DownloadFolder.describe(c), false, this::pickFolder);
         refreshFolderInfo();
         downloadsInfo = action("Downloaded videos", "Computing…", false, null);
+        action("Find existing downloads", "Adds videos in the download folder that are missing from the list (after a reinstall)", false, () -> {
+            toast("Searching\u2026");
+            final android.content.Context app = ctx().getApplicationContext();
+            new Thread(() -> {
+                final int n = com.fountainhome.streaming.download.DownloadRecovery.restore(app);
+                if (getActivity() != null) getActivity().runOnUiThread(() -> toast(n == 0 ? "No new downloads found" : "Added " + n + " download" + (n == 1 ? "" : "s")));
+            }, "fh-dl-scan").start();
+        });
         action("Delete all downloads", "Removes every downloaded video from this phone", true, this::confirmDeleteDownloads);
         action("Delete all saved pages", "Removes pages saved for offline viewing", true, this::confirmDeleteSavedPages);
         refreshStorage();

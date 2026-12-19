@@ -181,6 +181,15 @@ public class AniListClient {
             return parse(arr);
         } catch (Exception e) { return new ArrayList<>(); }
     }
+    /** Blocking title search (worker thread only). Empty on any failure. */
+    public static List<AnimeItem> searchSync(String kw) {
+        try {
+            String safeKw = kw.replace("\"", "").replace("\\", "");
+            String res = query("query($s:String){Page(page:1,perPage:10){media(search:$s,type:ANIME,isAdult:false){id title{english romaji native} synonyms coverImage{large}bannerImage episodes status format}}}", "{\"s\":\"" + safeKw + "\"}");
+            JsonArray arr = JsonParser.parseString(res).getAsJsonObject().getAsJsonObject("data").getAsJsonObject("Page").getAsJsonArray("media");
+            return parse(arr);
+        } catch (Exception e) { return new ArrayList<>(); }
+    }
     public static void getTrending(Callback<List<AnimeItem>> cb) { getTrending(1, cb); }
     public static void getTrending(int page, Callback<List<AnimeItem>> cb) {
         run("query{Page(page:" + page + ",perPage:20){media(sort:TRENDING_DESC,type:ANIME,isAdult:false){id title{english romaji native} synonyms coverImage{large}bannerImage description episodes nextAiringEpisode{episode airingAt} averageScore status season seasonYear format genres}}}", "{}", cb);

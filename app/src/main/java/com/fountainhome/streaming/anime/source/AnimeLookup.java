@@ -251,11 +251,28 @@ public final class AnimeLookup {
         }
     }
 
+    /**
+     * Some sites keep counting from the earlier season (a season of 11 episodes listed as 13 to 23). When the list is one
+     * unbroken run that does not start at 1, it is numbered from 1 so it lines up with the season's own episodes.
+     */
+    static void renumber(List<AnimeSource.Ep> eps) {
+        int n = eps.size();
+        if (n == 0) return;
+        float first = eps.get(0).number;
+        if (first < 1.5f) return;
+        for (int i = 0; i < n; i++) {
+            float v = eps.get(i).number;
+            if (v != Math.round(v) || Math.round(v) != Math.round(first) + i) return;
+        }
+        for (int i = 0; i < n; i++) eps.get(i).number = i + 1;
+    }
+
     private static Series build(AnimeSource src, AnimeSource.Entry e) throws IOException {
         Series s = new Series();
         s.sourceId = src.id(); s.url = e.url; s.title = e.title;
         s.episodes = src.episodes(e);
         java.util.Collections.sort(s.episodes, (a, b) -> Float.compare(a.number, b.number));
+        renumber(s.episodes);
         s.fetchedAt = System.currentTimeMillis();
         return s;
     }

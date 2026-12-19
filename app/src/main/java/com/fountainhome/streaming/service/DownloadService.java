@@ -393,6 +393,7 @@ public class DownloadService extends Service {
         it.progress = 100;
         it.error = null;
         dao.update(it);
+        com.fountainhome.streaming.download.DownloadRecovery.writeMeta(it);
         cacheArtwork(it);
         notifyDone(it, label, true, qualityNote[0]);
         return true;

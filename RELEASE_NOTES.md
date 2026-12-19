@@ -1,4 +1,3 @@
-What's new in 1.64
-- No error screen when the app opens. Crashes and errors are kept in Settings > Error log (copy, send or clear).
-- AnimeStream is no longer used to look up episodes or counts unless you pick it yourself. Fixes the wrong series and 52 episodes for an 11-episode show.
-- AnimePahe is now first in the site list, right under Auto.
+What's new in 1.65
+- Downloads are remembered after a reinstall or clearing data, as long as the videos are in a folder you chose. Settings > Find existing downloads does it on demand.
+- Seasons that a site numbers from the earlier season (13 to 23) now show the right number of episodes (11, not 23).
