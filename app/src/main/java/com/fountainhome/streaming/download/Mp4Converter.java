@@ -209,6 +209,12 @@ public final class Mp4Converter {
             long[] cur = new long[ins.length];
             for (int i = 0; i < ins.length; i++) cur[i] = ex[i].getSampleTime();
             long done = 0;
+            long lastUs = 0, srcDur = 0;
+            String endedBy = "end of data";
+            for (int i = 0; i < ins.length; i++) for (int t = 0; t < ex[i].getTrackCount(); t++) {
+                MediaFormat f = ex[i].getTrackFormat(t);
+                if (f.containsKey(MediaFormat.KEY_DURATION)) srcDur = Math.max(srcDur, f.getLong(MediaFormat.KEY_DURATION));
+            }
             int lastPct = -1;
             while (true) {
                 if (cancel != null && cancel.get()) return "Cancelled";
@@ -218,9 +224,10 @@ public final class Mp4Converter {
                 int tr = ex[pick].getSampleTrackIndex();
                 bb.clear();
                 int size = ex[pick].readSampleData(bb, 0);
-                if (size < 0) { cur[pick] = -1; continue; }
+                if (size < 0) { cur[pick] = -1; endedBy = "unreadable data at " + (lastUs / 1000000) + " s"; continue; }
                 Pick p = tr >= 0 && tr < map[pick].length ? map[pick][tr] : null;
                 long us = cur[pick];
+                if (us > lastUs) lastUs = us;
                 boolean flagSync = (ex[pick].getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0;
                 if (p != null && size > 0) {
                     if (!p.video) {
@@ -242,14 +249,18 @@ public final class Mp4Converter {
                     }
                     done += size;
                 }
-                ex[pick].advance();
-                cur[pick] = ex[pick].getSampleTime();
+                boolean more = ex[pick].advance();
+                cur[pick] = more ? ex[pick].getSampleTime() : -1;
+                if (!more) endedBy = "reader stopped at " + (lastUs / 1000000) + " s";
                 if (progress != null && totalLen > 0) {
                     int pct = (int) Math.min(97, done * 100 / totalLen);
                     if (pct != lastPct) { lastPct = pct; progress.onProgress(pct); }
                 }
             }
             for (Pick p : picks) if (w.sampleCount(p.out) == 0) return "A track in this file had no data";
+            // the new file is only checked against what was written, so a reader that stops early would pass: compare with the source
+            if (totalLen > 0 && (done < totalLen / 2 || (srcDur > 60_000_000L && lastUs < srcDur * 8 / 10)))
+                return "Not converted: only " + (lastUs / 1000000) + " s of " + (srcDur / 1000000) + " s could be read (" + (done >> 20) + " of " + (totalLen >> 20) + " MB, " + endedBy + "). The original was kept.";
             w.finish();
             w.close();
             int[] counts = new int[picks.size()];

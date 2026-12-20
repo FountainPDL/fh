@@ -1,3 +1,3 @@
-What's new in 1.69
+What's new in 1.70
 ## Fixed
-- Seeking in unconverted downloads: the picture now follows the sound at once instead of lagging 1 to 2 seconds.
+- MP4 converter no longer replaces a download with a cut-short copy: if only part of the video could be read, the conversion is refused, the original stays, and Settings > Error log says how far it got.
