@@ -1,4 +1,3 @@
-What's new in 1.72
+What's new in 1.73
 ## Fixed
-- MP4 converter: movies Android could not open at all are now read with the player's own reader and converted.
-- AnimePahe: the quality is also read from the server button's text; the download's source line shows every quality the site offered.
+- MP4 converter: long movies are no longer cut short (2 h 30 min became 56 min). New length and content checks refuse a bad result and say why in the Error log.

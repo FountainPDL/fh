@@ -119,6 +119,7 @@ final class Mp4Writer implements Closeable {
             long nominal = t.lastGap > 0 ? t.lastGap : (t.video ? 40_000L : 21_333L);
             if (p < t.maxPts - JUMP_BACK_US || p > t.maxPts + JUMP_FORWARD_US) {
                 // the stream's clock jumped (two pieces joined): carry on from where this track was
+                jumps++; jumpedUs += Math.abs((t.maxPts + nominal) - p);
                 t.adj += (t.maxPts + nominal) - p;
                 p = t.maxPts + nominal;
                 t.maxPts = Long.MIN_VALUE;
@@ -159,6 +160,22 @@ final class Mp4Writer implements Closeable {
     long lastPtsUs(int ti) { Track t = tracks.get(ti); return t.n == 0 ? 0 : t.maxPts; }
 
     // ------------------------------------------------------------------ finishing
+
+    private int jumps;
+    private long jumpedUs;
+    int jumps() { return jumps; }
+    long jumpedUs() { return jumpedUs; }
+    /** Length of the longest track as it would be written. */
+    long durationUs() {
+        long best = 0;
+        for (Track t : tracks) {
+            if (t.n == 0) continue;
+            long lo = Long.MAX_VALUE, hi = Long.MIN_VALUE;
+            for (int i = 0; i < t.n; i++) { if (t.pts[i] < lo) lo = t.pts[i]; if (t.pts[i] > hi) hi = t.pts[i]; }
+            best = Math.max(best, hi - lo);
+        }
+        return best;
+    }
 
     void finish() throws IOException {
         if (finished) return;

@@ -37,7 +37,7 @@ final class ExoConvert {
         final Mp4Writer w;
         final int id;
         int out = -1;
-        boolean video, skip;
+        boolean video, skip, audioSeen;
         byte[] buf = new byte[1 << 16];
         int len;
         byte[] conv = new byte[1 << 16];
@@ -59,9 +59,12 @@ final class ExoConvert {
                     out = w.addAvc(f.width, f.height, sps, pps);
                     video = true;
                 } else if (MimeTypes.AUDIO_AAC.equals(mime) && !f.initializationData.isEmpty()) {
+                    audioSeen = true;
                     byte[] asc = f.initializationData.get(0);
                     if (asc.length < 2 || asc.length > 60) { skip = true; return; }
                     out = w.addAac(f.channelCount, f.sampleRate, asc, f.language);
+                } else if (MimeTypes.isAudio(mime)) {
+                    audioSeen = true; skip = true;
                 } else if (MimeTypes.isVideo(mime)) {
                     error = "Not converted: this video's picture format can't be stored yet. The original was kept and plays normally.";
                     skip = true;
@@ -115,6 +118,7 @@ final class ExoConvert {
         final Mp4Writer w = new Mp4Writer(out);
         final Map<Integer, Tr> tracks = new HashMap<>();
         final List<Tr> order = new ArrayList<>();
+        final long[] srcDur = {0};
         FileDataSource ds = null;
         try {
             ExtractorOutput eo = new ExtractorOutput() {
@@ -124,7 +128,7 @@ final class ExoConvert {
                     return t;
                 }
                 @Override public void endTracks() {}
-                @Override public void seekMap(SeekMap m) {}
+                @Override public void seekMap(SeekMap m) { if (m.getDurationUs() != C.TIME_UNSET) srcDur[0] = m.getDurationUs(); }
             };
             long total = in.length();
             ds = new FileDataSource();
@@ -151,13 +155,17 @@ final class ExoConvert {
                     ds.close();
                     opened = ds.open(new DataSpec(Uri.fromFile(in), ph.position, C.LENGTH_UNSET));
                     input = new DefaultExtractorInput(ds, ph.position, opened == C.LENGTH_UNSET ? C.LENGTH_UNSET : ph.position + opened);
-                    ex.seek(ph.position, 0);
                 }
                 if (progress != null && total > 0) {
                     int pct = (int) Math.min(97, input.getPosition() * 100 / total);
                     if (pct != lastPct) { lastPct = pct; progress.onProgress(pct); }
                 }
             }
+            long dataBytes = 0;
+            boolean audioSeen = false, audioKept = false;
+            for (Tr t : order) { dataBytes += t.written; if (t.audioSeen) audioSeen = true; if (t.out >= 0 && !t.video) audioKept = true; }
+            if (audioSeen && !audioKept) return "Not converted: this video's sound format can't be stored yet. The original was kept and plays normally.";
+            if (dataBytes < total / 2) return "Not converted: the second reader only found " + (dataBytes >> 20) + " of " + (total >> 20) + " MB of picture and sound. The original was kept.";
             if (input.getPosition() < total * 9 / 10) return "Not converted: the second reader also stopped early (" + (input.getPosition() >> 20) + " of " + (total >> 20) + " MB). The original was kept.";
             boolean video = false;
             List<Integer> outs = new ArrayList<>();
@@ -168,6 +176,12 @@ final class ExoConvert {
                 if (w.sampleCount(t.out) == 0) return "A track in this file had no data";
             }
             if (!video) return "No picture found in the file";
+            long outDur = w.durationUs();
+            if (srcDur[0] > 60_000_000L && outDur < srcDur[0] * 8 / 10) {
+                StringBuilder d = new StringBuilder();
+                for (Tr t : order) if (t.out >= 0) d.append(t.video ? " video " : " sound ").append(w.sampleCount(t.out)).append(" frames ").append(t.written >> 20).append(" MB;");
+                return "Not converted: the new file would be " + (outDur / 1000000) + " s long but the original is " + (srcDur[0] / 1000000) + " s (" + d + " clock jumps fixed: " + w.jumps() + ", " + (w.jumpedUs() / 1000000) + " s skipped). The original was kept.";
+            }
             w.finish();
             w.close();
             int[] counts = new int[outs.size()];

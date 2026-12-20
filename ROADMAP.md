@@ -211,6 +211,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Real log: "Failed to instantiate extractor" (Android's reader can't open some movie .ts files at all). Any reader failure now falls back to the player's own reader.
 - AnimePahe: quality read from the button text when the site gives no data-resolution; the download's source line now lists every quality the site offered ("offered: ...") so a wrong pick can be seen.
 
+### Phase 6f: Second reader fixes (1.73)
+- A 2 h 30 min movie came out 56 min long. The second reader asked for the file's end (to learn its length) and was then wrongly told to restart there, so most of the movie was skipped. It now follows the reader's seek requests without restarting it.
+- New checks before a file is replaced: length against the source's own length, amount of picture and sound found against file size, and sound that cannot be stored is refused instead of dropped. A refusal in the Error log lists frames, MB and clock jumps.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
