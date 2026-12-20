@@ -68,6 +68,22 @@ public final class Mp4Converter {
     // ------------------------------------------------------------------ entry points
 
     /** Converts one download (joining its separate sound file when it has one). The original is replaced only if every check passes. */
+    private static String readAll(File in, File side, File tmp, Progress p, AtomicBoolean cancel) {
+        String err;
+        try { err = run(side == null ? new File[]{in} : new File[]{in, side}, tmp, p, cancel); }
+        catch (Throwable t) { err = "Conversion failed: " + describe(t); }
+        // Android's reader sometimes gives up on a transport stream after a few seconds; the player's own reader does not
+        String firstErr = err;
+        if (err != null && side == null && !"Cancelled".equals(err) && !err.contains("can't be stored") && !err.contains("does not need") && !err.contains("clock jumps")) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            try { err = ExoConvert.run(in, tmp, p, cancel); }
+            catch (Throwable t) { err = "Conversion failed: " + describe(t); }
+            if (err != null && !err.contains("clock jumps")) err = firstErr + "\nSecond reader: " + err;
+        }
+        return err;
+    }
+
     public static Result convert(File in, Progress p, AtomicBoolean cancel, boolean keepOriginal) {
         if (!canConvert(in)) return new Result(in, "This file does not need converting");
         File side = DownloadManager2.audioSidecar(in);
@@ -77,16 +93,11 @@ public final class Mp4Converter {
         String stem = name.substring(0, name.lastIndexOf('.'));
         File tmp = new File(dir, stem + ".convert.part");
         String err;
-        try { err = run(side == null ? new File[]{in} : new File[]{in, side}, tmp, p, cancel); }
-        catch (Throwable t) { err = "Conversion failed: " + describe(t); }
-        // Android's reader sometimes gives up on a transport stream after a few seconds; the player's own reader does not
-        String firstErr = err;
-        if (err != null && side == null && !"Cancelled".equals(err) && !err.contains("can't be stored") && !err.contains("does not need")) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            try { err = ExoConvert.run(in, tmp, p, cancel); }
-            catch (Throwable t) { err = "Conversion failed: " + describe(t); }
-            if (err != null) err = firstErr + "\nSecond reader: " + err;
+        err = readAll(in, side, tmp, p, cancel);
+        // the picture's clock has long gaps (a 2 h 30 film that would come out 56 min): keep the gaps as they are rather than closing them up
+        if (err != null && err.contains("clock jumps")) {
+            Mp4Writer.KEEP_GAPS.set(true);
+            try { err = readAll(in, side, tmp, p, cancel); } finally { Mp4Writer.KEEP_GAPS.remove(); }
         }
         if (err != null) { //noinspection ResultOfMethodCallIgnored
             tmp.delete(); return new Result(in, err); }
@@ -270,6 +281,8 @@ public final class Mp4Converter {
             // the new file is only checked against what was written, so a reader that stops early would pass: compare with the source
             if (totalLen > 0 && (done < totalLen / 2 || (srcDur > 60_000_000L && lastUs < srcDur * 8 / 10)))
                 return "Not converted: only " + (lastUs / 1000000) + " s of " + (srcDur / 1000000) + " s could be read (" + (done >> 20) + " of " + (totalLen >> 20) + " MB, " + endedBy + "). The original was kept.";
+            String gaps = w.bigGaps();
+            if (gaps != null) return "Not converted: " + gaps + ". The original was kept.";
             w.finish();
             w.close();
             int[] counts = new int[picks.size()];

@@ -182,6 +182,8 @@ final class ExoConvert {
                 for (Tr t : order) if (t.out >= 0) d.append(t.video ? " video " : " sound ").append(w.sampleCount(t.out)).append(" frames ").append(t.written >> 20).append(" MB;");
                 return "Not converted: the new file would be " + (outDur / 1000000) + " s long but the original is " + (srcDur[0] / 1000000) + " s (" + d + " clock jumps fixed: " + w.jumps() + ", " + (w.jumpedUs() / 1000000) + " s skipped). The original was kept.";
             }
+            String gaps = w.bigGaps();
+            if (gaps != null) return "Not converted: " + gaps + ". The original was kept.";
             w.finish();
             w.close();
             int[] counts = new int[outs.size()];

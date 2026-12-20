@@ -64,6 +64,9 @@ final class Mp4Writer implements Closeable {
     private long mdatStart;
     private boolean finished;
 
+    /** When set on this thread, long forward jumps of the stream's clock are kept as they are (a real gap) instead of being closed up. */
+    static final ThreadLocal<Boolean> KEEP_GAPS = new ThreadLocal<>();
+
     Mp4Writer(File out) throws IOException {
         raf = new RandomAccessFile(out, "rw");
         raf.setLength(0);
@@ -117,9 +120,9 @@ final class Mp4Writer implements Closeable {
         long p = ptsUs + t.adj;
         if (t.n > 0) {
             long nominal = t.lastGap > 0 ? t.lastGap : (t.video ? 40_000L : 21_333L);
-            if (p < t.maxPts - JUMP_BACK_US || p > t.maxPts + JUMP_FORWARD_US) {
+            if (p < t.maxPts - JUMP_BACK_US || (p > t.maxPts + JUMP_FORWARD_US && !Boolean.TRUE.equals(KEEP_GAPS.get()))) {
                 // the stream's clock jumped (two pieces joined): carry on from where this track was
-                jumps++; jumpedUs += Math.abs((t.maxPts + nominal) - p);
+                jumps++; if (p > t.maxPts) jumpedUs += p - t.maxPts - nominal;
                 t.adj += (t.maxPts + nominal) - p;
                 p = t.maxPts + nominal;
                 t.maxPts = Long.MIN_VALUE;
@@ -164,6 +167,14 @@ final class Mp4Writer implements Closeable {
     private int jumps;
     private long jumpedUs;
     int jumps() { return jumps; }
+    /** Describes the clock jumps when they add up to a large part of the video (the result would be much shorter than the source), else null. */
+    String bigGaps() {
+        long out = durationUs();
+        if (jumpedUs <= 60_000_000L || jumpedUs * 10 < out + jumpedUs) return null;
+        StringBuilder d = new StringBuilder();
+        for (Track t : tracks) if (t.n > 0) d.append(t.video ? " video " : " sound ").append(t.n).append(" frames;");
+        return "the video's clock jumps " + jumps + " times, skipping " + (jumpedUs / 1000000) + " s; the new file would be " + (out / 1000000) + " s instead of " + ((out + jumpedUs) / 1000000) + " s (" + d + ")";
+    }
     long jumpedUs() { return jumpedUs; }
     /** Length of the longest track as it would be written. */
     long durationUs() {

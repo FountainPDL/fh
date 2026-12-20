@@ -219,6 +219,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Settings > Find existing downloads now repairs a title whose converted file is missing or tiny: the kept "name.original.ext" is renamed back and used. A video file in the folder also replaces a list entry whose file is gone.
 - Anime quality: when the first site only has pictures bigger than the chosen quality (AnimePahe showed only 1080p, "offered" list had one entry), the other sites are tried; the bigger one is used only when none has the size.
 
+### Phase 6h: Keep long gaps in the picture's clock (1.75)
+- A 2 h 30 movie came out 56 min: the converter closed up every forward jump in the stream's clock longer than 30 s (meant for joined pieces). When those jumps add up to a large part of the video, the file is now written with the gaps kept, so the length matches the player's. Backward clock resets are still closed up.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
