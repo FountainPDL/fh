@@ -472,6 +472,7 @@ public final class AnimeLookup {
         List<String> skipped = new ArrayList<>();
         IOException last = null;
         AnimeSource fbSrc = null; AnimeSource.Option fbOpt = null;
+        Result tooBig = null;
         List<AnimeSource> order = new ArrayList<>();
         if (ref.pinSource != null && ref.pinUrl != null) { AnimeSource p = byId(ref.pinSource); if (p != null) order.add(p); }
         else order = ordered(c);
@@ -491,11 +492,22 @@ public final class AnimeLookup {
                 }
                 IOException lastOpt = null;
                 Result got = resolveWanted(src, wanted, quality, dub, skipped);
-                if (got != null) return got;
+                if (got != null) {
+                    // this site only has bigger pictures than asked for: keep it as the fallback and see if another site has the size
+                    java.util.regex.Matcher qm = java.util.regex.Pattern.compile("(\\d{3,4})").matcher(quality == null ? "" : quality);
+                    int hh = heightOf(got.serverLabel);
+                    if (qm.find() && hh > Integer.parseInt(qm.group(1)) * 21 / 20 && !"best".equalsIgnoreCase(quality)) {
+                        if (tooBig == null) tooBig = got;
+                        skipped.add(src.name() + ": only " + hh + "p");
+                        continue;
+                    }
+                    return got;
+                }
                 lastOpt = lastResolveError;
                 skipped.add(src.name() + ": " + shortWhy(lastOpt != null ? lastOpt : new IOException("no server worked")));
             } catch (IOException e) { last = e; skipped.add(src.name() + ": " + shortWhy(e)); }
         }
+        if (tooBig != null) return tooBig;
         if (fbSrc != null) {
             try {
                 Result r = new Result();

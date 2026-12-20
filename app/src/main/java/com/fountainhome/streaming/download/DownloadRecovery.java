@@ -190,6 +190,28 @@ public final class DownloadRecovery {
                 List<DownloadItem> have = dao.getCompletedNow();
                 for (DownloadItem d : have) if (d.localPath != null) known.add(d.localPath);
 
+                // a conversion that went wrong left "<name>.original.<ext>" beside a missing or tiny result: take the original back
+                for (DownloadItem d : have) {
+                    if (d.localPath == null) continue;
+                    File cur = new File(d.localPath);
+                    File dir = cur.getParentFile();
+                    if (dir == null || !dir.isDirectory()) continue;
+                    String nm = cur.getName();
+                    int dot = nm.lastIndexOf('.');
+                    String stem = dot > 0 ? nm.substring(0, dot) : nm;
+                    File[] sibs = dir.listFiles((x, n) -> n.startsWith(stem + ".original.") && isVideo(n.replace(".original.", ".")));
+                    if (sibs == null || sibs.length == 0) continue;
+                    File orig = sibs[0];
+                    if (cur.isFile() && cur.length() >= orig.length() / 10) continue;
+                    String ext = orig.getName().substring((stem + ".original").length());
+                    File back = new File(dir, stem + ext);
+                    if (cur.isFile() && !cur.delete()) continue;
+                    if (back.exists() || !orig.renameTo(back)) continue;
+                    d.localPath = back.getAbsolutePath();
+                    d.totalBytes = back.length();
+                    try { dao.update(d); recordDownload(d); known.add(d.localPath); added++; } catch (Throwable ignored) { }
+                }
+
                 List<File> roots = new ArrayList<>();
                 roots.add(DownloadManager2.offlineRoot(app));
                 roots.add(DownloadFolder.appFolder(app));
@@ -220,7 +242,21 @@ public final class DownloadRecovery {
                             it.totalBytes = f.length();
                             if (it.addedAt <= 0) it.addedAt = f.lastModified();
                             DownloadItem dup = dao.find(it.tmdbId, it.type, it.season, it.episode);
-                            if (dup != null) continue;
+                            if (dup != null) {
+                                // the list still points at a file that is gone: use this one
+                                if (dup.localPath == null || !new File(dup.localPath).isFile()) {
+                                    dup.localPath = f.getAbsolutePath();
+                                    dup.status = DownloadItem.COMPLETED;
+                                    dup.progress = 100;
+                                    dup.totalBytes = f.length();
+                                    dao.update(dup);
+                                    recordDownload(dup);
+                                    m = read(dir);
+                                    known.add(dup.localPath);
+                                    added++;
+                                }
+                                continue;
+                            }
                             dao.insert(it);
                             recordDownload(it);
                             m = read(dir);
