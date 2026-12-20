@@ -462,16 +462,13 @@ public class OfflinePlayerActivity extends BaseActivity {
                 .setEnableDecoderFallback(true)
                 .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory msf = streamMode
-                ? new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(streamFactory(), extractors)
-                : new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, extractors);
+                ? new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(streamFactory(), new PrerollExtractors(extractors))
+                : new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, new PrerollExtractors(extractors));
             player = new ExoPlayer.Builder(this, renderers, msf)
                 .setSeekBackIncrementMs(seekStepMs)
                 .setSeekForwardIncrementMs(seekStepMs)
                 .setHandleAudioBecomingNoisy(true)
                 .build();
-            // Seek to the nearest picture that can start a clean decode. An exact seek into the middle of a
-            // group of pictures (common in unconverted TS/fMP4) left the video frozen while the sound played on.
-            player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
             if (streamMode && "anime".equals(streamKind)) {
@@ -548,8 +545,8 @@ public class OfflinePlayerActivity extends BaseActivity {
                 | androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
             .setConstantBitrateSeekingEnabled(true);
         androidx.media3.datasource.DefaultDataSource.Factory dsf = new androidx.media3.datasource.DefaultDataSource.Factory(this);
-        androidx.media3.exoplayer.source.MediaSource v = new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsf, ex2).createMediaSource(mi);
-        androidx.media3.exoplayer.source.MediaSource a = new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsf, ex2)
+        androidx.media3.exoplayer.source.MediaSource v = new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsf, new PrerollExtractors(ex2)).createMediaSource(mi);
+        androidx.media3.exoplayer.source.MediaSource a = new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dsf, new PrerollExtractors(ex2))
             .createMediaSource(MediaItem.fromUri(Uri.fromFile(sound)));
         androidx.media3.exoplayer.source.MergingMediaSource ms = new androidx.media3.exoplayer.source.MergingMediaSource(v, a);
         if (startPos >= 0) player.setMediaSource(ms, startPos); else player.setMediaSource(ms);

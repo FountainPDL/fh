@@ -198,6 +198,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Windows: Cloudflare check window rebuilt (one window per site, auto-retry on load failure, Reload/Cancel menu, cool-down after Cancel). Error log page added under More. Player: skip intro/outro text fits its button; player menu is paged inside the card (Speed, Quality, Audio, Picture size, Subtitles, More).
 - Android player: seeks land on the nearest clean picture (CLOSEST_SYNC) so video no longer freezes after a seek on unconverted files.
 
+### Phase 6b: Smooth seeking on unconverted files (1.69)
+- Transport-stream downloads have no key-picture list, so a seek started the sound at once while the picture waited 1 to 2 s for the next key picture. The reader now starts a few seconds before the target and the player drops everything before it, so picture and sound start together at the exact spot. Replaces the 1.68 nearest-key-picture setting.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
