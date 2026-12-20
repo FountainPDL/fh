@@ -204,6 +204,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6c: Converter completeness check (1.70)
 - A converted file was only compared with what the converter itself had written, so a reader that stopped early (23 min became 14 s, 9 MB) still passed. The converter now compares what it read with the source (time covered and bytes) and refuses to replace the file when much is missing; the Error log says how far it got and why it stopped.
 
+### Phase 6d: Second reader for converting transport streams (1.71)
+- Real log: "only 14 s of 1338 s could be read, reader stopped at 14 s" (Android's MediaExtractor gives up on these downloads). When that happens the converter now retries with the same reader the player uses (media3 TsExtractor), which plays these files to the end. Same writer, same checks.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

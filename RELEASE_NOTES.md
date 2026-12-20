@@ -1,3 +1,3 @@
-What's new in 1.70
+What's new in 1.71
 ## Fixed
-- MP4 converter no longer replaces a download with a cut-short copy: if only part of the video could be read, the conversion is refused, the original stays, and Settings > Error log says how far it got.
+- MP4 converter: downloads that Android's reader stopped reading after 14 seconds are now read with the player's own reader and converted in full. If that also fails, the original stays and the Error log says why.

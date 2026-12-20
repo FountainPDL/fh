@@ -79,6 +79,15 @@ public final class Mp4Converter {
         String err;
         try { err = run(side == null ? new File[]{in} : new File[]{in, side}, tmp, p, cancel); }
         catch (Throwable t) { err = "Conversion failed: " + describe(t); }
+        // Android's reader sometimes gives up on a transport stream after a few seconds; the player's own reader does not
+        String firstErr = err;
+        if (err != null && err.startsWith("Not converted: only") && side == null) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            try { err = ExoConvert.run(in, tmp, p, cancel); }
+            catch (Throwable t) { err = "Conversion failed: " + describe(t); }
+            if (err != null) err = firstErr + "\nSecond reader: " + err;
+        }
         if (err != null) { //noinspection ResultOfMethodCallIgnored
             tmp.delete(); return new Result(in, err); }
 
@@ -277,7 +286,7 @@ public final class Mp4Converter {
     }
 
     /** Reads the new file back: same number of tracks and frames, and a jump to the middle must land on a key picture. */
-    private static String verify(File out, int[] expected, int tracks) {
+    static String verify(File out, int[] expected, int tracks) {
         MediaExtractor x = new MediaExtractor();
         try {
             x.setDataSource(out.getAbsolutePath());
