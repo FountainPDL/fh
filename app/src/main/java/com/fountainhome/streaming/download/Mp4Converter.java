@@ -81,7 +81,7 @@ public final class Mp4Converter {
         catch (Throwable t) { err = "Conversion failed: " + describe(t); }
         // Android's reader sometimes gives up on a transport stream after a few seconds; the player's own reader does not
         String firstErr = err;
-        if (err != null && err.startsWith("Not converted: only") && side == null) {
+        if (err != null && side == null && !"Cancelled".equals(err) && !err.contains("can't be stored") && !err.contains("does not need")) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             try { err = ExoConvert.run(in, tmp, p, cancel); }

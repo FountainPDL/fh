@@ -207,6 +207,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6d: Second reader for converting transport streams (1.71)
 - Real log: "only 14 s of 1338 s could be read, reader stopped at 14 s" (Android's MediaExtractor gives up on these downloads). When that happens the converter now retries with the same reader the player uses (media3 TsExtractor), which plays these files to the end. Same writer, same checks.
 
+### Phase 6e: Converter fallback for unopenable files, AnimePahe quality diagnostics (1.72)
+- Real log: "Failed to instantiate extractor" (Android's reader can't open some movie .ts files at all). Any reader failure now falls back to the player's own reader.
+- AnimePahe: quality read from the button text when the site gives no data-resolution; the download's source line now lists every quality the site offered ("offered: ...") so a wrong pick can be seen.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

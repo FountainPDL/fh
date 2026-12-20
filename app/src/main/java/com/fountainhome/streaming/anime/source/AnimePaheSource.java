@@ -168,6 +168,10 @@ public class AnimePaheSource extends AnimeSource {
             String fan = e.attr("data-fansub").trim();
             boolean dub = forceDub || audio.equals("eng") || audio.equals("en") || e.text().toLowerCase().contains("dub");
             String label = "Kwik" + (res.isEmpty() ? "" : " " + res + "p") + (fan.isEmpty() ? "" : " \u00B7 " + fan);
+            if (res.isEmpty()) { // the button may carry the height only in its text ("SubsPlease · 720p")
+                Matcher rm = Pattern.compile("(\\d{3,4})p").matcher(e.text());
+                if (rm.find()) { res = rm.group(1); label = "Kwik " + res + "p" + (fan.isEmpty() ? "" : " \u00B7 " + fan); }
+            }
             int h; try { h = Integer.parseInt(res); } catch (NumberFormatException x) { h = 0; }
             found.add(new Option(label, dub, u, referer));
             heights.add(h);
