@@ -56,6 +56,7 @@ public class LibraryFragment extends Fragment {
     private static final String[] TABS = {"Library", "Updates", "History", "Upcoming"};
     private int tab = 0;
     private String filter = "All";
+    private String libQuery = "";
     /** Unlocked state survives leaving the page (opening a title, switching tabs); it locks after 3 minutes away. */
     private static boolean privateMode = false;
     private static String privTab = "Titles";
@@ -345,6 +346,23 @@ public class LibraryFragment extends Fragment {
         });
 
         if ("Downloaded".equals(filter)) { renderDownloaded(c, false); return; }
+        final EditText find = new EditText(c);
+        find.setSingleLine(true);
+        find.setHint("Search your library");
+        find.setTextSize(14);
+        find.setText(libQuery);
+        find.setTextColor(col(R.attr.fhText));
+        find.setHintTextColor(col(R.attr.fhTextFaint));
+        find.setInputType(InputType.TYPE_CLASS_TEXT);
+        find.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        GradientDrawable fg = new GradientDrawable();
+        fg.setCornerRadius(px(12));
+        fg.setColor(col(R.attr.fhSurfaceAlt));
+        find.setBackground(fg);
+        find.setPadding(px(14), px(8), px(14), px(8));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.setMargins(px(16), px(6), px(16), px(2));
+        body.addView(find, flp);
         final LinearLayout viewBar = new LinearLayout(c);
         viewBar.setGravity(Gravity.CENTER_VERTICAL);
         viewBar.setPadding(px(16), px(2), px(8), px(2));
@@ -365,15 +383,21 @@ public class LibraryFragment extends Fragment {
         final String[] shown = {null};
         final List<Object[]>[] cur = new List[]{ROWS.get(flt)};
         final java.util.function.Consumer<List<Object[]>> paint = rows -> {
+            cur[0] = rows;
             List<Object[]> r = new ArrayList<>(rows);
+            final String q = libQuery.trim().toLowerCase(Locale.ROOT);
+            if (!q.isEmpty()) for (java.util.Iterator<Object[]> iter = r.iterator(); iter.hasNext(); ) {
+                String tt = ((ContentItem) iter.next()[0]).displayTitle();
+                if (tt == null || !tt.toLowerCase(Locale.ROOT).contains(q)) iter.remove();
+            }
             sortRows(r, AppPreferences.getLibSort(app));
-            String sig = AppPreferences.getLibLayout(app) + "|" + sig(r);
+            String sig = q + "|" + AppPreferences.getLibLayout(app) + "|" + sig(r);
             if (sig.equals(shown[0])) return;
             shown[0] = sig;
             listBox.removeAllViews();
             count.setText(r.size() + (r.size() == 1 ? " title" : " titles"));
             if (r.isEmpty()) {
-                TextView t = text("Nothing here yet.\nAdd titles to your watch list or favorites and they show up here.", 14, col(R.attr.fhTextFaint), false);
+                TextView t = text(q.isEmpty() ? "Nothing here yet.\nAdd titles to your watch list or favorites and they show up here." : "No title here matches \u201C" + libQuery.trim() + "\u201D.", 14, col(R.attr.fhTextFaint), false);
                 t.setGravity(Gravity.CENTER);
                 t.setPadding(px(32), px(48), px(32), px(48));
                 listBox.addView(t);
@@ -387,6 +411,14 @@ public class LibraryFragment extends Fragment {
             final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
             scroll.post(() -> scroll.scrollTo(0, y));
         };
+        find.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence a, int b, int c2, int d) { }
+            @Override public void onTextChanged(CharSequence a, int b, int c2, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                libQuery = e.toString();
+                if (cur[0] != null) paint.accept(cur[0]);
+            }
+        });
         if (cur[0] != null) paint.accept(cur[0]);
         BG.execute(() -> {
             final List<Object[]> rows = computeRows(app, flt);

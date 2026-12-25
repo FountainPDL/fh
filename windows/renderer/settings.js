@@ -96,6 +96,7 @@ PAGES['set-home'] = async () => {
     line({ title: 'Poster grid columns', sub: 'Used in lists and search. Automatic fits the window.', select: { opts: [[0, 'Automatic'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8']], get: () => g.gridCols || 0, set: (v) => { g.gridCols = +v; save(); applySubtitleStyle(); } } }),
     line({ title: 'Poster size', sub: 'How big posters are when the columns are automatic', select: { opts: [[0, 'Medium'], [1, 'Small'], [3, 'Large']], get: () => g.posterSize || 0, set: (v) => { g.posterSize = +v; save(); applySubtitleStyle(); } } }),
     line({ title: 'Show ratings on posters', toggle: { get: () => g.showRating !== false, set: (v) => { g.showRating = v; save(); applySubtitleStyle(); } } }),
+    line({ title: 'Block ads with AdGuard DNS', sub: 'Web addresses are looked up through AdGuard, which blocks advertising and tracking hosts. Takes effect the next time the app starts', toggle: { get: () => g.adguardDns !== false, set: (v) => { g.adguardDns = v; save(); } } }),
     line({ title: 'Continue watching row', sub: 'Pick up where you left off', toggle: { get: () => g.showContinue !== false, set: (v) => { g.showContinue = v; save(); } } }),
     line({ title: 'Top 10 row', sub: 'The numbered trending row', toggle: { get: () => g.showTop10 !== false, set: (v) => { g.showTop10 = v; save(); } } }),
     line({ title: 'My list row', toggle: { get: () => g.showMyList !== false, set: (v) => { g.showMyList = v; save(); } } })

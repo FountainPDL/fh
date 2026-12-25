@@ -88,6 +88,11 @@ public class AppPreferences {
         int bit = "movie".equals(type) ? 1 : "anime".equals(type) ? 4 : 2;
         return (getConvertTypes(c) & bit) != 0;
     }
+    /** Look hosts up through AdGuard DNS (blocks advertising and tracking hosts) for the app's own requests. */
+    public static boolean getAdGuardDns(Context c)            { return p(c).getBoolean("adguard_dns", true); }
+    public static void    setAdGuardDns(Context c, boolean v) { p(c).edit().putBoolean("adguard_dns", v).apply(); }
+    public static float   getTitleSpeed(Context c, String key, float def) { return p(c).getFloat("speed_" + key, def); }
+    public static void    setTitleSpeed(Context c, String key, float v)   { p(c).edit().putFloat("speed_" + key, v).apply(); }
     public static boolean getSubDownload(Context c)           { return p(c).getBoolean("sub_dl", true); }
     public static void    setSubDownload(Context c, boolean v) { p(c).edit().putBoolean("sub_dl", v).apply(); }
     public static int     getSubSize(Context c)               { return p(c).getInt("sub_size", 100); }       // percent

@@ -51,7 +51,8 @@ public final class SubtitleDialog {
             Toast.makeText(ctx, "Looking for " + name + " subtitles…", Toast.LENGTH_SHORT).show();
             final Context app = ctx.getApplicationContext();
             new Thread(() -> {
-                OkHttpClient http = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build();
+                OkHttpClient http = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE).connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build();
                 final File f = "anime".equals(d.type) ? SubtitleFetcher.saveAnime(http, d.title, d.episode, video, code)
                     : SubtitleFetcher.saveManual(http, d.type, d.tmdbId, d.imdbId, d.season, d.episode, video, code);
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->

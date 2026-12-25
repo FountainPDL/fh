@@ -222,6 +222,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6h: Keep long gaps in the picture's clock (1.75)
 - A 2 h 30 movie came out 56 min: the converter closed up every forward jump in the stream's clock longer than 30 s (meant for joined pieces). When those jumps add up to a large part of the video, the file is now written with the gaps kept, so the length matches the player's. Backward clock resets are still closed up.
 
+### Phase 6i: AdGuard DNS and first items of the next phases (1.76)
+- AdGuard DNS (dns.adguard-dns.com, DNS over HTTPS): Android app requests (sources, TMDB, AniList, downloads, subtitles, updates) look names up through it; blocked hosts fail as unknown; if AdGuard is unreachable the normal DNS is used. Settings > Privacy toggle (default on). Windows uses Chromium's secure DNS for everything it loads (toggle in General, applies on next start). Not covered on Android: the video player's own stream requests and web pages inside the app.
+- Library search box (Android), filters by title within the chosen chip.
+- Each title remembers the playback speed it was last watched at (Android).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
@@ -237,7 +242,7 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - 💡 Network-quality awareness: lower default quality on slow connections
 
 ### Phase 8: Discovery and library
-- 🔜 Search inside the library
+- ✅ Search inside the library (1.76, Android)
 - 🔜 Search filters: genre, year, rating, type
 - 🔜 Custom lists and collections beyond Watch List and Favorites
 - 🔜 Sort options everywhere (recently added, title, rating, progress)
@@ -252,7 +257,8 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - 🔜 Cast to TV (Chromecast)
 - 💡 Brightness and volume gesture indicators
 - 💡 Gesture and button layout customisation
-- 💡 Remember chosen speed and subtitle language per title
+- ✅ Remember chosen speed per title (1.76, Android)
+- 💡 Remember subtitle language per title
 - 💡 Player-side chapter markers when a file has them
 
 ### Phase 10: Downloads

@@ -732,6 +732,12 @@ if (!gotLock) {
 } else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
+    // AdGuard DNS (over HTTPS) blocks advertising and tracking hosts for everything the app loads; 'automatic' falls back to the normal DNS if it cannot be reached
+    try {
+      const st = readJson(storeFile(), null);
+      const off = st && st.settings && st.settings.general && st.settings.general.adguardDns === false;
+      if (!off) app.configureHostResolver({ secureDnsMode: 'automatic', secureDnsServers: ['https://dns.adguard-dns.com/dns-query'] });
+    } catch (e) { logError('dns', e); }
     downloads = readJson(dlFile(), []);
     for (const d of downloads) if (d.status === 'downloading' || d.status === 'resolving' || d.status === 'queued') { d.status = 'failed'; d.error = 'Interrupted when the app closed'; }
     saveDownloads();

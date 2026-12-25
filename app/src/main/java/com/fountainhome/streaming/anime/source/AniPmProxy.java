@@ -38,6 +38,7 @@ public final class AniPmProxy {
     private final ServerSocket server;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final OkHttpClient http = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build();
 

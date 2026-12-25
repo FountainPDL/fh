@@ -29,6 +29,7 @@ public final class AnimeNet {
         + "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
     static final OkHttpClient HTTP = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build();
 

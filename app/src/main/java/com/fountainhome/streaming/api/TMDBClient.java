@@ -54,6 +54,7 @@ public class TMDBClient {
     public static synchronized TMDBService get() {
         if (inst == null) {
             OkHttpClient.Builder b = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE)
                 .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
                 .addInterceptor(chain -> {
                     HttpUrl url = chain.request().url().newBuilder()

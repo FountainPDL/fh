@@ -7,6 +7,7 @@ import com.fountainhome.streaming.download.AppDatabase;
 public class FountainApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        SafeDns.init(this);
         ThemeManager.applyNightMode(this);
         com.fountainhome.streaming.api.TMDBClient.init(this);
         com.fountainhome.streaming.anime.AniListClient.init(this);

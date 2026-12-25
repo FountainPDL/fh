@@ -82,6 +82,7 @@ public class DownloadService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         http = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE)
             .connectTimeout(20, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS)
             .followRedirects(true).followSslRedirects(true).build();
         createChannel();

@@ -249,6 +249,10 @@ public class SettingsFragment extends Fragment {
         action("Delete kept originals", "Frees the space used by originals kept after converting", true, this::deleteKeptOriginals);
         action("Convert existing downloads", "Converts the videos already downloaded (for the kinds chosen above) so they seek smoothly. A video is only replaced when the new copy passes every check", false, this::convertExisting);
 
+        section("PRIVACY");
+        toggle("Block ads with AdGuard DNS", "The app looks up web addresses through AdGuard's DNS, which blocks advertising and tracking hosts. If AdGuard cannot be reached the normal DNS is used. Turn off if a source stops loading",
+            AppPreferences.getAdGuardDns(c), v -> AppPreferences.setAdGuardDns(ctx(), v));
+
         section("NEW EPISODES");
         toggle("New episode notifications", "Checks every few hours and tells you when a title in your library has a new episode",
             AppPreferences.getNotifyEpisodes(c), v -> AppPreferences.setNotifyEpisodes(ctx(), v));

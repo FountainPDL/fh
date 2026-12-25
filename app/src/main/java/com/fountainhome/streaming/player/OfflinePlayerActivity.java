@@ -92,6 +92,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     private boolean controlsVisible = true, locked = false, scrubbing = false, ended = false;
     private boolean remuxing = false;
     private float speed = 1f;
+    private String speedKey;
     private int resizeIdx = 0;
     private int seekStepMs = 10000;
     private long lastSaved = 0;
@@ -501,6 +502,8 @@ public class OfflinePlayerActivity extends BaseActivity {
                 @Override public void onPlayerError(PlaybackException e) { onError(e); }
             });
         }
+        // each title remembers the speed it was last watched at
+        if (item != null && item.type != null) { speedKey = item.type + "_" + item.tmdbId; speed = AppPreferences.getTitleSpeed(this, speedKey, speed); updateSpeedLabel(); }
         player.setPlaybackParameters(new androidx.media3.common.PlaybackParameters(speed));
         MediaItem.Builder mi = new MediaItem.Builder().setUri(baseUri());
         if (streamMode && streamData != null && streamData.url.toLowerCase().contains(".m3u8")) mi.setMimeType(MimeTypes.APPLICATION_M3U8);
@@ -939,6 +942,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             speed = SPEEDS[it.getItemId()];
             if (player != null) player.setPlaybackSpeed(speed);
             AppPreferences.setPlaybackSpeed(this, speed);
+            if (speedKey != null) AppPreferences.setTitleSpeed(this, speedKey, speed);
             updateSpeedLabel();
             return true;
         });

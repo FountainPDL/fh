@@ -37,6 +37,7 @@ public final class OfflineStore {
 
     private static final Gson GSON = new Gson();
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build();
 
     /** What is written to disk for one saved page. */

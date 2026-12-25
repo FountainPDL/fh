@@ -1,3 +1,5 @@
-What's new in 1.75
-## Fixed
-- MP4 converter: a movie whose video clock has long gaps is no longer shortened (2 h 30 min became 56 min); the length now matches the original.
+What's new in 1.76
+## Added
+- Block ads with AdGuard DNS (Settings > Privacy on Android, Settings > General on Windows). On by default.
+- Library: search box that filters your titles.
+- Each title remembers the playback speed you last used.

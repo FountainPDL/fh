@@ -50,7 +50,8 @@ public final class UpdateChecker {
 
     /** Asks GitHub for the newest release. Blocking: call from a background thread. */
     public static Result fetch() throws IOException {
-        OkHttpClient c = new OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build();
+        OkHttpClient c = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE).callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build();
         Request q = new Request.Builder().url(API).header("User-Agent", "FountainHome").header("Accept", "application/vnd.github+json").build();
         try (Response resp = c.newCall(q).execute()) {
             if (!resp.isSuccessful() || resp.body() == null) throw new IOException("GitHub answered " + resp.code());
@@ -348,7 +349,8 @@ public final class UpdateChecker {
                     if (old != null) for (java.io.File o : old) if (!o.getName().equals(out.getName())) o.delete();
                     if (!(out.isFile() && out.length() > 1_000_000L)) {
                         java.io.File part = new java.io.File(dir, out.getName() + ".part");
-                        OkHttpClient c = new OkHttpClient.Builder().connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build();
+                        OkHttpClient c = new OkHttpClient.Builder()
+            .dns(com.fountainhome.streaming.SafeDns.INSTANCE).connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build();
                         try (Response resp = c.newCall(new Request.Builder().url(r.apkUrl).header("User-Agent", "FountainHome").build()).execute()) {
                             if (!resp.isSuccessful() || resp.body() == null) throw new IOException("The server answered " + resp.code());
                             final long total = resp.body().contentLength();

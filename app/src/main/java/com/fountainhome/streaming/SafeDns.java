@@ -1,0 +1,76 @@
+package com.fountainhome.streaming;
+
+import android.content.Context;
+
+import com.fountainhome.streaming.service.AppPreferences;
+
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Dns;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.dnsoverhttps.DnsOverHttps;
+
+/**
+ * Looks names up through AdGuard's DNS (over HTTPS), which answers "nowhere" for advertising and tracking hosts.
+ * Used by the app's own network requests. If AdGuard cannot be reached the phone's normal DNS is used, so
+ * nothing stops working; a host AdGuard blocks fails as unknown. Can be switched off in Settings.
+ */
+public final class SafeDns implements Dns {
+    public static final SafeDns INSTANCE = new SafeDns();
+    private static final String ENDPOINT = "https://dns.adguard-dns.com/dns-query";
+    private static volatile Context app;
+    private static volatile DnsOverHttps doh;
+
+    /** Thrown for a host AdGuard blocks. */
+    public static final class Blocked extends UnknownHostException {
+        Blocked(String host) { super("Blocked by AdGuard DNS: " + host); }
+    }
+
+    private SafeDns() {}
+
+    public static void init(Context c) { app = c.getApplicationContext(); }
+
+    private static boolean enabled() {
+        Context c = app;
+        return c != null && AppPreferences.getAdGuardDns(c);
+    }
+
+    private static DnsOverHttps client() throws UnknownHostException {
+        DnsOverHttps d = doh;
+        if (d == null) {
+            synchronized (SafeDns.class) {
+                if (doh == null) {
+                    OkHttpClient plain = new OkHttpClient.Builder()
+                        .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build();
+                    doh = new DnsOverHttps.Builder().client(plain).url(HttpUrl.get(ENDPOINT))
+                        .bootstrapDnsHosts(InetAddress.getByName("94.140.14.14"), InetAddress.getByName("94.140.15.15"))
+                        .includeIPv6(true).build();
+                }
+                d = doh;
+            }
+        }
+        return d;
+    }
+
+    private static boolean literal(String h) {
+        return h.indexOf(':') >= 0 || h.matches("[0-9.]+") || "localhost".equals(h) || h.endsWith(".local");
+    }
+
+    @Override public List<InetAddress> lookup(String host) throws UnknownHostException {
+        if (!enabled() || literal(host)) return Dns.SYSTEM.lookup(host);
+        List<InetAddress> a;
+        try {
+            a = client().lookup(host);
+        } catch (Throwable t) {
+            return Dns.SYSTEM.lookup(host);           // AdGuard unreachable or no answer: use the normal DNS
+        }
+        boolean allNull = !a.isEmpty();
+        for (InetAddress x : a) if (!x.isAnyLocalAddress() && !x.isLoopbackAddress()) { allNull = false; break; }
+        if (allNull) throw new Blocked(host);
+        return a;
+    }
+}
