@@ -237,6 +237,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Streamed AnimePahe episode loads from 0:00 but hangs when started at a saved spot (7 min). Cause not found from here; every request slower than 12 s now leaves a "STREAM HELPER" line in the Error log.
 - Streaming cache: video pieces and keys the helper has fetched are kept (up to 400 MB, oldest removed first) and served from the phone when the player asks again, so seeking back to something already seen needs no new download. The player also keeps the last 3 minutes it played in memory. Everything kept is deleted when the player closes and when the app starts.
 
+### Phase 6m: Stuck streams, 18+ titles that lose their site (1.80)
+- A streamed episode that sits on "loading" for 15 s now writes a "STREAM STALL" entry to the Error log (position, buffered, the last 14 requests the helper saw), asks for the same spot again, and if still stuck 15 s later starts the stream again at that spot. Needed because a jump forward in a Kwik stream hung with nothing in the log.
+- 18+ titles: when the remembered site is missing (settings cleared while saved lists stay) the title is searched again on the 18+ sites by its name (best match 0.6 or better) and pinned again, instead of "This anime was not found on any site".
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

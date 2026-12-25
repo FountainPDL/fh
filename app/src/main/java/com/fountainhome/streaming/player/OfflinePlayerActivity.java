@@ -490,6 +490,8 @@ public class OfflinePlayerActivity extends BaseActivity {
                     b.buffering.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                     ui.removeCallbacks(stallCheck);
                     if (state == Player.STATE_BUFFERING && !streamMode) ui.postDelayed(stallCheck, 12000);
+                    ui.removeCallbacks(streamStall);
+                    if (state == Player.STATE_BUFFERING && streamMode) ui.postDelayed(streamStall, 15000); else stallStage = 0;
                     if (state == Player.STATE_READY) {
                         long dur = player.getDuration();
                         if (dur > 0 && dur < Integer.MAX_VALUE) b.seek.setMax((int) dur);
@@ -574,7 +576,33 @@ public class OfflinePlayerActivity extends BaseActivity {
         }
     };
 
+    private int stallStage;
+    /** A stream that sits on "loading": note what the player and the helper were doing, nudge it, and if that fails start it again at the same spot. */
+    private final Runnable streamStall = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed() || player == null || player.getPlaybackState() != Player.STATE_BUFFERING) return;
+            long pos = player.getCurrentPosition();
+            try {
+                com.fountainhome.streaming.CrashLogger.append(OfflinePlayerActivity.this, "=== STREAM STALL (step " + (stallStage + 1) + ") ===\nStuck loading at " + (pos / 1000) + " s, loaded up to "
+                    + (player.getBufferedPosition() / 1000) + " s of " + (player.getDuration() / 1000) + " s. Last requests:\n"
+                    + com.fountainhome.streaming.anime.source.AniPmProxy.recent());
+            } catch (Throwable ignored) { }
+            if (stallStage == 0) {
+                stallStage = 1;
+                player.seekTo(pos);                                         // ask for the same spot again
+            } else if (stallStage == 1) {
+                stallStage = 2;
+                try {                                                       // start the stream over at this spot
+                    androidx.media3.common.MediaItem cur = player.getCurrentMediaItem();
+                    if (cur != null) { player.stop(); player.setMediaItem(cur, pos); player.prepare(); player.play(); }
+                } catch (Throwable ignored) { }
+            } else return;
+            ui.postDelayed(this, 15000);
+        }
+    };
+
     private void releasePlayer() {
+        ui.removeCallbacks(streamStall);
         ui.removeCallbacks(stallCheck);
         if (player == null) return;
         saveProgress();

@@ -234,7 +234,35 @@ public final class AnimeLookup {
             } catch (IOException e) { last = e; }
         }
         if (usable && !cached.episodes.isEmpty()) return cached;
+        // an 18+ title that lost its site (the pin is kept in the app's settings, which can be cleared while saved lists stay): find it again on the 18+ sites
+        Hit adult = ref.id < 0 ? adultMatch(ref) : null;
+        if (adult != null) {
+            ref.pinSource = adult.src.id(); ref.pinUrl = adult.entry.url;
+            remember(c, ref);
+            try { return pinned(c, ref, skipSources); } catch (IOException e) { last = e; }
+        }
         throw last != null ? last : new IOException("This anime was not found on any site");
+    }
+
+    /** Searches the 18+ sites for the title by its own name; the best match above a safe score, or null. */
+    private static Hit adultMatch(Ref ref) {
+        Hit best = null;
+        List<AnimeSource> srcs = adultSources();
+        for (AnimeSource s : srcs) {
+            for (String q : ref.queries()) {
+                try {
+                    List<AnimeSource.Entry> r = s.search(q);
+                    for (int i = 0; i < Math.min(r.size(), 10); i++) {
+                        AnimeSource.Entry e = r.get(i);
+                        double sc = 0;
+                        for (String t : ref.queries()) sc = Math.max(sc, score(t, e.title));
+                        if (best == null || sc > best.score) { best = new Hit(); best.src = s; best.entry = e; best.score = sc; }
+                    }
+                    if (best != null && best.score >= 0.95) return best;
+                } catch (IOException ignored) { }
+            }
+        }
+        return best != null && best.score >= 0.6 ? best : null;
     }
 
     /** 18+ titles: always the site they were found on. */

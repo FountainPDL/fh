@@ -213,11 +213,12 @@ public final class AniPmProxy {
             java.io.File hit = cdir == null ? null : new java.io.File(cdir, cacheName(url));
             if (hit != null && serveCached(out, hit, range)) return;
             final long began = System.currentTimeMillis();
+            trace((playlistPath ? "playlist " : "piece ") + (range != null ? "[" + range + "] " : "") + tail(url));
 
             Request.Builder rb = upstream(url, ref, org);
             if (range != null) rb.header("Range", range);
             try (Response r = send(rb)) {
-                if (!r.isSuccessful() && r.code() != 206) { reply(out, r.code(), "text/plain", ("Upstream " + r.code()).getBytes()); return; }
+                if (!r.isSuccessful() && r.code() != 206) { trace("-> " + r.code() + " " + tail(url)); reply(out, r.code(), "text/plain", ("Upstream " + r.code()).getBytes()); return; }
                 String type = r.header("Content-Type", "");
                 boolean manifest = URI.create(url).getPath().toLowerCase().endsWith(".m3u8") || type.toLowerCase().contains("mpegurl");
                 if (manifest) {
@@ -259,16 +260,31 @@ public final class AniPmProxy {
                 }
                 out.flush();
                 long took = System.currentTimeMillis() - began;
+                trace("-> done in " + took + " ms " + tail(url));
                 if (took > 12000) noteSlow(url, took);
             }
         } catch (Throwable t) {
             // tell the player at once (it then retries or reports) instead of leaving it waiting on a closed socket, and keep a trace
+            trace("-> failed " + t);
             noteFailure(t);
             try { reply(s.getOutputStream(), 502, "text/plain", ("Helper: " + t).getBytes()); } catch (Throwable ignored) { }
         } finally {
             try { s.close(); } catch (Throwable ignored) { }
         }
     }
+
+    /** The last few requests the player made through here, for the Error log when a stream gets stuck. */
+    private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
+    private static void trace(String what) {
+        synchronized (RECENT) {
+            RECENT.addLast(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " " + what);
+            while (RECENT.size() > 14) RECENT.removeFirst();
+        }
+    }
+    public static String recent() {
+        synchronized (RECENT) { return RECENT.isEmpty() ? "(no requests seen)" : android.text.TextUtils.join("\n", RECENT); }
+    }
+    private static String tail(String url) { return url.length() > 60 ? "..." + url.substring(url.length() - 60) : url; }
 
     private volatile long lastSlow;
     private void noteSlow(String url, long ms) {
