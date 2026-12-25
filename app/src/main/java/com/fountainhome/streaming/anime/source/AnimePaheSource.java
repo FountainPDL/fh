@@ -290,7 +290,7 @@ public class AnimePaheSource extends AnimeSource {
         if (found == null) return AnimeNet.toStream(o.url, o.referer);
         String org = AnimeNet.origin(o.url);
         if (found.toLowerCase(Locale.ROOT).split("[?#]")[0].endsWith(".m3u8"))
-            return new Stream(AniPmProxy.get().manifestUrl(found, org + "/", org), new HashMap<String, String>());
+            return new Stream(AniPmProxy.get().manifestUrl(found, org + "/", org, true), new HashMap<String, String>());
         return new Stream(found, AnimeNet.map("Referer", org + "/", "Origin", org));
     }
 }

@@ -241,6 +241,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - A streamed episode that sits on "loading" for 15 s now writes a "STREAM STALL" entry to the Error log (position, buffered, the last 14 requests the helper saw), asks for the same spot again, and if still stuck 15 s later starts the stream again at that spot. Needed because a jump forward in a Kwik stream hung with nothing in the log.
 - 18+ titles: when the remembered site is missing (settings cleared while saved lists stay) the title is searched again on the 18+ sites by its name (best match 0.6 or better) and pinned again, instead of "This anime was not found on any site".
 
+### Phase 6n: AnimePahe seeking forward hangs (1.81)
+- Kwik streams: the helper now marks every piece of the playlist as its own timeline piece (discontinuity tag before each one), so a piece's own clock no longer has to match the playlist after a seek. Fixes playback stuck on loading when jumping forward (and the "container malformed" error that followed). Only used for AnimePahe.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

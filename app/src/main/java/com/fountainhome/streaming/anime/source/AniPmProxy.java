@@ -141,6 +141,10 @@ public final class AniPmProxy {
     /** Other sites can use the same helper with their own Referer and Origin (the address must stay last in the query). */
     public String proxyUrl(String url, String referer, String origin) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy" + hdr(referer, origin) + "url=" + enc(url); }
     public String manifestUrl(String url, String referer, String origin) { return "http://127.0.0.1:" + server.getLocalPort() + "/proxy.m3u8" + hdr(referer, origin) + "url=" + enc(url); }
+    /** Same, but every segment is marked as its own timeline piece (for streams whose segment clocks do not follow the playlist). */
+    public String manifestUrl(String url, String referer, String origin, boolean eachSegmentOwnClock) {
+        return "http://127.0.0.1:" + server.getLocalPort() + "/proxy.m3u8" + hdr(referer, origin) + (eachSegmentOwnClock ? "d=1&" : "") + "url=" + enc(url);
+    }
     private static String hdr(String r, String o) { return "?" + (r != null ? "r=" + enc(r) + "&" : "") + (o != null ? "o=" + enc(o) + "&" : ""); }
     private static String param(String path, String key) {
         Matcher m = Pattern.compile("[?&]" + key + "=([^&]*)").matcher(path.contains("url=") ? path.substring(0, path.indexOf("url=")) : path);
@@ -205,6 +209,7 @@ public final class AniPmProxy {
             if (q < 0) { reply(out, 400, "text/plain", "Missing url".getBytes()); return; }
             String url = dec(path.substring(q + 4));
             final String ref = param(path, "r"), org = param(path, "o");
+            final boolean disc = "1".equals(param(path, "d"));
             if (!url.startsWith("https://")) { reply(out, 400, "text/plain", "Bad url".getBytes()); return; }
             if (path.startsWith("/subtitle")) { reply(out, 200, "text/vtt", subtitle(url, ref, org).getBytes(StandardCharsets.UTF_8)); return; }
 
@@ -223,7 +228,7 @@ public final class AniPmProxy {
                 boolean manifest = URI.create(url).getPath().toLowerCase().endsWith(".m3u8") || type.toLowerCase().contains("mpegurl");
                 if (manifest) {
                     String text = r.body() != null ? r.body().string() : "";
-                    reply(out, 200, "application/vnd.apple.mpegurl", rewrite(text, url, ref, org).getBytes(StandardCharsets.UTF_8));
+                    reply(out, 200, "application/vnd.apple.mpegurl", rewrite(text, url, ref, org, disc).getBytes(StandardCharsets.UTF_8));
                     return;
                 }
                 StringBuilder head = new StringBuilder("HTTP/1.1 ").append(r.code()).append(r.code() == 206 ? " Partial Content" : " OK")
@@ -312,19 +317,30 @@ public final class AniPmProxy {
         try { return URI.create(parent).resolve(ref).toString(); } catch (Exception e) { return ref; }
     }
 
-    private String rewrite(String text, String parent, String ref, String org) {
+    private String rewrite(String text, String parent, String ref, String org, boolean disc) {
         StringBuilder sb = new StringBuilder();
+        boolean firstSeg = true;
         for (String raw : text.split("\n")) {
             String line = raw.trim();
             if (line.isEmpty()) { sb.append('\n'); continue; }
+            if (disc && line.startsWith("#EXT-X-DISCONTINUITY")) continue;
+            if (disc && line.startsWith("#EXTINF")) {
+                if (!firstSeg) sb.append("#EXT-X-DISCONTINUITY\n");
+                firstSeg = false;
+            }
             if (line.startsWith("#")) {
                 Matcher m = URI_ATTR.matcher(line);
                 if (m.find()) {
                     String u = proxyUrl(abs(parent, m.group(1)), ref, org);
+                    if (disc && line.startsWith("#EXT-X-STREAM-INF") == false && u.contains("/proxy?")) u = u.replace("/proxy?", "/proxy?d=1&");
                     line = line.substring(0, m.start()) + "URI=\"" + u + "\"" + line.substring(m.end());
                 }
                 sb.append(line).append('\n');
-            } else sb.append(proxyUrl(abs(parent, line), ref, org)).append('\n');
+            } else {
+                String u = proxyUrl(abs(parent, line), ref, org);
+                if (disc && URI.create(abs(parent, line)).getPath().toLowerCase().endsWith(".m3u8")) u = u.replace("/proxy?", "/proxy.m3u8?d=1&");
+                sb.append(u).append('\n');
+            }
         }
         return sb.toString();
     }
