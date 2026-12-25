@@ -30,6 +30,9 @@ public final class SafeDns implements Dns {
         Blocked(String host) { super("Blocked by AdGuard DNS: " + host); }
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object[]> MEMO = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long pausedUntil;    // after AdGuard fails or is slow it is left alone for a while, so no request waits for it again
+
     private SafeDns() {}
 
     public static void init(Context c) { app = c.getApplicationContext(); }
@@ -45,7 +48,7 @@ public final class SafeDns implements Dns {
             synchronized (SafeDns.class) {
                 if (doh == null) {
                     OkHttpClient plain = new OkHttpClient.Builder()
-                        .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build();
+                        .connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).callTimeout(4, TimeUnit.SECONDS).build();
                     doh = new DnsOverHttps.Builder().client(plain).url(HttpUrl.get(ENDPOINT))
                         .bootstrapDnsHosts(InetAddress.getByName("94.140.14.14"), InetAddress.getByName("94.140.15.15"))
                         .includeIPv6(true).build();
@@ -60,17 +63,28 @@ public final class SafeDns implements Dns {
         return h.indexOf(':') >= 0 || h.matches("[0-9.]+") || "localhost".equals(h) || h.endsWith(".local");
     }
 
-    @Override public List<InetAddress> lookup(String host) throws UnknownHostException {
+    @Override @SuppressWarnings("unchecked")
+    public List<InetAddress> lookup(String host) throws UnknownHostException {
         if (!enabled() || literal(host)) return Dns.SYSTEM.lookup(host);
+        long now = System.currentTimeMillis();
+        Object[] m = MEMO.get(host);
+        if (m != null && now < (Long) m[0]) {
+            if (m[1] == null) throw new Blocked(host);
+            return (List<InetAddress>) m[1];
+        }
+        if (now < pausedUntil) return Dns.SYSTEM.lookup(host);
         List<InetAddress> a;
         try {
             a = client().lookup(host);
         } catch (Throwable t) {
-            return Dns.SYSTEM.lookup(host);           // AdGuard unreachable or no answer: use the normal DNS
+            pausedUntil = System.currentTimeMillis() + 120_000L;    // AdGuard unreachable or slow here: normal DNS for the next two minutes
+            return Dns.SYSTEM.lookup(host);
         }
         boolean allNull = !a.isEmpty();
         for (InetAddress x : a) if (!x.isAnyLocalAddress() && !x.isLoopbackAddress()) { allNull = false; break; }
-        if (allNull) throw new Blocked(host);
+        if (MEMO.size() > 500) MEMO.clear();
+        if (allNull) { MEMO.put(host, new Object[]{now + 300_000L, null}); throw new Blocked(host); }
+        MEMO.put(host, new Object[]{now + 300_000L, a});
         return a;
     }
 }

@@ -230,6 +230,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6j: AnimePahe source rebuilt from scratch (1.77)
 - Old source removed and written again (Android and Windows): one place talks to the site (remembers the working mirror, one-minute page cache, other mirrors only when one cannot be reached, never after a cancelled check); server buttons are read by what they say (resolution, group, language, AV1) wherever they sit; every quality the page has is listed, best picture first per language with AV1 last; dub twin found with two searches; a page with no servers reports what it saw (title, size, button count). Cannot be tested from here (the site is not reachable): check the Downloads line "(offered: ...)" and the Error log.
 
+### Phase 6k: Streaming stalls (1.78)
+- Streamed AnimePahe episode stuck loading at 7:56 while downloads work. Two fixes and a trace: AdGuard DNS lookups are now remembered for 5 minutes and, when AdGuard is slow or unreachable, left alone for 2 minutes (before, each new connection could wait several seconds for it); the video helper answers a failed request with an error at once instead of silently closing the connection and waits at most 20 s on a segment; a failed request leaves one line in Settings > Error log ("STREAM HELPER").
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

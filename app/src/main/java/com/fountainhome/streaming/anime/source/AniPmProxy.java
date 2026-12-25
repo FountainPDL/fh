@@ -39,7 +39,7 @@ public final class AniPmProxy {
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final OkHttpClient http = new OkHttpClient.Builder()
             .dns(com.fountainhome.streaming.SafeDns.INSTANCE)
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build();
 
     private AniPmProxy() throws IOException {
@@ -111,7 +111,8 @@ public final class AniPmProxy {
     }
 
     private void handle(Socket s) {
-        try (Socket sock = s) {
+        try {
+            final Socket sock = s;
             sock.setSoTimeout(30000);
             BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.ISO_8859_1));
             String line = in.readLine();
@@ -155,7 +156,23 @@ public final class AniPmProxy {
                 }
                 out.flush();
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) {
+            // tell the player at once (it then retries or reports) instead of leaving it waiting on a closed socket, and keep a trace
+            noteFailure(t);
+            try { reply(s.getOutputStream(), 502, "text/plain", ("Helper: " + t).getBytes()); } catch (Throwable ignored) { }
+        } finally {
+            try { s.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private volatile long lastNote;
+    private void noteFailure(Throwable t) {
+        String m = String.valueOf(t);
+        if (m.contains("Broken pipe") || m.contains("Socket closed") || m.contains("reset by peer") || m.contains("Connection reset")) return;   // the player moved on
+        long now = System.currentTimeMillis();
+        if (now - lastNote < 30_000L) return;                 // one line per 30 s is enough
+        lastNote = now;
+        try { com.fountainhome.streaming.CrashLogger.append(AnimeNet.context(), "=== STREAM HELPER ===\nA video request failed: " + m); } catch (Throwable ignored) { }
     }
 
     private String abs(String parent, String ref) {
