@@ -227,6 +227,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Library search box (Android), filters by title within the chosen chip.
 - Each title remembers the playback speed it was last watched at (Android).
 
+### Phase 6j: AnimePahe source rebuilt from scratch (1.77)
+- Old source removed and written again (Android and Windows): one place talks to the site (remembers the working mirror, one-minute page cache, other mirrors only when one cannot be reached, never after a cancelled check); server buttons are read by what they say (resolution, group, language, AV1) wherever they sit; every quality the page has is listed, best picture first per language with AV1 last; dub twin found with two searches; a page with no servers reports what it saw (title, size, button count). Cannot be tested from here (the site is not reachable): check the Downloads line "(offered: ...)" and the Error log.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
