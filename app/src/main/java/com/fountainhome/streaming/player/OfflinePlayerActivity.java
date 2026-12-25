@@ -211,6 +211,8 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     @Override protected void onDestroy() {
         if (webResolver != null) webResolver.cancel();
+        // what was kept for streaming is thrown away with the player
+        if (streamMode) new Thread(com.fountainhome.streaming.anime.source.AniPmProxy::clearCache, "fh-stream-cache").start();
         ui.removeCallbacksAndMessages(null);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
@@ -466,6 +468,9 @@ public class OfflinePlayerActivity extends BaseActivity {
                 ? new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(streamFactory(), new PrerollExtractors(extractors))
                 : new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this, new PrerollExtractors(extractors));
             player = new ExoPlayer.Builder(this, renderers, msf)
+                .setLoadControl(streamMode
+                    ? new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBackBuffer(180_000, true).build()   // what was just watched stays in memory, so a short jump back needs nothing new
+                    : new androidx.media3.exoplayer.DefaultLoadControl.Builder().build())
                 .setSeekBackIncrementMs(seekStepMs)
                 .setSeekForwardIncrementMs(seekStepMs)
                 .setHandleAudioBecomingNoisy(true)

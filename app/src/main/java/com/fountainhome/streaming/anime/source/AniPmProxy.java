@@ -42,6 +42,85 @@ public final class AniPmProxy {
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build();
 
+    // ------------------------------------------------------------------ cache of what was already fetched (video pieces and keys)
+    private static final long CACHE_LIMIT = 400L * 1024 * 1024;
+
+    private static java.io.File cacheDir() {
+        android.content.Context c = AnimeNet.context();
+        if (c == null) return null;
+        java.io.File d = new java.io.File(c.getCacheDir(), "stream_cache");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
+    private static String cacheName(String url) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-1").digest(url.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : h) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) { return Integer.toHexString(url.hashCode()); }
+    }
+
+    /** Throws away everything kept for streaming. Called when the player closes and when the app starts. */
+    public static void clearCache() {
+        java.io.File d = cacheDir();
+        java.io.File[] fs = d == null ? null : d.listFiles();
+        if (fs != null) for (java.io.File f : fs) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+    }
+
+    private static void trimCache(java.io.File d) {
+        java.io.File[] fs = d.listFiles();
+        if (fs == null) return;
+        long total = 0;
+        for (java.io.File f : fs) total += f.length();
+        if (total <= CACHE_LIMIT) return;
+        java.util.Arrays.sort(fs, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        for (java.io.File f : fs) { if (total <= CACHE_LIMIT * 3 / 4) break; total -= f.length(); //noinspection ResultOfMethodCallIgnored
+            f.delete(); }
+    }
+
+    /** Serves a piece from the cache (whole or the asked range). False when it is not there. */
+    private boolean serveCached(OutputStream out, java.io.File f, String range) throws IOException {
+        if (!f.isFile() || f.length() == 0) return false;
+        long len = f.length(), from = 0, to = len - 1;
+        boolean partial = false;
+        if (range != null) {
+            Matcher m = Pattern.compile("bytes=(\\d*)-(\\d*)").matcher(range);
+            if (m.find()) {
+                try {
+                    if (!m.group(1).isEmpty()) from = Long.parseLong(m.group(1));
+                    if (!m.group(2).isEmpty()) to = Math.min(len - 1, Long.parseLong(m.group(2)));
+                    if (m.group(1).isEmpty() && !m.group(2).isEmpty()) { from = Math.max(0, len - Long.parseLong(m.group(2))); to = len - 1; }
+                    partial = true;
+                } catch (NumberFormatException e) { return false; }
+            }
+            if (from > to || from >= len) return false;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.setLastModified(System.currentTimeMillis());
+        StringBuilder head = new StringBuilder("HTTP/1.1 ").append(partial ? "206 Partial Content" : "200 OK")
+            .append("\r\nContent-Type: application/octet-stream\r\nContent-Length: ").append(to - from + 1);
+        if (partial) head.append("\r\nContent-Range: bytes ").append(from).append('-').append(to).append('/').append(len);
+        head.append("\r\nConnection: close\r\n\r\n");
+        out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+            raf.seek(from);
+            byte[] buf = new byte[16384];
+            long left = to - from + 1;
+            while (left > 0) {
+                int n = raf.read(buf, 0, (int) Math.min(buf.length, left));
+                if (n <= 0) break;
+                out.write(buf, 0, n);
+                left -= n;
+            }
+        }
+        out.flush();
+        return true;
+    }
+
     private AniPmProxy() throws IOException {
         server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         Thread t = new Thread(() -> {
@@ -129,6 +208,12 @@ public final class AniPmProxy {
             if (!url.startsWith("https://")) { reply(out, 400, "text/plain", "Bad url".getBytes()); return; }
             if (path.startsWith("/subtitle")) { reply(out, 200, "text/vtt", subtitle(url, ref, org).getBytes(StandardCharsets.UTF_8)); return; }
 
+            final boolean playlistPath = URI.create(url).getPath().toLowerCase().endsWith(".m3u8");
+            java.io.File cdir = playlistPath ? null : cacheDir();
+            java.io.File hit = cdir == null ? null : new java.io.File(cdir, cacheName(url));
+            if (hit != null && serveCached(out, hit, range)) return;
+            final long began = System.currentTimeMillis();
+
             Request.Builder rb = upstream(url, ref, org);
             if (range != null) rb.header("Range", range);
             try (Response r = send(rb)) {
@@ -149,12 +234,32 @@ public final class AniPmProxy {
                 head.append("\r\nConnection: close\r\n\r\n");
                 out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
                 if (r.body() != null) {
-                    InputStream bin = r.body().byteStream();
-                    byte[] buf = new byte[16384];
-                    int n;
-                    while ((n = bin.read(buf)) > 0) out.write(buf, 0, n);
+                    // a whole piece (no range) is kept while it is passed on, so seeking back to it needs no new download
+                    boolean keep = hit != null && range == null && r.code() == 200 && len > 0 && len < 40L * 1024 * 1024;
+                    java.io.File tmp = keep ? new java.io.File(hit.getPath() + ".part" + Thread.currentThread().getId()) : null;
+                    java.io.OutputStream fo = null;
+                    long got = 0;
+                    try {
+                        if (tmp != null) { try { fo = new java.io.FileOutputStream(tmp); } catch (IOException e) { fo = null; } }
+                        InputStream bin = r.body().byteStream();
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = bin.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            got += n;
+                            if (fo != null) { try { fo.write(buf, 0, n); } catch (IOException e) { try { fo.close(); } catch (IOException ignored) { } fo = null; } }
+                        }
+                    } finally {
+                        if (fo != null) try { fo.close(); } catch (IOException ignored) { }
+                        if (tmp != null) {
+                            if (fo != null && got == len && tmp.renameTo(hit)) trimCache(cdir); else //noinspection ResultOfMethodCallIgnored
+                                tmp.delete();
+                        }
+                    }
                 }
                 out.flush();
+                long took = System.currentTimeMillis() - began;
+                if (took > 12000) noteSlow(url, took);
             }
         } catch (Throwable t) {
             // tell the player at once (it then retries or reports) instead of leaving it waiting on a closed socket, and keep a trace
@@ -163,6 +268,17 @@ public final class AniPmProxy {
         } finally {
             try { s.close(); } catch (Throwable ignored) { }
         }
+    }
+
+    private volatile long lastSlow;
+    private void noteSlow(String url, long ms) {
+        long now = System.currentTimeMillis();
+        if (now - lastSlow < 30_000L) return;
+        lastSlow = now;
+        try {
+            String tail = url.length() > 70 ? "..." + url.substring(url.length() - 70) : url;
+            com.fountainhome.streaming.CrashLogger.append(AnimeNet.context(), "=== STREAM HELPER ===\nA video piece took " + (ms / 1000) + " s: " + tail);
+        } catch (Throwable ignored) { }
     }
 
     private volatile long lastNote;

@@ -1,3 +1,5 @@
-What's new in 1.78
-## Fixed
-- Streaming could sit on a loading wheel while downloads worked: AdGuard DNS lookups are now remembered and skipped when AdGuard is slow, and the video helper reports a failed request at once. Failures now leave a line in Settings > Error log.
+What's new in 1.79
+## Added
+- Streaming keeps what it already fetched, so jumping back to something you watched plays at once. It is deleted when you close the player.
+## Changed
+- A slow video request now leaves a line in Settings > Error log.

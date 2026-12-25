@@ -233,6 +233,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6k: Streaming stalls (1.78)
 - Streamed AnimePahe episode stuck loading at 7:56 while downloads work. Two fixes and a trace: AdGuard DNS lookups are now remembered for 5 minutes and, when AdGuard is slow or unreachable, left alone for 2 minutes (before, each new connection could wait several seconds for it); the video helper answers a failed request with an error at once instead of silently closing the connection and waits at most 20 s on a segment; a failed request leaves one line in Settings > Error log ("STREAM HELPER").
 
+### Phase 6l: Streaming cache (1.79)
+- Streamed AnimePahe episode loads from 0:00 but hangs when started at a saved spot (7 min). Cause not found from here; every request slower than 12 s now leaves a "STREAM HELPER" line in the Error log.
+- Streaming cache: video pieces and keys the helper has fetched are kept (up to 400 MB, oldest removed first) and served from the phone when the player asks again, so seeking back to something already seen needs no new download. The player also keeps the last 3 minutes it played in memory. Everything kept is deleted when the player closes and when the app starts.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
