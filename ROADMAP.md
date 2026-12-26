@@ -283,6 +283,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Site check rebuilt (Challenge, ChallengeActivity): any site, window locked to the site that asked (redirects elsewhere are blocked and named), one window for all waiting requests, old pass cookies cleared before it opens. New: if the site still refuses the app's own connection after the check, a background page of the site makes the request (fetch with its cookies) and that route is used first for that site for 30 minutes.
 - AnimePahe: addresses that answer with another site (parked / for sale / news) are skipped for 15 minutes; address order .pw, .com, .org, .si, .ru.
 
+### Phase 6y: Playback side rebuilt (1.92)
+- New playback gateway (stream/StreamGateway.java, written from scratch, replaces the AniPM helper for AnimePahe playback): the player talks to 127.0.0.1, the gateway asks the site with its headers through the app's DNS, rewrites playlists (nothing else changed, no timeline tricks), cuts any extra bytes in front of a video piece's first real packet (the likely cause of the jump-forward hang and "container malformed"), keeps what it fetched on disk for the viewing (cleared when the player closes / the app starts), retries pieces and answers "bad gateway" instead of leaving the player waiting, and writes a STREAM GATEWAY entry to the Error log when the site stops answering.
+- Used for playback only (a thread flag set by the player); downloads still use the plain address.
+- Player: if the stream fails or stays stuck after the nudges (re-seek, restart), it asks the site for a new address and resumes at the same spot (twice at most, "Reconnecting..."), and logs what it was doing.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

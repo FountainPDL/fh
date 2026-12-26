@@ -212,7 +212,7 @@ public class OfflinePlayerActivity extends BaseActivity {
     @Override protected void onDestroy() {
         if (webResolver != null) webResolver.cancel();
         // what was kept for streaming is thrown away with the player
-        if (streamMode) new Thread(com.fountainhome.streaming.anime.source.AniPmProxy::clearCache, "fh-stream-cache").start();
+        if (streamMode) new Thread(() -> { com.fountainhome.streaming.anime.source.AniPmProxy.clearCache(); com.fountainhome.streaming.stream.StreamGateway.clearCache(); }, "fh-stream-cache").start();
         ui.removeCallbacksAndMessages(null);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
@@ -315,8 +315,10 @@ public class OfflinePlayerActivity extends BaseActivity {
         new Thread(() -> {
             com.fountainhome.streaming.anime.source.AnimeLookup.Result r = null;
             String err = null;
+            com.fountainhome.streaming.stream.StreamGateway.setPlayback(true);
             try { r = com.fountainhome.streaming.anime.source.AnimeLookup.stream(app, streamRef, ep, dub, streamQuality != null ? streamQuality : AppPreferences.getStreamQuality(app), streamLabel); }
             catch (Throwable t) { err = t.getMessage() != null ? t.getMessage() : "No stream found"; }
+            finally { com.fountainhome.streaming.stream.StreamGateway.setPlayback(false); }
             final com.fountainhome.streaming.anime.source.AnimeLookup.Result res = r;
             final String fail = err;
             ui.post(() -> {
@@ -492,6 +494,7 @@ public class OfflinePlayerActivity extends BaseActivity {
                     if (state == Player.STATE_BUFFERING && !streamMode) ui.postDelayed(stallCheck, 12000);
                     ui.removeCallbacks(streamStall);
                     if (state == Player.STATE_BUFFERING && streamMode) ui.postDelayed(streamStall, 15000); else stallStage = 0;
+                    if (state == Player.STATE_READY) streamRetries = 0;
                     if (state == Player.STATE_READY) {
                         long dur = player.getDuration();
                         if (dur > 0 && dur < Integer.MAX_VALUE) b.seek.setMax((int) dur);
@@ -576,7 +579,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         }
     };
 
-    private int stallStage;
+    private int stallStage, streamRetries;
     /** A stream that sits on "loading": note what the player and the helper were doing, nudge it, and if that fails start it again at the same spot. */
     private final Runnable streamStall = new Runnable() {
         @Override public void run() {
@@ -585,7 +588,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             try {
                 com.fountainhome.streaming.CrashLogger.append(OfflinePlayerActivity.this, "=== STREAM STALL (step " + (stallStage + 1) + ") ===\nStuck loading at " + (pos / 1000) + " s, loaded up to "
                     + (player.getBufferedPosition() / 1000) + " s of " + (player.getDuration() / 1000) + " s. Last requests:\n"
-                    + com.fountainhome.streaming.anime.source.AniPmProxy.recent());
+                    + com.fountainhome.streaming.anime.source.AniPmProxy.recent() + "\n" + com.fountainhome.streaming.stream.StreamGateway.recent());
             } catch (Throwable ignored) { }
             if (stallStage == 0) {
                 stallStage = 1;
@@ -596,6 +599,14 @@ public class OfflinePlayerActivity extends BaseActivity {
                     androidx.media3.common.MediaItem cur = player.getCurrentMediaItem();
                     if (cur != null) { player.stop(); player.setMediaItem(cur, pos); player.prepare(); player.play(); }
                 } catch (Throwable ignored) { }
+            } else if (stallStage == 2) {
+                stallStage = 3;                                             // still stuck: ask the site for a new address and resume here
+                if (streamRetries < 2 && !"local".equals(streamKind) && !"web".equals(streamKind)) {
+                    streamRetries++;
+                    Toast.makeText(OfflinePlayerActivity.this, "Reconnecting\u2026", Toast.LENGTH_SHORT).show();
+                    openStream(item.episode);
+                }
+                return;
             } else return;
             ui.postDelayed(this, 15000);
         }
@@ -614,7 +625,18 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     private void onError(PlaybackException e) {
         if (isFinishing() || isDestroyed()) return;
-        if (streamMode) { streamData = null; streamFailed("The stream stopped working (" + e.getErrorCodeName() + ")."); return; }
+        if (streamMode) {
+            // a stream address can expire or a piece can fail once: ask the site for a fresh address and carry on at the same spot (twice at most)
+            if (streamRetries < 2 && !"local".equals(streamKind) && !"web".equals(streamKind)) {
+                streamRetries++;
+                try { com.fountainhome.streaming.CrashLogger.append(this, "=== STREAM RESTART (" + e.getErrorCodeName() + ") ===\nThe player failed; asking the site for a new address and resuming. Last requests:\n"
+                    + com.fountainhome.streaming.stream.StreamGateway.recent()); } catch (Throwable ignored) { }
+                Toast.makeText(this, "Reconnecting\u2026", Toast.LENGTH_SHORT).show();
+                openStream(item.episode);
+                return;
+            }
+            streamData = null; streamFailed("The stream stopped working (" + e.getErrorCodeName() + ")."); return;
+        }
         new AlertDialog.Builder(this)
             .setTitle("Can't play this video")
             .setMessage("The file could not be played (" + e.getErrorCodeName() + "). "

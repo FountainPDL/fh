@@ -74,6 +74,17 @@ public class AnimePaheSource extends AnimeSource {
         throw last != null ? last : new IOException("AnimePahe is not reachable");
     }
 
+    /** Playback goes through the gateway (cleans the pieces, keeps what was seen); downloads use the plain address. */
+    @Override public Stream resolve(Option o) throws IOException {
+        Stream s = super.resolve(o);
+        if (com.fountainhome.streaming.stream.StreamGateway.playback() && s.url.toLowerCase(java.util.Locale.ROOT).contains(".m3u8")) {
+            Stream g = new Stream(com.fountainhome.streaming.stream.StreamGateway.get().hls(s.url, s.headers), new java.util.HashMap<String, String>());
+            g.subs.addAll(s.subs);
+            return g;
+        }
+        return s;
+    }
+
     @Override public List<Entry> search(String q) throws IOException {
         Page p = fetchPath("/api?m=search&q=" + AnimeNet.enc(q.trim()), null, null);
         List<Entry> main = new ArrayList<>(), dubbed = new ArrayList<>();

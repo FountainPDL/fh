@@ -1,6 +1,4 @@
-What's new in 1.91
-## New
-- AnimeHeaven (animeheaven.me) is a new site, second after AnimePahe (Settings > Streaming and the anime page).
+What's new in 1.92
 ## Changed
-- The site check is rebuilt: the window can only stay on the site that asked, and when a site still refuses the app after the check, a background browser page makes the request.
-- AnimePahe skips addresses that now show another site.
+- Streaming rebuilt: AnimePahe streams go through a new local gateway that cleans video pieces, keeps what you already watched on disk until you close the player, and retries failed pieces.
+- If a stream fails or stays stuck, the player asks the site for a fresh address and carries on at the same spot.
