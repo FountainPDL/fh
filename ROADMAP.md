@@ -275,6 +275,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Several AnimePahe addresses now answer with another site ("This domain is for sale", "HeadlineLogic News Portal"). An answer that is not what the path should give (data for the search / episode list, the server list for a play page) marks that address as bad for 15 minutes and the next address is tried; the error names the address and the first words it showed. Address order now: .pw, .com, .org, .si, .ru (.com and .org send you on to .pw).
 - Checked: the app's own ad blocker (player/AdBlocker.java) is only used by the embedded web player and the stream finder, never by the check window or the AnimePahe requests.
 
+### Phase 6w: Check window and AnimePahe back to the 1.56 versions (1.90)
+- On request, the site check (Challenge, ChallengeActivity, the check hook in AnimeNet) and the AnimePahe source are the 1.56 versions again: the check works for any site that asks, AnimePahe's streams go straight to the Kwik player page (no helper, no mirror validation, no browser route). Kept: the setting "Site check window" (off = never opens), AdGuard DNS, the next-site setting, select several, AniList-id matching, the stream cache / stall handler, and everything on the download side.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
