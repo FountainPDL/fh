@@ -250,6 +250,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6p: Verification window opening and closing in a loop (1.83)
 - When the site's pass cookie was present but the site still refused the app's requests, the window saw a normal page, closed at once as "passed", and the next request opened it again. Now the old pass cookie is removed before the window opens (so a real check shows), and a site passed in the last 2 minutes does not get another window: the hidden-browser route is used instead.
 
+### Phase 6q: AnimePahe play page "had no servers" (1.84)
+- The hidden-browser route could hand back a half-loaded or check page (no title, 6 KB, one button). It now waits until the page has a title, real text and no check markers. A play page without servers is no longer kept in the page cache, and the error shows the first words of the page so the next log says what the site sent.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

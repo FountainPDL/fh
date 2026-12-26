@@ -174,7 +174,9 @@ public final class Challenge {
                                 if (System.currentTimeMillis() - t0 > 30000L) { done.countDown(); return; }
                                 w.evaluateJavascript("(function(){var t=(document.title||'').toLowerCase(), b=document.body?document.body.innerText:'';"
                                     + "if(!document.body||t.indexOf('just a moment')>=0||t.indexOf('attention required')>=0||b.indexOf('Checking your browser')>=0)return null;"
+                                    + "var h=document.documentElement.outerHTML.toLowerCase();"
                                     + "var pre=document.body.children.length==1&&document.body.firstElementChild.tagName=='PRE';"
+                                    + "if(!pre&&(!(document.title||'').trim()||h.indexOf('challenge-platform')>=0||h.indexOf('cf-turnstile')>=0||h.indexOf('ddos-guard')>=0||b.trim().length<40))return null;"
                                     + "return pre?document.body.innerText:document.documentElement.outerHTML;})()", new android.webkit.ValueCallback<String>() {
                                     @Override public void onReceiveValue(String v) {
                                         if (v != null && !"null".equals(v) && v.length() > 4 && w.getProgress() >= 100) {

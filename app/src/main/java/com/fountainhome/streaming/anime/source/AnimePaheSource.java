@@ -79,7 +79,7 @@ public class AnimePaheSource extends AnimeSource {
                     String body = AnimeNet.get(b + path, AnimeNet.map("Referer", referer != null ? referer : b + "/", "Accept", "application/json, text/html, */*"));
                     good = b;
                     Page p = new Page(body, b);
-                    synchronized (CACHE) { CACHE.put(key, new Object[]{System.currentTimeMillis(), p}); }
+                    if (path.startsWith("/api") || body.contains("data-src")) synchronized (CACHE) { CACHE.put(key, new Object[]{System.currentTimeMillis(), p}); }
                     return p;
                 } catch (IOException e) {
                     last = e;
@@ -245,7 +245,7 @@ public class AnimePaheSource extends AnimeSource {
         if (byUrl.isEmpty()) {
             String title = doc.title();
             throw new IOException("AnimePahe's play page had no servers (page \"" + (title.length() > 40 ? title.substring(0, 40) : title) + "\", "
-                + (p.body.length() / 1024) + " KB, " + doc.select("button").size() + " buttons). The site may have changed");
+                + (p.body.length() / 1024) + " KB, " + doc.select("button").size() + " buttons, text: \"" + (doc.text().length() > 100 ? doc.text().substring(0, 100) : doc.text()) + "\"). The site may have changed");
         }
         return new ArrayList<>(byUrl.values());
     }
