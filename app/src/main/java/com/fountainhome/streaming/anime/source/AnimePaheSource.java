@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  *  - says what it saw when a page has no servers, so a site change is visible in the error log.
  */
 public class AnimePaheSource extends AnimeSource {
-    private static final String[] MIRRORS = {"https://animepahe.pw", "https://animepahe.si", "https://animepahe.ru", "https://animepahe.com", "https://animepahe.org"};
+    private static final String[] MIRRORS = {"https://animepahe.pw", "https://animepahe.com", "https://animepahe.org", "https://animepahe.si", "https://animepahe.ru"};
     private static final Pattern SESSION = Pattern.compile("/(?:anime|play)/([0-9a-fA-F-]{8,})");
     private static final Pattern DUB_WORD = Pattern.compile(".*(\\(dub\\)|\\bdub\\b).*", Pattern.CASE_INSENSITIVE);
     private static final Pattern HEIGHT = Pattern.compile("(\\d{3,4})\\s*p", Pattern.CASE_INSENSITIVE);
@@ -58,12 +58,32 @@ public class AnimePaheSource extends AnimeSource {
             return m.contains("verif") || m.contains("cancel");
         }
 
+        /** Addresses that answered with some other site (parked, "for sale", ads): skipped for 15 minutes. */
+        private static final Map<String, Long> BAD = new java.util.concurrent.ConcurrentHashMap<>();
+
+        private static boolean bad(String b) { Long t = BAD.get(b); return t != null && System.currentTimeMillis() - t < 900_000L; }
+
         private static List<String> order(String preferred) {
             List<String> l = new ArrayList<>();
             if (preferred != null && preferred.startsWith("http")) l.add(preferred);
             if (good != null && !l.contains(good)) l.add(good);
             for (String m : MIRRORS) if (!l.contains(m)) l.add(m);
-            return l;
+            List<String> ok = new ArrayList<>();
+            for (String m : l) if (!bad(m)) ok.add(m);
+            return ok.isEmpty() ? l : ok;
+        }
+
+        /** True when the answer is what this path should give: data for /api, the server list page for /play. */
+        private static boolean real(String path, String body) {
+            String t = body == null ? "" : body.trim();
+            if (path.startsWith("/api")) return t.startsWith("{") || t.startsWith("[");
+            if (path.startsWith("/play")) return t.contains("data-src") || t.toLowerCase(Locale.ROOT).contains("redirecting");
+            return !t.isEmpty();
+        }
+
+        private static String peek(String body) {
+            String t = body == null ? "" : body.replaceAll("(?s)<(script|style)[^>]*>.*?</\\1>", " ").replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+            return t.length() > 70 ? t.substring(0, 70) : t;
         }
 
         /** Gets a path from the first mirror that answers; pages are kept for a minute so one episode is not fetched twice. */
@@ -77,11 +97,15 @@ public class AnimePaheSource extends AnimeSource {
             for (String b : order(preferred)) {
                 try {
                     String body = AnimeNet.get(b + path, AnimeNet.map("Referer", referer != null ? referer : b + "/", "Accept", "application/json, text/html, */*"));
+                    if (!real(path, body)) { BAD.put(b, System.currentTimeMillis()); last = new IOException(b.replace("https://", "") + " is not AnimePahe (\"" + peek(body) + "\")"); continue; }
                     good = b;
                     if (path.startsWith("/play") && !body.contains("data-src") && body.length() < 20000 && body.toLowerCase(Locale.ROOT).contains("redirecting")) {
                         // a "Redirecting..." page that only a real browser follows: let the hidden browser load it and read the page it ends on
                         body = com.fountainhome.streaming.anime.source.Challenge.fetchViaBrowser(AnimeNet.context(), b + path,
                             AnimeNet.map("Referer", referer != null ? referer : b + "/"));
+                    }
+                    if (!real(path, body) || (path.startsWith("/play") && !body.contains("data-src") && !body.toLowerCase(Locale.ROOT).contains("redirecting"))) {
+                        BAD.put(b, System.currentTimeMillis()); last = new IOException(b.replace("https://", "") + " is not AnimePahe (\"" + peek(body) + "\")"); continue;
                     }
                     Page p = new Page(body, b);
                     if (path.startsWith("/api") || body.contains("data-src")) synchronized (CACHE) { CACHE.put(key, new Object[]{System.currentTimeMillis(), p}); }

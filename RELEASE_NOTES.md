@@ -1,4 +1,3 @@
-What's new in 1.88
+What's new in 1.89
 ## Fixed
-- With "Use the next site automatically" off, only the chosen anime site is used. An episode list that came from another site is no longer reused.
-- AdGuard DNS is skipped for AnimePahe, Kwik and Cloudflare addresses so the ad blocking cannot break AnimePahe's check page.
+- AnimePahe: addresses that now show another site (parked "for sale" pages, news portals) are skipped for 15 minutes and the next address is tried. The error names the address and what it showed.

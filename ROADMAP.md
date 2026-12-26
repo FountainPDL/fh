@@ -271,6 +271,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - "Use the next site automatically" off now really means one site: the chosen one is the only site used for the episode list, streaming and downloads (before, an episode list saved from another site, e.g. AniPM, was still used). An episode list from a site that is not in use is not reused.
 - AdGuard DNS is not used for AnimePahe, Kwik and Cloudflare's own addresses (an ad-blocking answer for one of the page's addresses can stop the check page from finishing); the normal DNS is used for those.
 
+### Phase 6v: AnimePahe mirrors that are parked or sold (1.89)
+- Several AnimePahe addresses now answer with another site ("This domain is for sale", "HeadlineLogic News Portal"). An answer that is not what the path should give (data for the search / episode list, the server list for a play page) marks that address as bad for 15 minutes and the next address is tried; the error names the address and the first words it showed. Address order now: .pw, .com, .org, .si, .ru (.com and .org send you on to .pw).
+- Checked: the app's own ad blocker (player/AdBlocker.java) is only used by the embedded web player and the stream finder, never by the check window or the AnimePahe requests.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
