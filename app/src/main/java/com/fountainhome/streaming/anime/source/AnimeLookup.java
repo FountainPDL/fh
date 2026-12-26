@@ -434,8 +434,12 @@ public final class AnimeLookup {
     }
 
     /** The best title match on one site, or null. */
+    private static final ThreadLocal<String> WHY = new ThreadLocal<>();
+
     private static Hit bestHit(AnimeSource s, Ref ref) {
         Hit best = null;
+        String failed = null; int answered = 0;
+        WHY.set(null);
         for (String q : ref.queries()) {
             try {
                 List<AnimeSource.Entry> r = s.search(q);
@@ -446,10 +450,14 @@ public final class AnimeLookup {
                     if (ref.romaji != null) sc = Math.max(sc, score(ref.romaji, e.title));
                     if (best == null || sc > best.score) { best = new Hit(); best.src = s; best.entry = e; best.score = sc; }
                 }
+                answered++;
                 if (best != null && best.score >= 0.95) break;
-            } catch (IOException ignored) { }
+            } catch (IOException e) { failed = shortWhy(e); }
         }
-        return best != null && best.score >= 0.6 ? best : null;
+        if (best != null && best.score >= 0.6) return best;
+        WHY.set(answered == 0 && failed != null ? " (search failed: " + failed + ")"
+            : best != null ? " (closest: \"" + best.entry.title + "\")" : " (search returned nothing for \"" + (ref.queries().isEmpty() ? "" : ref.queries().get(0)) + "\")");
+        return null;
     }
 
     /** This show's episodes on one specific site (cached per site for 3 hours). */
@@ -475,7 +483,7 @@ public final class AnimeLookup {
         if (ref.pinSource != null && ref.pinUrl != null && src.id().equals(ref.pinSource)) entry = new AnimeSource.Entry(ref.english, ref.pinUrl, null);
         else {
             Hit h = bestHit(src, ref);
-            if (h == null) throw new IOException("title not found");
+            if (h == null) throw new IOException("title not found" + (WHY.get() == null ? "" : WHY.get()));
             entry = h.entry;
         }
         Series s = build(src, entry);
@@ -486,7 +494,7 @@ public final class AnimeLookup {
     private static String shortWhy(Throwable e) {
         String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         m = m.replace('\n', ' ');
-        return m.length() > 70 ? m.substring(0, 70) + "\u2026" : m;
+        return m.length() > 120 ? m.substring(0, 120) + "\u2026" : m;
     }
 
     /**

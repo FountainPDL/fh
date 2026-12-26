@@ -253,6 +253,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6q: AnimePahe play page "had no servers" (1.84)
 - The hidden-browser route could hand back a half-loaded or check page (no title, 6 KB, one button). It now waits until the page has a title, real text and no check markers. A play page without servers is no longer kept in the page cache, and the error shows the first words of the page so the next log says what the site sent.
 
+### Phase 6r: "title not found" says why (1.85)
+- When a site's search does not give a match, the skipped line now says whether the search failed (and why) or what the closest result was, instead of only "title not found". Longer reason text in the player's "Skipped" line.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
