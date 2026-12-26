@@ -47,8 +47,17 @@ public final class AnimeNet {
         return run(url, headers, fb.build());
     }
 
-    /** One request. If the site answers with a "prove you are human" page, the check opens once and the request is repeated. */
+    /**
+     * One request. When the site answers with a "prove you are human" page the check opens once and the request is repeated;
+     * if the site still refuses the app's own connection, the request is made by a background page of the site (Challenge.relay)
+     * and that way is used first for that site from then on.
+     */
     private static String run(String url, Map<String, String> headers, okhttp3.RequestBody form) throws IOException {
+        if (form == null && Challenge.preferRelay(app, url)) {
+            try { return Challenge.relay(app, url, headers); }
+            catch (IOException ignored) { /* the app's own connection is tried below */ }
+        }
+        final long began = System.currentTimeMillis();
         for (int attempt = 0; ; attempt++) {
             Request.Builder rb = new Request.Builder().url(url).header("User-Agent", Challenge.userAgentFor(app, url, UA));
             String ck = Challenge.cookiesFor(app, url);
@@ -58,8 +67,10 @@ public final class AnimeNet {
             try (Response r = HTTP.newCall(rb.build()).execute()) {
                 String body = r.body() != null ? r.body().string() : "";
                 if (r.isSuccessful()) return body;
-                if (attempt == 0 && Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body)
-                    && com.fountainhome.streaming.service.AppPreferences.getSiteCheck(app)) { Challenge.solve(app, url); continue; }   // the check opens once; the request is then repeated
+                if (Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body) && Challenge.enabled(app)) {
+                    if (attempt == 0) { Challenge.solve(app, url, began); continue; }
+                    if (form == null) { Challenge.markRelayOnly(url); return Challenge.relay(app, url, headers); }
+                }
                 throw new IOException("HTTP " + r.code() + " for " + url);
             }
         }

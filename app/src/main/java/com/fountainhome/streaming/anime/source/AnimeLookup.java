@@ -57,10 +57,10 @@ public final class AnimeLookup {
         }
     }
 
-    public static final String[] SITE_NAMES = {"Auto", "AnimePahe", "AniPM", "Anikoto", "AnimeFlixer", "AnimeParadise", "AnimeStream"};
+    public static final String[] SITE_NAMES = {"Auto", "AnimePahe", "AnimeHeaven", "AniPM", "Anikoto", "AnimeFlixer", "AnimeParadise", "AnimeStream"};
 
     private static final List<AnimeSource> ALL = Arrays.asList(
-        new AnimePaheSource(), new AniPmSource(), new AnikotoSource(), new AnimeFlixerSource(),
+        new AnimePaheSource(), new AnimeHeavenSource(), new AniPmSource(), new AnikotoSource(), new AnimeFlixerSource(),
         new AnimeParadiseSource(), new UniqueStreamSource(),
         new HentaiMamaSource(), new HentaiPlaySource(), new XAnimePornSource());
 

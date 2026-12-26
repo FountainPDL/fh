@@ -22,19 +22,37 @@ import java.util.regex.Pattern;
  * The site sits behind a browser check: AnimeNet opens the check page (Challenge) when asked and repeats the request.
  */
 public class AnimePaheSource extends AnimeSource {
-    private static final String[] MIRRORS = {"https://animepahe.pw", "https://animepahe.si", "https://animepahe.ru", "https://animepahe.com", "https://animepahe.org"};
+    private static final String[] MIRRORS = {"https://animepahe.pw", "https://animepahe.com", "https://animepahe.org", "https://animepahe.si", "https://animepahe.ru"};
     private static final Pattern SESSION = Pattern.compile("/(?:anime|play)/([0-9a-fA-F-]{8,})");
     private static volatile String base;       // the mirror that last worked
 
     @Override public String id() { return "animepahe"; }
     @Override public String name() { return "AnimePahe"; }
 
+    /** Addresses that answered with some other site (parked, "for sale", ads): skipped for 15 minutes. */
+    private static final java.util.Map<String, Long> BAD = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static List<String> bases(String preferred) {
         List<String> l = new ArrayList<>();
         if (preferred != null) l.add(preferred);
         if (base != null && !l.contains(base)) l.add(base);
         for (String m : MIRRORS) if (!l.contains(m)) l.add(m);
-        return l;
+        List<String> ok = new ArrayList<>();
+        for (String m : l) { Long t = BAD.get(m); if (t == null || System.currentTimeMillis() - t > 900_000L) ok.add(m); }
+        return ok.isEmpty() ? l : ok;
+    }
+
+    /** True when the answer is what this path should give: data for /api, the server list (or its redirect page) for /play. */
+    private static boolean real(String path, String body) {
+        String t = body == null ? "" : body.trim();
+        if (path.startsWith("/api")) return t.startsWith("{") || t.startsWith("[");
+        if (path.startsWith("/play")) return t.contains("data-src") || t.toLowerCase(java.util.Locale.ROOT).contains("redirecting");
+        return !t.isEmpty();
+    }
+
+    private static String peek(String body) {
+        String t = body == null ? "" : body.replaceAll("(?s)<(script|style)[^>]*>.*?</\\1>", " ").replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+        return t.length() > 70 ? t.substring(0, 70) : t;
     }
 
     private static final class Page { final String body, base; Page(String b, String base) { this.body = b; this.base = base; } }
@@ -45,6 +63,7 @@ public class AnimePaheSource extends AnimeSource {
         for (String b : bases(preferred)) {
             try {
                 String body = AnimeNet.get(b + path, AnimeNet.map("Referer", referer != null ? referer : b + "/", "Accept", "application/json, text/html, */*"));
+                if (!real(path, body)) { BAD.put(b, System.currentTimeMillis()); last = new IOException(b.replace("https://", "") + " is not AnimePahe (\"" + peek(body) + "\")"); continue; }
                 base = b;
                 return new Page(body, b);
             } catch (IOException e) {

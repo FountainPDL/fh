@@ -1,4 +1,6 @@
-What's new in 1.90
+What's new in 1.91
+## New
+- AnimeHeaven (animeheaven.me) is a new site, second after AnimePahe (Settings > Streaming and the anime page).
 ## Changed
-- The site check window and AnimePahe are back to how they were when the check was first added (1.56). Downloads are unchanged.
-- Settings > Streaming: "Site check window" can still turn the window off.
+- The site check is rebuilt: the window can only stay on the site that asked, and when a site still refuses the app after the check, a background browser page makes the request.
+- AnimePahe skips addresses that now show another site.

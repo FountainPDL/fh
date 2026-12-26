@@ -278,6 +278,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6w: Check window and AnimePahe back to the 1.56 versions (1.90)
 - On request, the site check (Challenge, ChallengeActivity, the check hook in AnimeNet) and the AnimePahe source are the 1.56 versions again: the check works for any site that asks, AnimePahe's streams go straight to the Kwik player page (no helper, no mirror validation, no browser route). Kept: the setting "Site check window" (off = never opens), AdGuard DNS, the next-site setting, select several, AniList-id matching, the stream cache / stall handler, and everything on the download side.
 
+### Phase 6x: AnimeHeaven source, site check v3 (1.91)
+- New site AnimeHeaven (animeheaven.me), second after AnimePahe in the list and in Settings / the anime page: search.php, episode links (.linetitle2) with their key, gate.php with the key cookie for the MP4 servers (sub / dub versions kept together). Built from how the site is described by other open-source clients; not verified against the live site from here.
+- Site check rebuilt (Challenge, ChallengeActivity): any site, window locked to the site that asked (redirects elsewhere are blocked and named), one window for all waiting requests, old pass cookies cleared before it opens. New: if the site still refuses the app's own connection after the check, a background page of the site makes the request (fetch with its cookies) and that route is used first for that site for 30 minutes.
+- AnimePahe: addresses that answer with another site (parked / for sale / news) are skipped for 15 minutes; address order .pw, .com, .org, .si, .ru.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
