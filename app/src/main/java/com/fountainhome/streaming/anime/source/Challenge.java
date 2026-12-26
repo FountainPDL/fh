@@ -91,11 +91,13 @@ public final class Challenge {
         synchronized (LOCK) {
             Long p = h == null ? null : PASSED.get(h);
             if (p != null && p >= since) return;
+            if (p != null && System.currentTimeMillis() - p < 120_000L) return;   // just passed and still refused: do not reopen the window in a loop, the hidden browser route takes over
             if (System.currentTimeMillis() - cancelledAt < 90_000L) throw new IOException("The verification was cancelled");
             if (active == null) { active = new Check(); opener = true; }
             mine = active;
         }
         if (opener) {
+            forgetPass(url);                                                       // the pass we hold is not accepted (or there is none): start from a clean one
             Intent i = new Intent(c, ChallengeActivity.class).putExtra("url", AnimeNet.origin(url) + "/")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             try { c.startActivity(i); } catch (Exception ignored) { /* the notification below still lets the person open it */ }
@@ -105,6 +107,17 @@ public final class Challenge {
         try { finished = mine.done.await(4, TimeUnit.MINUTES); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
         if (!finished || !mine.ok) throw new IOException("The verification was not completed");
+    }
+
+    /** Removes the site's pass cookie so the next check page shows a real check instead of closing at once on an old pass. */
+    private static void forgetPass(String url) {
+        try {
+            CookieManager cm = CookieManager.getInstance();
+            String h = host(url);
+            cm.setCookie(url, "cf_clearance=; Max-Age=0; Path=/");
+            if (h != null) cm.setCookie(url, "cf_clearance=; Max-Age=0; Path=/; Domain=" + h);
+            cm.flush();
+        } catch (Exception ignored) { }
     }
 
     /** Called by the check page when it is done (true) or closed early (false). */

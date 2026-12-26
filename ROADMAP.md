@@ -247,6 +247,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6o: Verification window counted as cancelled (1.82)
 - The site check window (AnimePahe and others) was treated as "cancelled" when Android restarted it (rotating the phone while the player is open, or the system recreating it), which blocked that site for 90 s ("The verification was cancelled"). The window now survives rotation and only counts as cancelled when it is really closed (Cancel, Back).
 
+### Phase 6p: Verification window opening and closing in a loop (1.83)
+- When the site's pass cookie was present but the site still refused the app's requests, the window saw a normal page, closed at once as "passed", and the next request opened it again. Now the old pass cookie is removed before the window opens (so a real check shows), and a site passed in the last 2 minutes does not get another window: the hidden-browser route is used instead.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
