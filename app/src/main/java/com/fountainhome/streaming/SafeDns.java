@@ -63,9 +63,15 @@ public final class SafeDns implements Dns {
         return h.indexOf(':') >= 0 || h.matches("[0-9.]+") || "localhost".equals(h) || h.endsWith(".local");
     }
 
+    /** AnimePahe, its Kwik player and Cloudflare's check scripts need their own addresses: an ad-blocking answer breaks the page. */
+    private static boolean exempt(String host) {
+        String h = host.toLowerCase(java.util.Locale.ROOT);
+        return h.contains("animepahe") || h.startsWith("kwik.") || h.contains(".kwik.") || h.endsWith("cloudflare.com") || h.endsWith("cloudflare.net");
+    }
+
     @Override @SuppressWarnings("unchecked")
     public List<InetAddress> lookup(String host) throws UnknownHostException {
-        if (!enabled() || literal(host)) return Dns.SYSTEM.lookup(host);
+        if (!enabled() || literal(host) || exempt(host)) return Dns.SYSTEM.lookup(host);
         long now = System.currentTimeMillis();
         Object[] m = MEMO.get(host);
         if (m != null && now < (Long) m[0]) {

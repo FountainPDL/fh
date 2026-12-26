@@ -4,7 +4,7 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId "com.fountainhome.streaming"
-        minSdk 24; targetSdk 34; versionCode 87; versionName "1.87"
+        minSdk 24; targetSdk 34; versionCode 88; versionName "1.88"
         buildConfigField "String", "TMDB_API_KEY", '"8baba8ab6b8bbe247645bcae7df63d0d"'
     }
     signingConfigs {

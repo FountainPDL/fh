@@ -77,6 +77,8 @@ public final class AnimeLookup {
         List<AnimeSource> out = new ArrayList<>();
         for (AnimeSource s : ALL) if (!s.adult() && s.name().equalsIgnoreCase(pref)) out.add(s);
         // AnimeStream lists a different series (or all seasons joined) too often: it is only used when picked by hand
+        // next-site setting off (the default): the chosen site is the only one, for the episode list, streaming and downloads
+        if (!AppPreferences.getAutoNextSource(c) && !out.isEmpty()) return out;
         for (AnimeSource s : ALL) if (!s.adult() && !out.contains(s) && !"animestream".equals(s.id())) out.add(s);
         return out;
     }
@@ -219,6 +221,7 @@ public final class AnimeLookup {
         if (ref.pinSource != null && ref.pinUrl != null) return pinned(c, ref, skipSources);
         Series cached = readCache(c, ref.id);
         boolean usable = cached != null && cached.url != null && (skipSources == null || !skipSources.contains(cached.sourceId));
+        if (usable) { boolean mine = false; for (AnimeSource o : ordered(c)) if (o.id().equals(cached.sourceId)) mine = true; usable = mine; }   // a list from a site that is not in use is not reused
         if (usable && System.currentTimeMillis() - cached.fetchedAt < 3L * 3600 * 1000 && !cached.episodes.isEmpty()) return cached;
         IOException last = null;
         // the remembered site first, then fresh matches
@@ -516,16 +519,7 @@ public final class AnimeLookup {
         Result tooBig = null;
         List<AnimeSource> order = new ArrayList<>();
         if (ref.pinSource != null && ref.pinUrl != null) { AnimeSource p = byId(ref.pinSource); if (p != null) order.add(p); }
-        else {
-            order = ordered(c);
-            if (!com.fountainhome.streaming.service.AppPreferences.getAutoNextSource(c) && order.size() > 1) {
-                // only one site: the one this show's episode list came from, else the chosen site
-                Series cur = readCache(c, ref.id);
-                AnimeSource only = cur != null && cur.sourceId != null ? byId(cur.sourceId) : null;
-                order = new ArrayList<>();
-                order.add(only != null ? only : ordered(c).get(0));
-            }
-        }
+        else order = ordered(c);
         for (AnimeSource src : order) {
             try {
                 Series s = seriesOn(c, ref, src);

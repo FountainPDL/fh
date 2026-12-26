@@ -267,6 +267,10 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - One window for everybody waiting, old pass cookies removed before it opens, no reopen within 2 minutes of a pass, 90 s pause after Cancel, rotation is not a cancel.
 - Settings > Streaming: "AnimePahe site check" (on by default). Off: no window and no background browser; a check page is an error. Other sites no longer use the check.
 
+### Phase 6u: Chosen site only, AdGuard DNS leaves AnimePahe alone (1.88)
+- "Use the next site automatically" off now really means one site: the chosen one is the only site used for the episode list, streaming and downloads (before, an episode list saved from another site, e.g. AniPM, was still used). An episode list from a site that is not in use is not reused.
+- AdGuard DNS is not used for AnimePahe, Kwik and Cloudflare's own addresses (an ad-blocking answer for one of the page's addresses can stop the check page from finishing); the normal DNS is used for those.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

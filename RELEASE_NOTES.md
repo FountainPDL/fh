@@ -1,4 +1,4 @@
-What's new in 1.87
-## Changed
-- The site check is rebuilt and now used for AnimePahe only. It can only go to AnimePahe's own addresses: redirects to ad or news sites (aniflixer, "HeadlineLogic News Portal") are blocked and named in the error, and a mirror that bounces there is skipped.
-- Settings > Streaming: "AnimePahe site check" turns the check window off completely.
+What's new in 1.88
+## Fixed
+- With "Use the next site automatically" off, only the chosen anime site is used. An episode list that came from another site is no longer reused.
+- AdGuard DNS is skipped for AnimePahe, Kwik and Cloudflare addresses so the ad blocking cannot break AnimePahe's check page.
