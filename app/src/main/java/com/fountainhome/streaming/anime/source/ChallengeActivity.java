@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -19,8 +20,9 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 /**
- * A real browser page for a site's "prove you are human" check. It opens once, shows that it is loading, and closes
- * itself when the check is passed. A second request for the same check reuses this window instead of opening another.
+ * The window for AnimePahe's site check: a real browser page that can only go to AnimePahe's own addresses.
+ * A redirect to anything else is blocked (and reported when the window closes), pop-ups never open, and the window
+ * closes itself when the check is passed. A second request for the same check reuses this window.
  */
 public class ChallengeActivity extends Activity {
     private WebView web;
@@ -29,41 +31,40 @@ public class ChallengeActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String url;
     private boolean ended;
-    private int clearPolls;
+    private int okPolls, blocked;
+    private String foreignHost;
     private long openedAt;
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (ended || web == null) return;
             web.evaluateJavascript("(document.title||'')+' '+(document.body?document.body.innerText.substring(0,600):'')", value -> {
-                if (ended || value == null) return;
-                String v = value.toLowerCase();
-                boolean challenge = v.contains("just a moment") || v.contains("attention required") || v.contains("checking your browser")
-                    || v.contains("ddos-guard") || v.contains("verify you are human") || v.contains("verifying you are human")
-                    || v.contains("performing security verification") || v.contains("enable javascript and cookies");
+                if (ended || value == null || web == null) return;
+                boolean check = Challenge.looksLikeCheck(value);
                 String ck = CookieManager.getInstance().getCookie(url);
-                boolean cleared = ck != null && ck.contains("cf_clearance");
-                // passed: the site's own pass cookie is there, or the page has been a normal page for three checks in a row
-                boolean normal = !challenge && ck != null && !ck.isEmpty() && web != null && web.getProgress() >= 100 && v.length() > 40;
-                clearPolls = (normal || (cleared && !challenge)) ? clearPolls + 1 : 0;
-                if (clearPolls >= (cleared ? 1 : 3)) { end(true); return; }
+                boolean pass = ck != null && (ck.contains("cf_clearance") || ck.contains("__ddg"));
+                boolean real = !check && web.getProgress() >= 100 && value.length() > 40 && Challenge.covers(String.valueOf(web.getUrl()));
+                okPolls = (pass && !check) || real ? okPolls + 1 : 0;
+                if (okPolls >= (pass ? 1 : 3)) { end(true); return; }
                 long wait = System.currentTimeMillis() - openedAt;
-                if (wait > 25000 && status != null) status.setText("Taking a while? Tap Reload. The page closes by itself when the check is done.");
+                if (foreignHost != null && status != null) status.setText("AnimePahe tried to send this page to " + foreignHost + ". It was blocked. Tap Reload.");
+                else if (wait > 25000 && status != null) status.setText("Taking a while? Tap Reload. The page closes by itself when the check is done.");
             });
             ui.postDelayed(this, 1000);
         }
     };
 
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         url = getIntent().getStringExtra("url");
-        if (url == null) { finish(); return; }
+        if (url == null || !Challenge.covers(url)) { finish(); return; }
         openedAt = System.currentTimeMillis();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
         status = new TextView(this);
-        status.setText("Opening the site\u2026 the check appears in a moment. This closes by itself when it is done.");
+        status.setText("Opening AnimePahe\u2026 the check appears in a moment. This closes by itself when it is done.");
         status.setTextColor(Color.WHITE); status.setTextSize(14); status.setPadding(32, 40, 32, 16); status.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -72,14 +73,22 @@ public class ChallengeActivity extends Activity {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
-        s.setJavaScriptCanOpenWindowsAutomatically(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
         // the default identity says "embedded WebView", which these checks answer with a loop; use the plain browser identity
         s.setUserAgentString(Challenge.cleanUa(s.getUserAgentString()));
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.setBackgroundColor(Color.BLACK);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                if (!r.isForMainFrame()) return false;
+                if (!u.startsWith("http") || !Challenge.covers(u)) { foreignHost = Challenge.host(u) != null ? Challenge.host(u) : "another site"; blocked++; return true; }
+                return false;
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView v, int p) {
                 if (bar == null) return;
@@ -91,7 +100,7 @@ public class ChallengeActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         Button reload = new Button(this);
         reload.setText("Reload");
-        reload.setOnClickListener(v -> { if (web != null) web.loadUrl(url); });
+        reload.setOnClickListener(v -> { if (web != null) { foreignHost = null; web.loadUrl(url, java.util.Collections.singletonMap("X-Requested-With", "")); } });
         row.addView(reload, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button cancel = new Button(this);
         cancel.setText("Cancel");
@@ -110,14 +119,16 @@ public class ChallengeActivity extends Activity {
         if (ended) return;
         ended = true;
         ui.removeCallbacks(poll);
-        Challenge.finished(getApplicationContext(), url, ok, web != null ? web.getSettings().getUserAgentString() : null);
+        // closed with a blocked redirect on the way: say so, instead of looking like a plain cancel
+        String why = !ok && foreignHost != null ? "AnimePahe sent the browser to " + foreignHost + " (blocked)" : null;
+        Challenge.finished(getApplicationContext(), url, ok, web != null ? web.getSettings().getUserAgentString() : null, why);
         finish();
     }
 
     @Override public void onBackPressed() { end(false); }
 
     @Override protected void onDestroy() {
-        if (!ended && isFinishing()) { ended = true; Challenge.finished(getApplicationContext(), url, false, null); }   // a rotation or system restart is not a cancel
+        if (!ended && isFinishing()) { ended = true; Challenge.finished(getApplicationContext(), url == null ? "" : url, false, null, null); }   // a rotation or system restart is not a cancel
         ui.removeCallbacks(poll);
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

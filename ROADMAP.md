@@ -262,6 +262,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Settings > Streaming: "Use the next site automatically" (off by default). Off: only the site the episode list came from (else the chosen site) is used for streaming and downloads, and its error is shown. On: the other sites are tried as before.
 - Select several: Library (long-press a title > Select several: watch list, favorites, private library, delete saved pages; in Downloaded: delete several) and the episode list on anime / movie / TV pages (long-press an episode > Select several, then Download from the bar at the bottom).
 
+### Phase 6t: Site check rebuilt for AnimePahe only (1.87)
+- Removed and rebuilt (Challenge, ChallengeActivity): used for AnimePahe and its Kwik player only. The check window and the background browser are locked to AnimePahe's own addresses: a redirect to anything else (the ad / news sites the mirrors bounce to, e.g. aniflixer or "HeadlineLogic News Portal") is blocked and named in the error, and pop-ups never open. The same guard sits in the normal requests: an AnimePahe address that ends on another site counts as a bad mirror and the next mirror is tried.
+- One window for everybody waiting, old pass cookies removed before it opens, no reopen within 2 minutes of a pass, 90 s pause after Cancel, rotation is not a cancel.
+- Settings > Streaming: "AnimePahe site check" (on by default). Off: no window and no background browser; a check page is an error. Other sites no longer use the check.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

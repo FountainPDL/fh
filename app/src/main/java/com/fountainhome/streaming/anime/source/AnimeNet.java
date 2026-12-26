@@ -58,6 +58,9 @@ public final class AnimeNet {
             if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) rb.header(e.getKey(), e.getValue());
             try (Response r = HTTP.newCall(rb.build()).execute()) {
                 String body = r.body() != null ? r.body().string() : "";
+                // AnimePahe's addresses sometimes bounce to an unrelated (ad / news) site: that is a bad mirror, not an answer
+                if (Challenge.covers(url) && !Challenge.covers(r.request().url().toString()))
+                    throw new IOException("AnimePahe sent the request to " + r.request().url().host());
                 if (r.isSuccessful()) return body;
                 if (Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body)) {
                     if (attempt == 0) { Challenge.solve(app, url, began); continue; }            // the check opens once; the request is then repeated

@@ -252,6 +252,8 @@ public class SettingsFragment extends Fragment {
         action("Convert existing downloads", "Converts the videos already downloaded (for the kinds chosen above) so they seek smoothly. A video is only replaced when the new copy passes every check", false, this::convertExisting);
 
         section("PRIVACY");
+        toggle("AnimePahe site check", "When AnimePahe asks to prove you are human, a page opens (locked to AnimePahe) so you can pass it. Off: it never opens and AnimePahe may fail when it asks",
+            AppPreferences.getSiteCheck(c), v -> AppPreferences.setSiteCheck(ctx(), v));
         toggle("Block ads with AdGuard DNS", "The app looks up web addresses through AdGuard's DNS, which blocks advertising and tracking hosts. If AdGuard cannot be reached the normal DNS is used. Turn off if a source stops loading",
             AppPreferences.getAdGuardDns(c), v -> AppPreferences.setAdGuardDns(ctx(), v));
 
