@@ -1,4 +1,5 @@
-What's new in 1.92
+What's new in 1.93
+## Fixed
+- AnimePahe: jumping far ahead with the seek bar no longer hangs. The pieces are encrypted and the player used the wrong start value for them, which only shows after a jump. The gateway now opens the pieces itself, finds the right start value by checking the piece, and gives the player plain video.
 ## Changed
-- Streaming rebuilt: AnimePahe streams go through a new local gateway that cleans video pieces, keeps what you already watched on disk until you close the player, and retries failed pieces.
-- If a stream fails or stays stuck, the player asks the site for a fresh address and carries on at the same spot.
+- The error log now says which start value was used ("opening pieces with start value: ...").

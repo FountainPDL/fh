@@ -288,6 +288,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - Used for playback only (a thread flag set by the player); downloads still use the plain address.
 - Player: if the stream fails or stays stuck after the nudges (re-seek, restart), it asks the site for a new address and resumes at the same spot (twice at most, "Reconnecting..."), and logs what it was doing.
 
+### Phase 6z: Encrypted pieces opened by the gateway (1.93)
+- [x] Seeking far ahead hung (pieces downloaded, nothing played, then PARSING_CONTAINER_MALFORMED). The pieces are AES-128 encrypted; the player's own start value (IV) can differ from the site's, which garbles only each piece's first 16 bytes. Fixed by the gateway: removes the key line, opens each piece itself (`SegmentCrypto`), picks the start value by checking the piece's table packet checksum, serves plain pieces.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

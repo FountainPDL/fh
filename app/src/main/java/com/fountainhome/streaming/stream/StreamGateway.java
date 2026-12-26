@@ -102,6 +102,12 @@ public final class StreamGateway {
         return "http://127.0.0.1:" + server.getLocalPort() + "/" + kind + "?s=" + session + "&u=" + enc(url);
     }
 
+    private String localPiece(int session, String url, String keyUrl, String iv, long seq) {
+        String a = local("s", session, url);
+        if (keyUrl == null) return a;
+        return a + "&k=" + enc(keyUrl) + "&q=" + seq + (iv != null ? "&iv=" + enc(iv) : "");
+    }
+
     private static String enc(String s) {
         try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; }
     }
@@ -153,12 +159,15 @@ public final class StreamGateway {
             int q = path.indexOf('?');
             String kind = path.substring(1, q < 0 ? path.length() : q);
             String query = q < 0 ? "" : path.substring(q + 1);
-            int session = 0; String url = null;
+            int session = 0; String url = null, keyUrl = null, ivHex = null; long seq = 0;
             for (String kv : query.split("&")) {
                 int e = kv.indexOf('=');
                 if (e < 0) continue;
                 if (kv.startsWith("s=")) { try { session = Integer.parseInt(kv.substring(2)); } catch (Exception ignored) { } }
                 else if (kv.startsWith("u=")) url = dec(kv.substring(2));
+                else if (kv.startsWith("k=")) keyUrl = dec(kv.substring(2));
+                else if (kv.startsWith("iv=")) ivHex = dec(kv.substring(3));
+                else if (kv.startsWith("q=")) { try { seq = Long.parseLong(kv.substring(2)); } catch (Exception ignored) { } }
             }
             if (url == null) { reply(s.getOutputStream(), 400, "text/plain", "no".getBytes(), null); return; }
             Map<String, String> hdr;
@@ -166,7 +175,7 @@ public final class StreamGateway {
             if (hdr == null) hdr = new HashMap<>();
             try {
                 if ("p".equals(kind)) servePlaylist(s.getOutputStream(), session, url, hdr);
-                else servePiece(s.getOutputStream(), url, hdr, range);
+                else servePiece(s.getOutputStream(), url, hdr, range, keyUrl, ivHex, seq);
             } catch (IOException e) {
                 note("FAILED " + shortName(url) + " : " + e.getMessage());
                 noteFailure("The site did not answer: " + shortName(url) + " (" + e.getMessage() + ")");
@@ -228,10 +237,24 @@ public final class StreamGateway {
         String text = new String(fetch(url, hdr), StandardCharsets.UTF_8);
         if (!text.trim().startsWith("#EXTM3U")) throw new IOException("not a playlist");
         StringBuilder sb = new StringBuilder();
+        String keyUrl = null, iv = null;   // the AES-128 key in force; the gateway opens those pieces itself
+        long seq = 0;
         for (String raw : text.split("\n")) {
             String line = raw.trim();
             if (line.isEmpty()) { sb.append('\n'); continue; }
             if (line.startsWith("#")) {
+                if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+                    try { seq = Long.parseLong(line.substring(22).trim()); } catch (NumberFormatException ignored) { }
+                } else if (line.startsWith("#EXT-X-KEY:")) {
+                    String method = attr(line, "METHOD");
+                    if ("AES-128".equalsIgnoreCase(method)) {
+                        String u = attr(line, "URI");
+                        keyUrl = u == null ? null : absolute(url, u);
+                        iv = attr(line, "IV");
+                        continue;                       // the player gets plain pieces, so no key line
+                    }
+                    if ("NONE".equalsIgnoreCase(method)) { keyUrl = null; iv = null; continue; }
+                }
                 Matcher m = URI_ATTR.matcher(line);
                 if (m.find()) {
                     String abs = absolute(url, m.group(1));
@@ -242,10 +265,29 @@ public final class StreamGateway {
             } else {
                 String abs = absolute(url, line);
                 boolean nested = abs.split("[?#]")[0].toLowerCase(java.util.Locale.ROOT).endsWith(".m3u8");
-                sb.append(local(nested ? "p" : "s", session, abs)).append('\n');
+                sb.append(nested ? local("p", session, abs) : localPiece(session, abs, keyUrl, iv, seq)).append('\n');
+                seq++;
             }
         }
         reply(out, 200, "application/vnd.apple.mpegurl", sb.toString().getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    /** One attribute of a tag line: NAME="value" or NAME=value. */
+    private static String attr(String line, String name) {
+        Matcher m = Pattern.compile("(?:^|[:,])" + name + "=(\"([^\"]*)\"|[^,]*)").matcher(line);
+        if (!m.find()) return null;
+        return m.group(2) != null ? m.group(2) : m.group(1);
+    }
+
+    private final Map<String, byte[]> keys = new HashMap<>();
+    private String lastOpening = "";
+
+    private byte[] keyBytes(String keyUrl, Map<String, String> hdr) throws IOException {
+        synchronized (keys) { byte[] k = keys.get(keyUrl); if (k != null) return k; }
+        byte[] k = fetch(keyUrl, hdr);
+        if (k.length != 16) throw new IOException("the key is " + k.length + " bytes, not 16");
+        synchronized (keys) { keys.put(keyUrl, k); if (keys.size() > 20) keys.remove(keys.keySet().iterator().next()); }
+        return k;
     }
 
     private static String absolute(String parent, String ref) {
@@ -254,11 +296,18 @@ public final class StreamGateway {
 
     // ------------------------------------------------------------------ pieces
 
-    private void servePiece(OutputStream out, String url, Map<String, String> hdr, String range) throws IOException {
-        byte[] data = cached(url);
+    private void servePiece(OutputStream out, String url, Map<String, String> hdr, String range, String keyUrl, String ivHex, long seq) throws IOException {
+        String ck = keyUrl == null ? url : url + "|" + keyUrl + "|" + ivHex + "|" + seq;
+        byte[] data = cached(ck);
         if (data == null) {
-            data = clean(fetch(url, hdr));
-            store(url, data);
+            byte[] raw = fetch(url, hdr);
+            if (keyUrl != null) {
+                SegmentCrypto.Opened o = SegmentCrypto.open(raw, keyBytes(keyUrl, hdr), ivHex, seq, shortName(url));
+                raw = o.data;
+                if (!o.label.equals(lastOpening)) { lastOpening = o.label; note("opening pieces with start value: " + o.label); }
+            }
+            data = clean(raw);
+            store(ck, data);
         } else note("from disk " + shortName(url));
         long total = data.length, from = 0, to = total - 1;
         if (range != null && range.startsWith("bytes=")) {
