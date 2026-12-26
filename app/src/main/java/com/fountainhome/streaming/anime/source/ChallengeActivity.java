@@ -117,7 +117,7 @@ public class ChallengeActivity extends Activity {
     @Override public void onBackPressed() { end(false); }
 
     @Override protected void onDestroy() {
-        if (!ended) { ended = true; Challenge.finished(getApplicationContext(), url, false, null); }
+        if (!ended && isFinishing()) { ended = true; Challenge.finished(getApplicationContext(), url, false, null); }   // a rotation or system restart is not a cancel
         ui.removeCallbacks(poll);
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

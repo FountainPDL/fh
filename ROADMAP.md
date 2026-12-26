@@ -244,6 +244,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6n: AnimePahe seeking forward hangs (1.81)
 - Kwik streams: the helper now marks every piece of the playlist as its own timeline piece (discontinuity tag before each one), so a piece's own clock no longer has to match the playlist after a seek. Fixes playback stuck on loading when jumping forward (and the "container malformed" error that followed). Only used for AnimePahe.
 
+### Phase 6o: Verification window counted as cancelled (1.82)
+- The site check window (AnimePahe and others) was treated as "cancelled" when Android restarted it (rotating the phone while the player is open, or the system recreating it), which blocked that site for 90 s ("The verification was cancelled"). The window now survives rotation and only counts as cancelled when it is really closed (Cancel, Back).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

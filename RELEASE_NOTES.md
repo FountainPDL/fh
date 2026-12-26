@@ -1,3 +1,3 @@
-What's new in 1.81
+What's new in 1.82
 ## Fixed
-- AnimePahe streams: seeking or resuming forward no longer hangs on the loading wheel.
+- The site verification window no longer gets cancelled by itself when the phone rotates or Android restarts it.
