@@ -78,6 +78,11 @@ public class AnimePaheSource extends AnimeSource {
                 try {
                     String body = AnimeNet.get(b + path, AnimeNet.map("Referer", referer != null ? referer : b + "/", "Accept", "application/json, text/html, */*"));
                     good = b;
+                    if (path.startsWith("/play") && !body.contains("data-src") && body.length() < 20000 && body.toLowerCase(Locale.ROOT).contains("redirecting")) {
+                        // a "Redirecting..." page that only a real browser follows: let the hidden browser load it and read the page it ends on
+                        body = com.fountainhome.streaming.anime.source.Challenge.fetchViaBrowser(AnimeNet.context(), b + path,
+                            AnimeNet.map("Referer", referer != null ? referer : b + "/"));
+                    }
                     Page p = new Page(body, b);
                     if (path.startsWith("/api") || body.contains("data-src")) synchronized (CACHE) { CACHE.put(key, new Object[]{System.currentTimeMillis(), p}); }
                     return p;

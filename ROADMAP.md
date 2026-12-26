@@ -256,6 +256,12 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6r: "title not found" says why (1.85)
 - When a site's search does not give a match, the skipped line now says whether the search failed (and why) or what the closest result was, instead of only "title not found". Longer reason text in the player's "Skipped" line.
 
+### Phase 6s: Same-title matching by AniList id, "Redirecting..." page, next-site setting, select several (1.86)
+- AniPM entries carry the AniList id; a search result with the title's own id is an exact match whatever it is called ("There Is Also a Hole in the Student Organization!" for "Even the Student Council Has Its Holes!").
+- AnimePahe: the "Redirecting... Loading..." page is loaded through the hidden browser and the real play page is read from it.
+- Settings > Streaming: "Use the next site automatically" (off by default). Off: only the site the episode list came from (else the chosen site) is used for streaming and downloads, and its error is shown. On: the other sites are tried as before.
+- Select several: Library (long-press a title > Select several: watch list, favorites, private library, delete saved pages; in Downloaded: delete several) and the episode list on anime / movie / TV pages (long-press an episode > Select several, then Download from the bar at the bottom).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

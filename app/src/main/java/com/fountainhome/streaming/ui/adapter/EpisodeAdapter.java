@@ -65,6 +65,21 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
     }
     public EpisodeAdapter setOnChanged(Runnable r) { this.onChanged = r; return this; }
 
+    // ---- selecting several episodes (long-press > "Select several")
+    private final java.util.TreeSet<Integer> picked = new java.util.TreeSet<>();
+    private boolean picking;
+    private Runnable onPick;
+    public EpisodeAdapter setOnPick(Runnable r) { this.onPick = r; return this; }
+    public java.util.List<Integer> picked() { return new java.util.ArrayList<>(picked); }
+    public boolean isPicking() { return picking; }
+    public void clearPicked() { picked.clear(); picking = false; notifyDataSetChanged(); if (onPick != null) onPick.run(); }
+    private void togglePick(int num) {
+        if (!picked.remove(num)) picked.add(num);
+        picking = !picked.isEmpty();
+        notifyDataSetChanged();
+        if (onPick != null) onPick.run();
+    }
+
     public EpisodeAdapter(List<Models.Episode> eps, OnEpClick l, int tmdbId, String type, int season, Context ctx) {
         this(eps, l, null, tmdbId, type, season, ctx);
     }
@@ -100,16 +115,21 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         boolean mark = EpisodeTracker.isBookmarked(ctx, tmdbId, type, season, num);
         h.title.setAlpha(seen ? 0.45f : 1f);
         h.num.setText(movie ? (seen ? "\u2713" : "\u25B6") : (mark ? "\u2605 E" : seen ? "\u2713 E" : "E") + num);
+        boolean on = picking && picked.contains(num);
+        h.itemView.setBackgroundColor(on ? (com.fountainhome.streaming.ui.theme.ThemeManager.color(ctx, R.attr.fhAccent) & 0x00FFFFFF) | 0x45000000
+            : com.fountainhome.streaming.ui.theme.ThemeManager.color(ctx, R.attr.fhSurface));
         h.playArea.setOnClickListener(v -> {
+            if (picking) { togglePick(num); return; }
             // already downloaded: play the file right here, no internet needed
             DownloadItem done = downloaded ? DownloadManager2.completed(ctx, tmdbId, type, season, num) : null;
             if (done != null) com.fountainhome.streaming.download.ExternalPlayers.play(ctx, done);
             else l.onClick(ep, num);
         });
-        h.playArea.setOnLongClickListener(v -> { showOptions(ep, num); return true; });
+        h.playArea.setOnLongClickListener(v -> { if (picking) togglePick(num); else showOptions(ep, num); return true; });
         h.dlIcon.setVisibility(dl != null ? View.VISIBLE : View.GONE);
         h.dlIcon.setOnClickListener(v -> {
             if (dl == null) return;
+            if (picking) { togglePick(num); return; }
             if (downloadedSet.contains(num)) {
                 DownloadItem got = DownloadManager2.completed(ctx, tmdbId, type, season, num);
                 if (got != null) com.fountainhome.streaming.download.ExternalPlayers.play(ctx, got);
@@ -130,7 +150,10 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
         if (!movie) { o.add("Mark previous episodes as watched"); o.add(mark ? "Remove bookmark" : "Bookmark episode"); }
         if (dl != null) { o.add("Subtitles\u2026"); o.add("Delete download"); }
         final int subAt = movie ? 1 : 3, delAt = movie ? 2 : 4;
+        final int pickAt = o.size();
+        if (!movie) o.add("Select several");
         new androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle(movie ? "Movie" : "Episode " + num).setItems(o.toArray(new String[0]), (d, w) -> {
+            if (!movie && w == pickAt) { togglePick(num); return; }
             if (w == subAt && dl != null) { com.fountainhome.streaming.ui.SubtitleDialog.show(ctx, dl); return; }
             if (w == delAt && dl != null) {
                 new androidx.appcompat.app.AlertDialog.Builder(ctx).setMessage("Delete the downloaded file?")

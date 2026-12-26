@@ -9,6 +9,8 @@ import java.util.Map;
 public abstract class AnimeSource {
     public static class Entry {
         public String title, url, thumb;
+        /** AniList id when the site says which AniList title this is (0 = unknown): an exact match beats any name matching. */
+        public int anilistId;
         public Entry(String title, String url, String thumb) { this.title = title; this.url = url; this.thumb = thumb; }
     }
 

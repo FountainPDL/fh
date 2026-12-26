@@ -89,6 +89,9 @@ public class AppPreferences {
         return (getConvertTypes(c) & bit) != 0;
     }
     /** Look hosts up through AdGuard DNS (blocks advertising and tracking hosts) for the app's own requests. */
+    /** When a site cannot play an episode: try the next site by itself (off by default: the chosen site is the only one used). */
+    public static boolean getAutoNextSource(Context c)          { return p(c).getBoolean("auto_next_source", false); }
+    public static void    setAutoNextSource(Context c, boolean v) { p(c).edit().putBoolean("auto_next_source", v).apply(); }
     public static boolean getAdGuardDns(Context c)            { return p(c).getBoolean("adguard_dns", true); }
     public static void    setAdGuardDns(Context c, boolean v) { p(c).edit().putBoolean("adguard_dns", v).apply(); }
     public static float   getTitleSpeed(Context c, String key, float def) { return p(c).getFloat("speed_" + key, def); }

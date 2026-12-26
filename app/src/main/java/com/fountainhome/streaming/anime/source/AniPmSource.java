@@ -52,7 +52,11 @@ public class AniPmSource extends AnimeSource {
             if (handle.isEmpty() || title.isEmpty()) continue;
             String poster = it.optString("poster");
             String u = BASE + "/anime/" + handle;
-            if (!seen.containsKey(u)) seen.put(u, new Entry(title, u, poster.isEmpty() || "null".equals(poster) ? null : poster));
+            if (!seen.containsKey(u)) {
+                Entry en = new Entry(title, u, poster.isEmpty() || "null".equals(poster) ? null : poster);
+                try { long al = Long.parseLong(it.optString("anilistId").trim()); if (al > 0 && al < 800000000L) en.anilistId = (int) al; } catch (Exception ignored) { }
+                seen.put(u, en);
+            }
         }
         out.addAll(seen.values());
         return out;

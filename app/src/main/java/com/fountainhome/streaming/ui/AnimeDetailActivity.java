@@ -452,6 +452,7 @@ public class AnimeDetailActivity extends BaseActivity {
         b.episodeListRv.setNestedScrollingEnabled(false);
         b.episodeListRv.setAdapter(adapter);
         adapter.setLimit(30).attachMore(b.episodeListRv).loadDownloads();
+        com.fountainhome.streaming.download.PickBar.attach(this, adapter, item, 1);
     }
 
     private void filter(String q) {

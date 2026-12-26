@@ -165,6 +165,8 @@ public class SettingsFragment extends Fragment {
         final String[] sites = com.fountainhome.streaming.anime.source.AnimeLookup.SITE_NAMES;
         choice("Anime site", "Which site is tried first for streaming and downloads", sites,
             indexOf(sites, AppPreferences.getAnimeSite(c)), i -> AppPreferences.setAnimeSite(ctx(), sites[i]));
+        toggle("Use the next site automatically", "When the chosen anime site cannot play an episode, try the other sites. Off: only the chosen site is used and the error is shown",
+            AppPreferences.getAutoNextSource(c), v -> AppPreferences.setAutoNextSource(ctx(), v));
         final int[] waits = {8, 15, 25, 40};
         choice("Wait for each server", "How long to wait before trying the next server", new String[]{"8 seconds", "15 seconds", "25 seconds", "40 seconds"},
             indexOf(waits, AppPreferences.getServerWait(c)), i -> AppPreferences.setServerWait(ctx(), waits[i]));

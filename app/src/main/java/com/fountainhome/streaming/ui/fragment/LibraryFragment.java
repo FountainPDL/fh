@@ -85,6 +85,81 @@ public class LibraryFragment extends Fragment {
 
     private float dp;
 
+    // ---- selecting several titles (long-press > "Select several")
+    private boolean selecting, selDownloads;
+    private final java.util.LinkedHashMap<String, ContentItem> selTitles = new java.util.LinkedHashMap<>();
+    private final java.util.LinkedHashMap<String, List<com.fountainhome.streaming.download.DownloadItem>> selDl = new java.util.LinkedHashMap<>();
+
+    private static String selKey(ContentItem it) { return it.mediaType + "_" + it.id; }
+    private void clearSel() { selecting = false; selDownloads = false; selTitles.clear(); selDl.clear(); }
+    private boolean isSel(ContentItem it) { return selecting && !selDownloads && selTitles.containsKey(selKey(it)); }
+    private void toggleTitle(ContentItem it) {
+        String k = selKey(it);
+        if (selTitles.remove(k) == null) selTitles.put(k, it);
+        if (selTitles.isEmpty()) clearSel();
+        render();
+    }
+    private void startSelect(ContentItem it) { clearSel(); selecting = true; selDownloads = false; toggleTitle(it); }
+    private void toggleDl(String k, List<com.fountainhome.streaming.download.DownloadItem> g) {
+        if (selDl.remove(k) == null) selDl.put(k, g);
+        if (selDl.isEmpty()) clearSel();
+        render();
+    }
+    private void startSelectDl(String k, List<com.fountainhome.streaming.download.DownloadItem> g) { clearSel(); selecting = true; selDownloads = true; toggleDl(k, g); }
+    private void markSelected(View v, boolean on) {
+        if (on) v.setBackgroundColor((col(R.attr.fhAccent) & 0x00FFFFFF) | 0x45000000);
+    }
+
+    private View selectionBar() {
+        final Context c = requireContext();
+        LinearLayout b = new LinearLayout(c);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackgroundColor(col(R.attr.fhSurfaceAlt));
+        b.setPadding(px(16), 0, px(8), 0);
+        int n = selDownloads ? selDl.size() : selTitles.size();
+        b.addView(text(n + " selected", 14, col(R.attr.fhText), true), new LinearLayout.LayoutParams(0, px(48), 1f));
+        TextView act = text("Actions", 14, col(R.attr.fhAccent), true);
+        act.setGravity(Gravity.CENTER); act.setPadding(px(14), 0, px(14), 0);
+        act.setOnClickListener(v -> selectionActions());
+        b.addView(act, new LinearLayout.LayoutParams(-2, px(48)));
+        TextView done = text("Done", 14, col(R.attr.fhText), true);
+        done.setGravity(Gravity.CENTER); done.setPadding(px(14), 0, px(14), 0);
+        done.setOnClickListener(v -> { clearSel(); render(); });
+        b.addView(done, new LinearLayout.LayoutParams(-2, px(48)));
+        return b;
+    }
+
+    private void selectionActions() {
+        final Context c = requireContext();
+        if (selDownloads) {
+            int vids = 0;
+            for (List<com.fountainhome.streaming.download.DownloadItem> g : selDl.values()) vids += g.size();
+            final int total = vids;
+            new AlertDialog.Builder(c).setTitle(selDl.size() + " selected").setItems(new String[]{"Delete " + total + (total == 1 ? " video" : " videos") + " from this phone"}, (d, w) ->
+                new AlertDialog.Builder(c).setMessage("Delete " + total + (total == 1 ? " video" : " videos") + " of " + selDl.size() + (selDl.size() == 1 ? " title" : " titles") + " from this phone?")
+                    .setPositiveButton("Delete", (x, y) -> {
+                        for (List<com.fountainhome.streaming.download.DownloadItem> g : selDl.values())
+                            for (com.fountainhome.streaming.download.DownloadItem it : g) com.fountainhome.streaming.download.DownloadManager2.delete(c.getApplicationContext(), it);
+                        clearSel(); render();
+                    }).setNegativeButton("Cancel", null).show()).show();
+            return;
+        }
+        final String[] o = {"Add to watch list", "Remove from watch list", "Add to favorites", "Remove from favorites", "Move to private library", "Delete saved pages"};
+        new AlertDialog.Builder(c).setTitle(selTitles.size() + " selected").setItems(o, (d, w) -> {
+            final List<ContentItem> items = new ArrayList<>(selTitles.values());
+            if (w == 4) { ensurePin(() -> { for (ContentItem it : items) PrivateLibrary.hide(c, it); Toast.makeText(c, items.size() + " moved to the private library", Toast.LENGTH_LONG).show(); clearSel(); render(); }); return; }
+            for (ContentItem it : items) {
+                if (w == 0) LibraryManager.add(c, it, LibraryManager.WATCHLIST);
+                else if (w == 1) LibraryManager.remove(c, it.id, it.mediaType, LibraryManager.WATCHLIST);
+                else if (w == 2) LibraryManager.add(c, it, LibraryManager.FAVORITES);
+                else if (w == 3) LibraryManager.remove(c, it.id, it.mediaType, LibraryManager.FAVORITES);
+                else if (OfflineStore.isSaved(c, it.mediaType, it.id)) OfflineStore.remove(c, it.mediaType, it.id);
+            }
+            Toast.makeText(c, "Done", Toast.LENGTH_SHORT).show();
+            clearSel(); render();
+        }).show();
+    }
+
     @Nullable @Override
     public View onCreateView(@NonNull LayoutInflater inf, @Nullable ViewGroup c, @Nullable Bundle s) {
         Context ctx = requireContext();
@@ -130,7 +205,7 @@ public class LibraryFragment extends Fragment {
             t.setText(TABS[i]);
             t.setTextSize(14);
             t.setGravity(Gravity.CENTER);
-            t.setOnClickListener(v -> { if (tab == k && !privateMode) return; tab = k; privateMode = false; selDay = -1; render(); });
+            t.setOnClickListener(v -> { if (tab == k && !privateMode) return; clearSel(); tab = k; privateMode = false; selDay = -1; render(); });
             tabViews[i] = t;
             tabs.addView(t, new LinearLayout.LayoutParams(0, px(44), 1f));
         }
@@ -305,6 +380,8 @@ public class LibraryFragment extends Fragment {
                 return true;
             }
         });
+        if (selecting && !privateMode && tab == 0) body.addView(selectionBar());
+        else if (selecting) clearSel();
         if (privateMode) renderPrivate();
         else if (tab == 0) renderLibrary();
         else if (tab == 1) renderUpdates();
@@ -329,7 +406,7 @@ public class LibraryFragment extends Fragment {
             t.setPadding(px(14), px(7), px(14), px(7));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.setMargins(px(4), 0, px(4), 0);
-            t.setOnClickListener(v -> { if (f.equals(filter)) return; filter = f; render(); });
+            t.setOnClickListener(v -> { if (f.equals(filter)) return; clearSel(); filter = f; render(); });
             chips.addView(t, lp);
         }
         hs.addView(chips);
@@ -406,7 +483,9 @@ public class LibraryFragment extends Fragment {
             if ("grid".equals(layout)) addGrid(listBox, r);
             else for (Object[] o : r) {
                 final ContentItem it = (ContentItem) o[0];
-                listBox.addView(row(it.posterPath, it.displayTitle(), (String) o[1], v -> open(it), v -> { libraryMenu(it); return true; }, "compact".equals(layout)));
+                View rv = row(it.posterPath, it.displayTitle(), (String) o[1], v -> { if (selecting) toggleTitle(it); else open(it); }, v -> { if (selecting) toggleTitle(it); else libraryMenu(it); return true; }, "compact".equals(layout));
+                markSelected(rv, isSel(it));
+                listBox.addView(rv);
             }
             final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
             scroll.post(() -> scroll.scrollTo(0, y));
@@ -618,8 +697,9 @@ public class LibraryFragment extends Fragment {
                     t.setPadding(px(2), px(4), px(2), 0);
                     card.addView(t);
                 }
-                card.setOnClickListener(v -> open(it));
-                card.setOnLongClickListener(v -> { libraryMenu(it); return true; });
+                card.setOnClickListener(v -> { if (selecting) toggleTitle(it); else open(it); });
+                card.setOnLongClickListener(v -> { if (selecting) toggleTitle(it); else libraryMenu(it); return true; });
+                if (isSel(it)) { markSelected(card, true); pic.addView(badge("\u2713 selected", Gravity.CENTER, 0xFFFFFFFF)); }
                 line.addView(card, new LinearLayout.LayoutParams(cell, -2));
             }
             into.addView(line);
@@ -663,9 +743,12 @@ public class LibraryFragment extends Fragment {
                     for (com.fountainhome.streaming.download.DownloadItem d : g) bytes += d.totalBytes;
                     final boolean movie = "movie".equals(f.type);
                     String info = (movie ? "Movie" : g.size() + (g.size() == 1 ? " episode" : " episodes")) + (bytes > 0 ? "  \u00B7  " + (bytes >> 20) + " MB" : "");
-                    body.addView(row(f.posterPath, f.title, info,
-                        v -> { if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(requireContext(), f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); },
-                        v -> { downloadedMenu(g); return true; }));
+                    final String dk = f.type + ":" + f.tmdbId;
+                    View dr = row(f.posterPath, f.title, info,
+                        v -> { if (selecting && selDownloads) toggleDl(dk, g); else if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(requireContext(), f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); },
+                        v -> { if (selecting && selDownloads) toggleDl(dk, g); else downloadedMenu(g); return true; });
+                    markSelected(dr, selecting && selDownloads && selDl.containsKey(dk));
+                    body.addView(dr);
                 }
                 final int y = SCROLL[shownKey < 0 ? 0 : shownKey];
                 scroll.post(() -> scroll.scrollTo(0, y));
@@ -677,8 +760,9 @@ public class LibraryFragment extends Fragment {
         final Context c = requireContext();
         final com.fountainhome.streaming.download.DownloadItem f = g.get(0);
         final boolean movie = "movie".equals(f.type);
-        String[] o = {movie ? "Play" : "Open page", movie ? "Subtitles\u2026" : "Share first episode", "Delete download" + (g.size() > 1 ? "s" : "")};
+        String[] o = {movie ? "Play" : "Open page", movie ? "Subtitles\u2026" : "Share first episode", "Delete download" + (g.size() > 1 ? "s" : ""), "Select several"};
         new AlertDialog.Builder(c).setTitle(f.title).setItems(o, (d, w) -> {
+            if (w == 3) { startSelectDl(f.type + ":" + f.tmdbId, g); return; }
             if (w == 0) { if (movie) com.fountainhome.streaming.download.ExternalPlayers.play(c, f); else open(f.tmdbId, f.type, f.title, f.posterPath, f.backdropPath, f.rating); }
             else if (w == 1) { if (movie) com.fountainhome.streaming.ui.SubtitleDialog.show(c, f); else com.fountainhome.streaming.download.ShareHelper.shareVideo(c, f); }
             else new AlertDialog.Builder(c).setMessage("Delete " + g.size() + (g.size() == 1 ? " video" : " videos") + " of \"" + f.title + "\" from this phone?")
@@ -694,7 +778,10 @@ public class LibraryFragment extends Fragment {
         final boolean saved = OfflineStore.isSaved(c, it.mediaType, it.id);
         java.util.List<String> ol = new ArrayList<>(java.util.Arrays.asList("Open", wl ? "Remove from watch list" : "Add to watch list", fav ? "Remove from favorites" : "Add to favorites", "Move to private library"));
         if (saved) ol.add("Delete saved page");
+        final int selIdx = ol.size();
+        ol.add("Select several");
         new AlertDialog.Builder(c).setTitle(it.displayTitle()).setItems(ol.toArray(new String[0]), (d, w) -> {
+            if (w == selIdx) { startSelect(it); return; }
             if (w == 4) { OfflineStore.remove(c, it.mediaType, it.id); render(); return; }
             if (w == 0) open(it);
             else if (w == 1) { if (wl) LibraryManager.remove(c, it.id, it.mediaType, LibraryManager.WATCHLIST); else LibraryManager.add(c, it, LibraryManager.WATCHLIST); render(); }

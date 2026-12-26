@@ -108,6 +108,15 @@ public final class AnimeLookup {
             .replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
     }
 
+    /** How well a search result fits the title: 1 when the site names the same AniList id, else the best name score. */
+    private static double entryScore(Ref ref, AnimeSource.Entry e) {
+        if (ref.id > 0 && e.anilistId == ref.id) return 1;
+        double sc = 0;
+        for (String t : ref.queries()) sc = Math.max(sc, score(t, e.title));
+        if (ref.romaji != null) sc = Math.max(sc, score(ref.romaji, e.title));
+        return sc;
+    }
+
     private static double score(String a, String b) {
         String x = norm(a), y = norm(b);
         if (x.isEmpty() || y.isEmpty()) return 0;
@@ -154,9 +163,7 @@ public final class AnimeLookup {
                     List<AnimeSource.Entry> r = s.search(q);
                     for (int i = 0; i < Math.min(r.size(), 10); i++) {
                         AnimeSource.Entry e = r.get(i);
-                        double sc = 0;
-                        for (String t : ref.queries()) sc = Math.max(sc, score(t, e.title));
-                        if (ref.romaji != null) sc = Math.max(sc, score(ref.romaji, e.title));
+                        double sc = entryScore(ref, e);
                         if (best == null || sc > best.score) { best = new Hit(); best.src = s; best.entry = e; best.score = sc; }
                     }
                     if (best != null && best.score >= 0.95) break;
@@ -445,9 +452,7 @@ public final class AnimeLookup {
                 List<AnimeSource.Entry> r = s.search(q);
                 for (int i = 0; i < Math.min(r.size(), 10); i++) {
                     AnimeSource.Entry e = r.get(i);
-                    double sc = 0;
-                    for (String t : ref.queries()) sc = Math.max(sc, score(t, e.title));
-                    if (ref.romaji != null) sc = Math.max(sc, score(ref.romaji, e.title));
+                    double sc = entryScore(ref, e);
                     if (best == null || sc > best.score) { best = new Hit(); best.src = s; best.entry = e; best.score = sc; }
                 }
                 answered++;
@@ -511,7 +516,16 @@ public final class AnimeLookup {
         Result tooBig = null;
         List<AnimeSource> order = new ArrayList<>();
         if (ref.pinSource != null && ref.pinUrl != null) { AnimeSource p = byId(ref.pinSource); if (p != null) order.add(p); }
-        else order = ordered(c);
+        else {
+            order = ordered(c);
+            if (!com.fountainhome.streaming.service.AppPreferences.getAutoNextSource(c) && order.size() > 1) {
+                // only one site: the one this show's episode list came from, else the chosen site
+                Series cur = readCache(c, ref.id);
+                AnimeSource only = cur != null && cur.sourceId != null ? byId(cur.sourceId) : null;
+                order = new ArrayList<>();
+                order.add(only != null ? only : ordered(c).get(0));
+            }
+        }
         for (AnimeSource src : order) {
             try {
                 Series s = seriesOn(c, ref, src);
