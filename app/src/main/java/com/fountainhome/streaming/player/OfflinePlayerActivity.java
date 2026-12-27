@@ -337,6 +337,27 @@ public class OfflinePlayerActivity extends BaseActivity {
 
     private com.fountainhome.streaming.download.StreamResolver webResolver;
     private String currentLabel = "";
+    private java.util.List<SourceGenerator.Source> webOrder = new java.util.ArrayList<>();
+
+    /** Movies/TV: lists the servers and starts the chosen one first (the others follow if it fails). */
+    private void showServerMenu() {
+        if (webOrder.isEmpty()) { Toast.makeText(this, "No servers listed yet", Toast.LENGTH_SHORT).show(); return; }
+        final int n = Math.min(12, webOrder.size());
+        final String[] names = new String[n];
+        for (int i = 0; i < n; i++) names[i] = webOrder.get(i).label + (webOrder.get(i).label.equals(currentLabel) ? "  (playing)" : "");
+        new AlertDialog.Builder(this).setTitle("Choose server").setItems(names, (d, i) -> {
+            final java.util.List<SourceGenerator.Source> o = new java.util.ArrayList<>(webOrder);
+            SourceGenerator.Source pick = o.remove(i);
+            o.add(0, pick);
+            webOrder = o;
+            failedSources.clear();
+            final int token = ++streamToken;
+            if (player != null) player.pause();
+            b.preparePanel.setVisibility(View.VISIBLE);
+            b.prepareBar.setIndeterminate(true);
+            tryWebServer(o, 0, item.episode, token);
+        }).show();
+    }
 
     /**
      * Movies and TV: the same finder the downloads use. It opens each server's page invisibly, waits for the real
@@ -349,6 +370,7 @@ public class OfflinePlayerActivity extends BaseActivity {
         final String pref = AppPreferences.getSource(this);
         final java.util.List<SourceGenerator.Source> order = com.fountainhome.streaming.service.SourceHealth.order(this, list, pref, "movie".equals(item.type) ? "movie" : "tv", item.tmdbId);
         failedSources.clear();
+        webOrder = order;
         tryWebServer(order, 0, ep, token);
     }
 
@@ -771,6 +793,7 @@ public class OfflinePlayerActivity extends BaseActivity {
             Toast.makeText(this, loop ? "Loop off" : "Loop on", Toast.LENGTH_SHORT).show();
         });
         names.add("Picture-in-picture"); acts.add(this::enterPip);
+        if (streamMode && "web".equals(streamKind)) { names.add("Choose server\u2026"); acts.add(this::showServerMenu); }
         if (streamMode && "web".equals(streamKind) && !currentLabel.isEmpty()) {
             names.add("Wrong video? Try another server");
             acts.add(() -> {
