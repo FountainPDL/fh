@@ -66,7 +66,8 @@ public final class Challenge {
 
     /** True when the answer is a "prove you are human" page and not a real answer. */
     public static boolean isBlocked(int code, String mitigated, String body) {
-        if (code != 403 && code != 503 && code != 429) return false;
+        // 429 is "too many requests": the app waits and asks again, a check window cannot help
+        if (code != 403 && code != 503 && !(code == 429 && mitigated != null)) return false;
         if (mitigated != null && mitigated.toLowerCase(Locale.ROOT).contains("challenge")) return true;
         String b = body == null ? "" : body.substring(0, Math.min(body.length(), 6000)).toLowerCase(Locale.ROOT);
         return b.contains("just a moment") || b.contains("cf-chl") || b.contains("challenge-platform") || b.contains("attention required")
@@ -132,6 +133,7 @@ public final class Challenge {
     private static final Object LOCK = new Object();
     private static Check active;                                              // the window that is on screen right now, if any
     private static final Map<String, Long> PASSED = new ConcurrentHashMap<>();    // host -> when it was last passed
+    private static final Map<String, java.util.List<Long>> OPENED = new ConcurrentHashMap<>();   // site name -> when windows were opened (last 10 min)
     private static final Map<String, Long> CANCELLED = new ConcurrentHashMap<>(); // host -> when the person closed the window
 
     /**
@@ -153,7 +155,16 @@ public final class Challenge {
             if (p != null && (p >= since || now - p < 120_000L)) return;
             Long x = h == null ? null : CANCELLED.get(h);
             if (x != null && now - x < 90_000L) throw new IOException("The verification was cancelled");
-            if (active == null) { active = new Check(); opener = true; }
+            if (active == null) {
+                // a site that keeps asking although the window just passed it is not asking for a check: stop opening windows for it
+                String key = site(h == null ? "" : h);
+                java.util.List<Long> t = OPENED.get(key);
+                if (t == null) { t = new java.util.ArrayList<>(); OPENED.put(key, t); }
+                for (java.util.Iterator<Long> it = t.iterator(); it.hasNext(); ) if (now - it.next() > 600_000L) it.remove();
+                if (t.size() >= 2) throw new IOException(h + " keeps refusing the app although the check window passed; try again in a few minutes");
+                t.add(now);
+                active = new Check(); opener = true;
+            }
             mine = active;
         }
         if (opener) {

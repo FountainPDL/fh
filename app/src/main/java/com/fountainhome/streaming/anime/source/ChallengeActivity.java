@@ -43,7 +43,7 @@ public class ChallengeActivity extends Activity {
                 boolean check = Challenge.looksLikeCheck(value);
                 String here = String.valueOf(web.getUrl());
                 String ck = CookieManager.getInstance().getCookie(here.startsWith("http") && Challenge.sameSite(url, here) ? here : url);
-                boolean pass = ck != null && (ck.contains("cf_clearance") || ck.contains("__ddg"));
+                boolean pass = ck != null && ck.contains("cf_clearance");   // DDoS-Guard cookies are handed out to every visitor: those need a normal page instead
                 boolean real = !check && web.getProgress() >= 100 && value.length() > 40 && Challenge.sameSite(url, String.valueOf(web.getUrl()));
                 okPolls = (pass && !check) || real ? okPolls + 1 : 0;
                 if (okPolls >= (pass ? 1 : 3)) { end(true); return; }

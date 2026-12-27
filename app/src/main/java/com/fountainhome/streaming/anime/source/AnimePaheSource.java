@@ -186,7 +186,7 @@ public class AnimePaheSource extends AnimeSource {
             String bestId = null, bestTitle = null; double best = 0;
             List<String> seenDubs = new ArrayList<>();
             String failures = null;
-            for (String q : new String[]{series.title + " dub", series.title, series.title + " (Dub)"}) {
+            for (String q : new String[]{series.title + " dub", series.title}) {
                 JSONArray data;
                 try {
                     Page p = fetchPath("/api?m=search&q=" + AnimeNet.enc(q.trim()), null, base);
@@ -205,7 +205,7 @@ public class AnimePaheSource extends AnimeSource {
                     double sc = overlap(t, series.title);
                     if (sc > best) { best = sc; bestId = id; bestTitle = t; }
                 }
-                if (best >= 0.99) break;
+                if (best >= 0.99 || !seenDubs.isEmpty()) break;
             }
             if (bestId != null && best >= 0.6) { dubWhy = ""; return bestId; }
             dubWhy = seenDubs.isEmpty() && failures != null ? " (the search failed: " + failures + ")"

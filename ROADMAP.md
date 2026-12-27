@@ -313,6 +313,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6zf: Check window loop after mirror hops (1.99)
 - [x] `Challenge.finished(..., landedUrl)` records the pass for the host the window ended on and a HOP map (`Challenge.rewrite`, applied in `AnimeNet.run`) sends later requests for the mirror to that host; the window's cookie test reads the cookie of the page it is on.
 
+### Phase 6zg: 429 is not a check (2.00)
+- [x] `Challenge.isBlocked` ignores 429 (unless the site says "challenge"); `AnimeNet.run` waits (Retry-After / 1.5 s steps, 3 times) and `pace()` spaces requests per host (350 ms); window pass needs cf_clearance or 3 real-page polls (no `__ddg` shortcut); `Challenge.solve` opens at most 2 windows per site per 10 min; dub search asks at most twice.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

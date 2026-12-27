@@ -59,7 +59,9 @@ public final class AnimeNet {
             catch (IOException ignored) { /* the app's own connection is tried below */ }
         }
         final long began = System.currentTimeMillis();
+        int waits = 0;
         for (int attempt = 0; ; attempt++) {
+            pace(url);
             Request.Builder rb = new Request.Builder().url(url).header("User-Agent", Challenge.userAgentFor(app, url, UA));
             String ck = Challenge.cookiesFor(app, url);
             if (ck != null) rb.header("Cookie", ck);
@@ -68,6 +70,14 @@ public final class AnimeNet {
             try (Response r = HTTP.newCall(rb.build()).execute()) {
                 String body = r.body() != null ? r.body().string() : "";
                 if (r.isSuccessful()) return body;
+                if (r.code() == 429 && waits < 3) {          // too many requests: wait a little and ask again (no check window)
+                    waits++;
+                    long ms = 1500L * waits;
+                    try { ms = Math.max(ms, Math.min(10_000L, Long.parseLong(String.valueOf(r.header("Retry-After")).trim()) * 1000L)); } catch (NumberFormatException ignored) { }
+                    try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
+                    attempt--;
+                    continue;
+                }
                 if (Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body) && Challenge.enabled(app)) {
                     if (attempt == 0) { Challenge.solve(app, url, began); continue; }
                     if (form == null) { Challenge.markRelayOnly(url); return Challenge.relay(app, url, headers); }
@@ -75,6 +85,24 @@ public final class AnimeNet {
                 throw new IOException("HTTP " + r.code() + " for " + url);
             }
         }
+    }
+
+    private static final Map<String, Long> NEXT_AT = new java.util.HashMap<>();
+
+    /** At most one request every 350 ms to the same site, so a busy list does not get "too many requests". */
+    private static void pace(String url) throws IOException {
+        String h;
+        try { h = new URI(url).getHost(); } catch (Exception e) { return; }
+        if (h == null) return;
+        long wait;
+        synchronized (NEXT_AT) {
+            long now = System.currentTimeMillis();
+            Long n = NEXT_AT.get(h);
+            long at = n == null ? now : Math.max(now, n);
+            NEXT_AT.put(h, at + 350L);
+            wait = at - now;
+        }
+        if (wait > 0) try { Thread.sleep(wait); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
     }
 
     /** host + https check used by the stricter scrapers. */
