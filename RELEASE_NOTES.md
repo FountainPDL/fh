@@ -1,7 +1,5 @@
-What's new in 1.96
+What's new in 1.97
 ## Fixed
-- AnimeHeaven: episodes were numbered wrongly (it read the "3 days ago" part of each link as the number, which gave 84 episodes and the wrong episode on play). Times and dates are now ignored; if the numbers still do not run in order the episodes are numbered by position.
-- AnimeHeaven: a separate "(Dub)" title of the show is now found and its episodes are added as the dubbed versions.
-- Saved episode lists and Subbed/Dubbed counts made by earlier versions are not reused.
-## Error log
-- New entry "ANIMEHEAVEN EPISODE LIST" shows how many links were read and the first three (to fix the site if it still misreads). When AnimePahe has no dub, the "Skipped" line in the player says which dubbed titles the site had.
+- The site check window no longer blocks AnimePahe's own address changes: animepahe.pw, .com, .org, .si and .ru count as one site (the window said "The site tried to send this page to animepahe.pw. It was blocked").
+- AnimePahe dub look-up: one failed search no longer cancels the rest, an odd answer to one search no longer sets a working address aside for 15 minutes, and when every address fails the message lists what each one did.
+- Saved episode lists and counts are rebuilt once more so the dub look-up runs again.

@@ -286,7 +286,7 @@ public class AnimeDetailActivity extends BaseActivity {
                 runOnUiThread(() -> {
                     if (isDestroyed() || n <= 0 || n == totalEpisodes) return;
                     totalEpisodes = n; item.episodeCount = n;
-                    getSharedPreferences("fh_subdub", MODE_PRIVATE).edit().remove("k3_" + anilistId).apply();
+                    getSharedPreferences("fh_subdub", MODE_PRIVATE).edit().remove("k4_" + anilistId).apply();
                     loadLanguageCounts();
                     eps.clear(); shown.clear();
                     for (int k = 1; k <= n; k++) {

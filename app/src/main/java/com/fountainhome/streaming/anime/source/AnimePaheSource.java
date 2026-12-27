@@ -57,20 +57,32 @@ public class AnimePaheSource extends AnimeSource {
 
     private static final class Page { final String body, base; Page(String b, String base) { this.body = b; this.base = base; } }
 
-    /** Gets a path from the first mirror that answers. A cancelled or failed check stops everything. */
+    /** Gets a path from the first mirror that answers. A cancelled or failed check stops everything; if every mirror fails the message says what each one did. */
     private static Page fetchPath(String path, String referer, String preferred) throws IOException {
         IOException last = null;
+        StringBuilder all = new StringBuilder();
         for (String b : bases(preferred)) {
+            String host = b.replace("https://", "");
             try {
                 String body = AnimeNet.get(b + path, AnimeNet.map("Referer", referer != null ? referer : b + "/", "Accept", "application/json, text/html, */*"));
-                if (!real(path, body)) { BAD.put(b, System.currentTimeMillis()); last = new IOException(b.replace("https://", "") + " is not AnimePahe (\"" + peek(body) + "\")"); continue; }
+                if (!real(path, body)) {
+                    // only a page that is plainly another website (HTML) puts a mirror aside; an odd answer to one question does not
+                    String t = body == null ? "" : body.toLowerCase(java.util.Locale.ROOT);
+                    if (t.contains("<html") || t.contains("<!doctype")) BAD.put(b, System.currentTimeMillis());
+                    last = new IOException(host + " is not AnimePahe (\"" + peek(body) + "\")");
+                    all.append(host).append(": not AnimePahe (\"").append(peek(body)).append("\"); ");
+                    continue;
+                }
                 base = b;
                 return new Page(body, b);
             } catch (IOException e) {
                 last = e;
                 if (String.valueOf(e.getMessage()).toLowerCase().contains("verif")) throw e;
+                String m = String.valueOf(e.getMessage());
+                all.append(host).append(": ").append(m.length() > 60 ? m.substring(0, 60) : m).append("; ");
             }
         }
+        if (all.length() > 0) throw new IOException("no AnimePahe address answered \u2014 " + all.toString().trim());
         throw last != null ? last : new IOException("AnimePahe is not reachable");
     }
 
@@ -173,9 +185,17 @@ public class AnimePaheSource extends AnimeSource {
             if (isDubTitle(series.title)) return null;
             String bestId = null, bestTitle = null; double best = 0;
             List<String> seenDubs = new ArrayList<>();
+            String failures = null;
             for (String q : new String[]{series.title + " dub", series.title, series.title + " (Dub)"}) {
-                Page p = fetchPath("/api?m=search&q=" + AnimeNet.enc(q.trim()), null, base);
-                JSONArray data = new JSONObject(p.body).optJSONArray("data");
+                JSONArray data;
+                try {
+                    Page p = fetchPath("/api?m=search&q=" + AnimeNet.enc(q.trim()), null, base);
+                    data = new JSONObject(p.body).optJSONArray("data");
+                } catch (IOException | JSONException e) {
+                    if (String.valueOf(e.getMessage()).toLowerCase().contains("verif")) throw new IOException(e.getMessage());
+                    failures = e.getMessage();
+                    continue;
+                }
                 if (data != null) for (int i = 0; i < data.length(); i++) {
                     JSONObject o = data.optJSONObject(i);
                     if (o == null) continue;
@@ -188,7 +208,8 @@ public class AnimePaheSource extends AnimeSource {
                 if (best >= 0.99) break;
             }
             if (bestId != null && best >= 0.6) { dubWhy = ""; return bestId; }
-            dubWhy = seenDubs.isEmpty() ? " (the site has no dubbed copy of \"" + series.title + "\")"
+            dubWhy = seenDubs.isEmpty() && failures != null ? " (the search failed: " + failures + ")"
+                : seenDubs.isEmpty() ? " (the site has no dubbed copy of \"" + series.title + "\")"
                 : " (dubbed copies seen: " + android.text.TextUtils.join(", ", seenDubs.subList(0, Math.min(3, seenDubs.size()))) + " \u2014 none matched \"" + series.title + "\")";
         } catch (Exception e) { dubWhy = " (looking for a dub failed: " + e.getMessage() + ")"; }
         return null;

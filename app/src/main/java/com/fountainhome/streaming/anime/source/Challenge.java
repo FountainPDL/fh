@@ -57,8 +57,9 @@ public final class Challenge {
     }
 
     private static String site(String host) {
+        // the name in front of the ending: animepahe.pw, www.animepahe.com and animepahe.si are one site (it moves between mirrors)
         String[] p = host.toLowerCase(Locale.ROOT).split("\\.");
-        return p.length <= 2 ? host.toLowerCase(Locale.ROOT) : p[p.length - 2] + "." + p[p.length - 1];
+        return p.length <= 1 ? host.toLowerCase(Locale.ROOT) : p[p.length - 2];
     }
 
     public static boolean enabled(Context c) { return c != null && AppPreferences.getSiteCheck(c); }
