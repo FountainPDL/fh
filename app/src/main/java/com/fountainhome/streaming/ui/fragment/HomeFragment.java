@@ -256,7 +256,22 @@ public class HomeFragment extends Fragment {
         i.putExtra("rating", c.rating);
         i.putExtra("season", season);
         i.putExtra("episode", episode);
-        startActivity(i);
+        if (com.fountainhome.streaming.service.AppPreferences.getBuiltinWebPlayer(requireContext())) {
+            Intent p = new Intent(requireContext(), com.fountainhome.streaming.player.OfflinePlayerActivity.class);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_KIND, "web");
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_TYPE, c.mediaType);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_ANIME_ID, c.id);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_IMDB, c.imdbId != null ? c.imdbId : "");
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_TITLE, c.displayTitle());
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_POSTER, c.posterPath);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_BACKDROP, c.backdropPath);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_RATING, c.rating);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_SEASON, season);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_EPISODE, "movie".equals(c.mediaType) ? 1 : episode);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_STREAM_TOTAL, "movie".equals(c.mediaType) ? 1 : 0);
+            p.putExtra(com.fountainhome.streaming.player.OfflinePlayerActivity.EXTRA_FALLBACK, i);
+            startActivity(p);
+        } else startActivity(i);
     }
 
     private void tab(int index) {

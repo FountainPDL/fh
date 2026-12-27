@@ -189,7 +189,7 @@ public final class SiteGate {
             if (System.currentTimeMillis() < s.pausedUntil) throw new IOException("The site check was closed — try again in a moment");
             String last = "";
             for (int round = 0; round < 3; round++) {
-                ensureReady(s, url, round);
+                ensureReady(s, url, round, round > 0 && form == null);
                 String origin = pageOrigin(s);
                 String target = rewrite(url, origin);
                 String[] r = null;
@@ -203,6 +203,7 @@ public final class SiteGate {
                 if (isBlocked(code, null, r[1])) {
                     last = "the site still refused the request (" + code + ")";
                     s.ready = false;
+                    if (!s.windowShown) openWindow(s);
                     status(s, WAITING, "The site asked again — checking once more…");
                     continue;
                 }
@@ -226,14 +227,14 @@ public final class SiteGate {
 
     // ---------------------------------------------------------------- readiness
 
-    private static void ensureReady(final Session s, final String url, int round) throws IOException {
+    private static void ensureReady(final Session s, final String url, int round, boolean direct) throws IOException {
         if (s.ready && round == 0 && System.currentTimeMillis() - s.readyAt < READY_FOR) return;
         s.ready = false;
         s.cancelled = false;
         s.host = hostOf(url);
         s.progress = 0;
         if (!s.windowShown) status(s, LOADING, "Opening " + s.host + "…");
-        final String home = origin(url) + "/";
+        final String home = direct ? url : origin(url) + "/";   // after a refusal the refused address itself is opened, so its own check shows
         main(new Runnable() { public void run() { ensureWeb(s); s.web.loadUrl(home); } });
         long start = System.currentTimeMillis();
         int good = 0;
