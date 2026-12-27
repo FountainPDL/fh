@@ -286,7 +286,7 @@ public class AnimeDetailActivity extends BaseActivity {
                 runOnUiThread(() -> {
                     if (isDestroyed() || n <= 0 || n == totalEpisodes) return;
                     totalEpisodes = n; item.episodeCount = n;
-                    getSharedPreferences("fh_subdub", MODE_PRIVATE).edit().remove("c" + anilistId).apply();
+                    getSharedPreferences("fh_subdub", MODE_PRIVATE).edit().remove("k2_" + anilistId).apply();
                     loadLanguageCounts();
                     eps.clear(); shown.clear();
                     for (int k = 1; k <= n; k++) {
@@ -462,11 +462,42 @@ public class AnimeDetailActivity extends BaseActivity {
         adapter.notifyDataSetChanged();
     }
 
-    private void startDownload(int ep) {
-        com.fountainhome.streaming.download.QualityPicker.choose(this, q -> {
-            DownloadManager2.enqueue(this, item, 1, ep, q);
-            Toast.makeText(this, "Download queued — see More > Offline", Toast.LENGTH_LONG).show();
-        });
+    /** One download: first Subbed or Dubbed (the one the episode lacks is greyed out), then the quality. */
+    private void startDownload(final int ep) {
+        final boolean wantDub = "dub".equals(AppPreferences.getAnimeDubSub(this));
+        final android.app.AlertDialog wait = new android.app.AlertDialog.Builder(this)
+            .setMessage("Checking which languages episode " + ep + " has\u2026").setCancelable(true).create();
+        wait.show();
+        final android.content.Context app = getApplicationContext();
+        final AnimeLookup.Ref r = ref;
+        new Thread(() -> {
+            final boolean[] lang = AnimeLookup.languages(app, r, ep);
+            runOnUiThread(() -> {
+                if (isDestroyed() || !wait.isShowing()) return;
+                wait.dismiss();
+                final boolean hasSub = lang == null || lang[0], hasDub = lang == null || lang[1];
+                final String[] names = {"Subbed" + (hasSub ? "" : " \u2014 not available"), "Dubbed" + (hasDub ? "" : " \u2014 not available yet")};
+                android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, names) {
+                    @Override public boolean isEnabled(int pos) { return pos == 0 ? hasSub : hasDub; }
+                    @Override public android.view.View getView(int pos, android.view.View v, android.view.ViewGroup parent) {
+                        android.view.View row = super.getView(pos, v, parent);
+                        row.setAlpha(isEnabled(pos) ? 1f : 0.35f);
+                        if (row instanceof android.widget.TextView) ((android.widget.TextView) row).setTypeface(null, (pos == 1) == wantDub ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                        return row;
+                    }
+                };
+                new AlertDialog.Builder(this).setTitle("Episode " + ep + " \u2014 which version?")
+                    .setAdapter(ad, (d, which) -> {
+                        if (which == 0 ? !hasSub : !hasDub) return;
+                        final String chosen = which == 1 ? "dub" : "sub";
+                        com.fountainhome.streaming.download.QualityPicker.choose(this, q -> {
+                            DownloadManager2.enqueue(this, item, 1, ep, q, chosen);
+                            Toast.makeText(this, ("dub".equals(chosen) ? "Dubbed" : "Subbed") + " download queued \u2014 see More > Offline", Toast.LENGTH_LONG).show();
+                        });
+                    })
+                    .setNegativeButton("Cancel", null).show();
+            });
+        }, "fh-ep-lang").start();
     }
 
     private void openPlayer(int ep) {

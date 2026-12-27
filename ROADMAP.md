@@ -296,6 +296,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - [x] Details page selection bar: All / Actions / Cancel; Actions menu built from the selection (download, delete downloads, watched, bookmark, select all/none).
 - [x] Episode download button (`DlRing`): live progress from the downloads table (LiveData), waiting spinner, paused state, tick when done, tap while active = pause/resume/cancel.
 
+### Phase 6zb: Dub look-up fixes, fallback quality, language choice on single downloads (1.95)
+- [x] Episode/count caches versioned (`_v2`, `k2_`) so lists made before the dub twin existed are not reused; twin matched by word overlap (>= 0.6), reason shown in the Skipped line (`AnimePaheSource.dubNote`).
+- [x] `AnimeLookup.stream` fallback to the other language keeps the asked quality (byQuality + resolveWanted) instead of options.get(0).
+- [x] Single download: language dialog (`AnimeLookup.languages`), unavailable one greyed; chosen language stored per download (`AppPreferences.setDlLang/effectiveLang`, used by DownloadService).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

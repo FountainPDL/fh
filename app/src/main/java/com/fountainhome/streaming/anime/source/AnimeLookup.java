@@ -190,7 +190,7 @@ public final class AnimeLookup {
         // lives with the app's data, not the cache folder: Android empties cache folders when space is low
         File d = new File(c.getFilesDir(), "anime_eps");
         if (!d.exists()) d.mkdirs();
-        return new File(d, id + ".json");
+        return new File(d, id + "_v2.json");   // v2: episode urls can carry a dubbed twin (older lists did not)
     }
 
     private static Series readCache(Context c, int id) {
@@ -429,6 +429,20 @@ public final class AnimeLookup {
         return out;
     }
 
+    /** Which languages one episode has on the first site that lists it: {hasSub, hasDub}, or null when no site could be asked. Blocking. */
+    public static boolean[] languages(Context c, Ref ref, int episode) {
+        for (AnimeSource src : ordered(c)) {
+            try {
+                AnimeSource.Ep ep = pick(seriesOn(c, ref, src), episode);
+                if (ep == null) continue;
+                boolean sub = false, dub = false;
+                for (AnimeSource.Option o : src.options(ep)) { if (o.dub) dub = true; else sub = true; }
+                if (sub || dub) return new boolean[]{sub, dub};
+            } catch (IOException ignored) { }
+        }
+        return null;
+    }
+
     /** The quality labels of the first site that has this episode in the wanted language, as {site, label, label...}. Empty when none. */
     public static List<String> labels(Context c, Ref ref, int episode, boolean dub) {
         for (AnimeSource src : ordered(c)) {
@@ -470,7 +484,7 @@ public final class AnimeLookup {
 
     /** This show's episodes on one specific site (cached per site for 3 hours). */
     private static Series seriesOn(Context c, Ref ref, AnimeSource src) throws IOException {
-        File f = new File(cacheFile(c, ref.id).getParentFile(), ref.id + "_" + src.id() + ".json");
+        File f = new File(cacheFile(c, ref.id).getParentFile(), ref.id + "_" + src.id() + "_v2.json");
         Series stale = null;
         if (f.isFile()) {
             try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
@@ -515,7 +529,7 @@ public final class AnimeLookup {
     public static Result stream(Context c, Ref ref, int episode, boolean dub, String quality, String label) throws IOException {
         List<String> skipped = new ArrayList<>();
         IOException last = null;
-        AnimeSource fbSrc = null; AnimeSource.Option fbOpt = null;
+        AnimeSource fbSrc = null; List<AnimeSource.Option> fbOpts = null;
         Result tooBig = null;
         List<AnimeSource> order = new ArrayList<>();
         if (ref.pinSource != null && ref.pinUrl != null) { AnimeSource p = byId(ref.pinSource); if (p != null) order.add(p); }
@@ -530,8 +544,8 @@ public final class AnimeLookup {
                 for (AnimeSource.Option o : options) if (o.dub == dub) wanted.add(o);
                 wanted = byQuality(wanted, quality, label);
                 if (wanted.isEmpty()) {
-                    if (fbSrc == null && !options.isEmpty()) { fbSrc = src; fbOpt = options.get(0); }
-                    skipped.add(src.name() + ": no " + (dub ? "dub" : "sub"));
+                    if (fbSrc == null && !options.isEmpty()) { fbSrc = src; fbOpts = options; }
+                    skipped.add(src.name() + ": no " + (dub ? "dub" : "sub") + (dub && src instanceof AnimePaheSource ? AnimePaheSource.dubNote() : ""));
                     continue;
                 }
                 IOException lastOpt = null;
@@ -554,10 +568,18 @@ public final class AnimeLookup {
         if (tooBig != null) return tooBig;
         if (fbSrc != null) {
             try {
-                Result r = new Result();
-                r.stream = fbSrc.resolve(fbOpt);
-                r.site = fbSrc.name(); r.serverLabel = fbOpt.label; r.dub = fbOpt.dub;
-                r.skipped.addAll(skipped);
+                // the other language, in the quality that was asked for (not just the site's first server)
+                List<AnimeSource.Option> other = new ArrayList<>();
+                for (AnimeSource.Option o : fbOpts) if (o.dub != dub) other.add(o);
+                if (other.isEmpty()) other = fbOpts;
+                other = byQuality(other, quality, null);
+                Result r = resolveWanted(fbSrc, other, quality, !dub, skipped);
+                if (r == null) {
+                    r = new Result();
+                    r.stream = fbSrc.resolve(other.get(0));
+                    r.site = fbSrc.name(); r.serverLabel = other.get(0).label; r.dub = other.get(0).dub;
+                    r.skipped.addAll(skipped);
+                }
                 r.note = (dub ? "No dub found, playing sub" : "No sub found, playing dub");
                 return r;
             } catch (IOException e) { last = e; }
@@ -571,7 +593,7 @@ public final class AnimeLookup {
 
     /** Cached result of an earlier count (6 hours), or null. {sub, dub, total}. */
     public static int[] cachedCount(Context c, int id) {
-        String v = c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).getString("c" + id, null);
+        String v = c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).getString("k2_" + id, null);
         if (v == null) return null;
         try {
             String[] a = v.split(",");
@@ -608,6 +630,6 @@ public final class AnimeLookup {
         try { pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) { }
         if (stop.get()) return;
         c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).edit()
-            .putString("c" + id, sub.get() + "," + dub.get() + "," + total + "," + System.currentTimeMillis()).apply();
+            .putString("k2_" + id, sub.get() + "," + dub.get() + "," + total + "," + System.currentTimeMillis()).apply();
     }
 }

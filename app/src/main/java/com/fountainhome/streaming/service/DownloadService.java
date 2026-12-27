@@ -282,7 +282,7 @@ public class DownloadService extends Service {
                     com.fountainhome.streaming.anime.source.AnimeLookup.recall(this, it.tmdbId, it.title);
                 com.fountainhome.streaming.anime.source.AnimeLookup.Result r =
                     com.fountainhome.streaming.anime.source.AnimeLookup.stream(this, ref, Math.max(1, it.episode),
-                        "dub".equals(AppPreferences.getAnimeDubSub(this)), AppPreferences.effectiveQuality(this, id), null);
+                        "dub".equals(AppPreferences.effectiveLang(this, id)), AppPreferences.effectiveQuality(this, id), null);
                 SourceHealth.setDownloadSource(this, id, r.site + (r.serverLabel != null && !r.serverLabel.isEmpty() ? " " + r.serverLabel : "")
                     + (r.labels.size() > 1 ? "  (offered: " + android.text.TextUtils.join(", ", r.labels) + ")" : ""));
                 StreamResolver.Found direct = new StreamResolver.Found();
@@ -346,7 +346,7 @@ public class DownloadService extends Service {
             ? DownloadManager2.safeName(it.title)
             : String.format("S%02dE%02d", it.season, it.episode);
         File out;
-        HlsDownloader.AUDIO_LANG.set("anime".equals(it.type) ? ("dub".equals(AppPreferences.getAnimeDubSub(this)) ? "en" : "ja") : null);
+        HlsDownloader.AUDIO_LANG.set("anime".equals(it.type) ? ("dub".equals(AppPreferences.effectiveLang(this, id)) ? "en" : "ja") : null);
         try {
             out = HlsDownloader.download(http, found.url, found.headers,
                 AppPreferences.effectiveQuality(this, id), dir, base, new HlsDownloader.Progress() {

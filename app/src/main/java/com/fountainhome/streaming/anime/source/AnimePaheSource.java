@@ -148,22 +148,49 @@ public class AnimePaheSource extends AnimeSource {
         return out;
     }
 
+    private static volatile String dubWhy = "";
+    /** What the last dub look-up saw, for the "Skipped" line when no dub is found. */
+    static String dubNote() { return dubWhy; }
+
+    private static java.util.Set<String> words(String t) {
+        java.util.Set<String> w = new HashSet<>();
+        for (String x : plain(t).split(" ")) if (x.length() > 0) w.add(x);
+        return w;
+    }
+
+    private static double overlap(String a, String b) {
+        java.util.Set<String> x = words(a), y = words(b), both = new HashSet<>(x);
+        both.retainAll(y);
+        java.util.Set<String> all = new HashSet<>(x);
+        all.addAll(y);
+        return all.isEmpty() ? 0 : (double) both.size() / all.size();
+    }
+
     /** The dubbed copy of a title (its id), found by asking the site for the same name; null when there is none. */
     private static String dubTwin(Entry series, String base) {
+        dubWhy = "";
         try {
             if (isDubTitle(series.title)) return null;
-            String want = plain(series.title);
-            for (String q : new String[]{series.title, series.title + " dub"}) {
+            String bestId = null, bestTitle = null; double best = 0;
+            List<String> seenDubs = new ArrayList<>();
+            for (String q : new String[]{series.title + " dub", series.title, series.title + " (Dub)"}) {
                 Page p = fetchPath("/api?m=search&q=" + AnimeNet.enc(q.trim()), null, base);
                 JSONArray data = new JSONObject(p.body).optJSONArray("data");
                 if (data != null) for (int i = 0; i < data.length(); i++) {
                     JSONObject o = data.optJSONObject(i);
                     if (o == null) continue;
                     String t = o.optString("title"), id = o.optString("session");
-                    if (!id.isEmpty() && isDubTitle(t) && plain(t).equals(want)) return id;
+                    if (id.isEmpty() || !isDubTitle(t)) continue;
+                    if (!seenDubs.contains(t)) seenDubs.add(t);
+                    double sc = overlap(t, series.title);
+                    if (sc > best) { best = sc; bestId = id; bestTitle = t; }
                 }
+                if (best >= 0.99) break;
             }
-        } catch (Exception e) { /* no dub */ }
+            if (bestId != null && best >= 0.6) { dubWhy = ""; return bestId; }
+            dubWhy = seenDubs.isEmpty() ? " (the site has no dubbed copy of \"" + series.title + "\")"
+                : " (dubbed copies seen: " + android.text.TextUtils.join(", ", seenDubs.subList(0, Math.min(3, seenDubs.size()))) + " \u2014 none matched \"" + series.title + "\")";
+        } catch (Exception e) { dubWhy = " (looking for a dub failed: " + e.getMessage() + ")"; }
         return null;
     }
 

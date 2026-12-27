@@ -1,6 +1,6 @@
-What's new in 1.94
+What's new in 1.95
 ## Fixed
-- AnimePahe: dubbed episodes are back. The dubbed copy of a show is looked up and its servers are listed after the subbed ones (also shows "Kwik 720p" etc. with AV1 marked).
+- AnimePahe dubs: the old saved episode lists (kept for 3 hours) and the old Subbed/Dubbed count (6 hours) were made before dubs were read, so they hid the dub. They are rebuilt now. The dub is also matched more loosely (it no longer has to have exactly the same title), and when no dub is found the "Skipped" line says which dubbed titles the site had.
+- When there is no dub and the sub plays instead, it now keeps the quality you asked for (it used to take the site's first server, usually 1080p).
 ## New
-- Select several (episode list): the bar now has All, Actions and Cancel. Actions lists what fits the selection: Download, Delete downloads (finished and unfinished), Mark as watched / not watched, Bookmark / Remove bookmark, Select all, Select none.
-- The round download button of an episode now shows the download: it spins while waiting, the ring fills with the progress while downloading (the arrow bobs), it stays still when paused, and turns into a tick when finished. Tap it while downloading to pause, resume or cancel.
+- Downloading one episode now asks Subbed or Dubbed first, then the quality. A version the episode does not have yet is greyed out.

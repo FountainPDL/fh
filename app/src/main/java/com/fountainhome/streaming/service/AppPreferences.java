@@ -52,6 +52,12 @@ public class AppPreferences {
     /** Quality picked in the download dialog for one queued item (falls back to the setting). */
     public static void    setDlOverride(Context c, int id, String q) { p(c).edit().putString("dlq_" + id, q).apply(); }
     public static String  getDlOverride(Context c, int id)    { return p(c).getString("dlq_" + id, null); }
+    /** Language chosen for one download ("sub" / "dub"), or null to follow the Subbed / Dubbed switch at the top of the page. */
+    public static void    setDlLang(Context c, int id, String v)      { p(c).edit().putString("dll_" + id, v).apply(); }
+    public static String  effectiveLang(Context c, int id) {
+        String o = p(c).getString("dll_" + id, null);
+        return o != null && !o.isEmpty() ? o : getAnimeDubSub(c);
+    }
     public static String  effectiveQuality(Context c, int id) {
         String o = getDlOverride(c, id);
         if (o != null && !o.isEmpty()) return o;

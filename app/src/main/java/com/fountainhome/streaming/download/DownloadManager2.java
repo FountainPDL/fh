@@ -86,24 +86,29 @@ public class DownloadManager2 {
 
     /** quality: "best", "1080p"... or null to use the setting. */
     public static void enqueue(Context ctx, ContentItem item, int season, int episode, String quality) {
-        enqueueOne(ctx, item, season, episode, quality, false);
+        enqueueOne(ctx, item, season, episode, quality, null, false);
+    }
+
+    /** Same, with the language (anime): "sub" or "dub"; null follows the switch on the details page. */
+    public static void enqueue(Context ctx, ContentItem item, int season, int episode, String quality, String lang) {
+        enqueueOne(ctx, item, season, episode, quality, lang, false);
     }
 
     /** Queues one episode with no messages on screen (safe from a background thread). */
     public static boolean enqueueQuiet(Context ctx, ContentItem item, int season, int episode) {
-        return enqueueOne(ctx, item, season, episode, null, true);
+        return enqueueOne(ctx, item, season, episode, null, null, true);
     }
 
     /** Queues many episodes at once (one message at the end). Returns how many were newly queued. */
     public static int enqueueMany(Context ctx, ContentItem item, int season, java.util.List<Integer> episodes, String quality) {
         int n = 0;
-        for (int ep : episodes) if (enqueueOne(ctx, item, season, ep, quality, true)) n++;
+        for (int ep : episodes) if (enqueueOne(ctx, item, season, ep, quality, null, true)) n++;
         Context app = ctx.getApplicationContext();
         Toast.makeText(app, n > 0 ? n + " episodes queued \u2014 see More \u203a Downloads" : "Nothing new to download", Toast.LENGTH_LONG).show();
         return n;
     }
 
-    private static boolean enqueueOne(Context ctx, ContentItem item, int season, int episode, String quality, boolean quiet) {
+    private static boolean enqueueOne(Context ctx, ContentItem item, int season, int episode, String quality, String lang, boolean quiet) {
         Context app = ctx.getApplicationContext();
         DownloadDao dao = AppDatabase.get(app).downloadDao();
         int s = norm(item.mediaType, season), e = norm(item.mediaType, episode);
@@ -139,6 +144,7 @@ public class DownloadManager2 {
         d.addedAt = System.currentTimeMillis();
         if (fresh) d.id = (int) dao.insert(d); else dao.update(d);
         com.fountainhome.streaming.service.AppPreferences.setDlOverride(app, d.id, quality != null ? quality : "");
+        com.fountainhome.streaming.service.AppPreferences.setDlLang(app, d.id, lang != null ? lang : "");
 
         start(app, d.id);
         if (!quiet) Toast.makeText(app, "Download started — progress is in the notification and under More › Downloads",
