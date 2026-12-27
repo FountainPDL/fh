@@ -157,10 +157,10 @@ public final class AniPmProxy {
     private Request.Builder upstream(String url, String referer, String origin) {
         android.content.Context app = AnimeNet.context();
         Request.Builder rb = new Request.Builder().url(url)
-            .header("User-Agent", Challenge.userAgentFor(app, url, AnimeNet.UA))
+            .header("User-Agent", com.fountainhome.streaming.anime.gate.SiteGate.userAgentFor(app, url, AnimeNet.UA))
             .header("Referer", referer != null ? referer : "https://ani.pm/")
             .header("Origin", origin != null ? origin : "https://embed.settlar.io");
-        String ck = Challenge.cookiesFor(app, url);
+        String ck = com.fountainhome.streaming.anime.gate.SiteGate.cookiesFor(app, url);
         if (ck != null) rb.header("Cookie", ck);
         return rb;
     }

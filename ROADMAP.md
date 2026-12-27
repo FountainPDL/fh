@@ -319,6 +319,11 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6zh: Site check back to the first version (2.01)
 - [x] `Challenge`/`ChallengeActivity` restored to the 1.90 files (the 1.56 check + setting gate); `AnimeNet.run` keeps the 429 wait and per-host pacing before the original "open once, repeat the request" hook.
 
+### Phase 6zi: Site gate, new check from scratch (2.02)
+- [x] Deleted `Challenge`/`ChallengeActivity`; new `anime/gate/SiteGate` + `GateActivity`.
+- [x] Protected sites are asked through a persistent in-app browser page (fetch inside the page), proven by a real request; window opens only for a human check, closes only after success, never reopens by itself (cancel/fail pause the site).
+- [x] New dark three-step window; notification when the app is in the background.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

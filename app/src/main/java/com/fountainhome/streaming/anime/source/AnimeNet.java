@@ -1,5 +1,6 @@
 package com.fountainhome.streaming.anime.source;
 
+import com.fountainhome.streaming.anime.gate.SiteGate;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -48,14 +49,17 @@ public final class AnimeNet {
     }
 
     /**
-     * One request. When the site answers with a "prove you are human" page the check opens once and the request is repeated.
+     * One request. A site that is known to be protected is asked through the gate (a real page of that site makes the request);
+     * any other site is asked directly, and a "prove you are human" answer moves that site to the gate for good.
      */
     private static String run(String url, Map<String, String> headers, okhttp3.RequestBody form) throws IOException {
+        boolean gateOn = SiteGate.enabled(app);
+        if (gateOn && SiteGate.isGated(app, url)) return viaGate(url, headers, form);
         int waits = 0;
-        for (int attempt = 0; ; attempt++) {
+        while (true) {
             pace(url);
-            Request.Builder rb = new Request.Builder().url(url).header("User-Agent", Challenge.userAgentFor(app, url, UA));
-            String ck = Challenge.cookiesFor(app, url);
+            Request.Builder rb = new Request.Builder().url(url).header("User-Agent", SiteGate.userAgentFor(app, url, UA));
+            String ck = SiteGate.cookiesFor(app, url);
             if (ck != null) rb.header("Cookie", ck);
             if (form != null) rb.post(form);
             if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) rb.header(e.getKey(), e.getValue());
@@ -67,15 +71,29 @@ public final class AnimeNet {
                     long ms = 1500L * waits;
                     try { ms = Math.max(ms, Math.min(10_000L, Long.parseLong(String.valueOf(r.header("Retry-After")).trim()) * 1000L)); } catch (NumberFormatException ignored) { }
                     try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
-                    attempt--;
                     continue;
                 }
-                // the check, as first built: it opens once, then the request is repeated
-                if (attempt == 0 && Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body)
-                    && com.fountainhome.streaming.service.AppPreferences.getSiteCheck(app)) { Challenge.solve(app, url); continue; }
+                if (gateOn && SiteGate.isBlocked(r.code(), r.header("cf-mitigated"), body)) {
+                    SiteGate.markGated(app, url);
+                    return viaGate(url, headers, form);
+                }
                 throw new IOException("HTTP " + r.code() + " for " + url);
             }
         }
+    }
+
+    private static String viaGate(String url, Map<String, String> headers, okhttp3.RequestBody form) throws IOException {
+        String body = null;
+        if (form instanceof okhttp3.FormBody) {
+            okhttp3.FormBody f = (okhttp3.FormBody) form;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < f.size(); i++) {
+                if (i > 0) sb.append('&');
+                sb.append(f.encodedName(i)).append('=').append(f.encodedValue(i));
+            }
+            body = sb.toString();
+        }
+        return SiteGate.fetch(app, form == null ? "GET" : "POST", url, headers, body);
     }
 
     private static final Map<String, Long> NEXT_AT = new java.util.HashMap<>();

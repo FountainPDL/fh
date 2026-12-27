@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 
 /**
  * AnimePahe (the real site): JSON API for search and episodes, the play page lists the kwik players (sub/dub and resolution per button).
- * The site sits behind a browser check: AnimeNet opens the check page (Challenge) when asked and repeats the request.
+ * The site sits behind a browser check: AnimeNet uses the site gate (SiteGate) when asked and repeats the request.
  */
 public class AnimePaheSource extends AnimeSource {
     private static final String[] MIRRORS = {"https://animepahe.pw", "https://animepahe.com", "https://animepahe.org", "https://animepahe.si", "https://animepahe.ru"};
