@@ -105,17 +105,27 @@ public class AnimePaheSource extends AnimeSource {
         return main;
     }
 
-    @Override public List<Ep> episodes(Entry series) throws IOException {
-        Matcher m = SESSION.matcher(series.url);
-        if (!m.find()) throw new IOException("Bad AnimePahe URL");
-        String animeId = m.group(1);
-        String b = AnimeNet.origin(series.url);
-        List<Ep> out = new ArrayList<>();
+    // ------------------------------------------------------------------ dubbed copies
+    // AnimePahe lists a dubbed show as its own title ("Name (Dub)") with its own episodes. The episode list of the original carries
+    // the matching dubbed episode after DUB_MARK, and options() reads both play pages, so the dub shows up as extra servers.
+
+    private static final String DUB_MARK = "#dub=";
+    private static final Pattern DUB_WORD = Pattern.compile(".*(\\(dub\\)|\\bdub\\b).*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HEIGHT = Pattern.compile("(\\d{3,4})\\s*p", Pattern.CASE_INSENSITIVE);
+
+    private static boolean isDubTitle(String t) { return t != null && DUB_WORD.matcher(t).matches(); }
+    private static String plain(String t) { return t.toLowerCase(java.util.Locale.ROOT).replaceAll("\\(dub\\)|\\bdub\\b", " ").replaceAll("[^a-z0-9]+", " ").trim(); }
+
+    private static final class Raw { float number; String title, session; }
+
+    private static List<Raw> release(String animeId, String referer, String preferred, String[] baseOut) throws IOException {
+        List<Raw> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         int page = 1, last = 1;
+        String b = preferred;
         try {
             do {
-                Page p = fetchPath("/api?m=release&id=" + animeId + "&sort=episode_asc&page=" + page, series.url, b);
+                Page p = fetchPath("/api?m=release&id=" + animeId + "&sort=episode_asc&page=" + page, referer, b);
                 b = p.base;
                 JSONObject r = new JSONObject(p.body);
                 JSONArray data = r.optJSONArray("data");
@@ -124,46 +134,113 @@ public class AnimePaheSource extends AnimeSource {
                     if (o == null) continue;
                     String session = o.optString("session");
                     if (session.isEmpty() || !seen.add(session)) continue;
-                    float n = (float) o.optDouble("episode", out.size() + 1);
-                    String title = o.optString("title");
-                    String num = n % 1f == 0f ? String.valueOf((int) n) : String.valueOf(n);
-                    out.add(new Ep(title.isEmpty() ? "Episode " + num : title, b + "/play/" + animeId + "/" + session, n));
+                    Raw x = new Raw();
+                    x.number = (float) o.optDouble("episode", out.size() + 1);
+                    x.title = o.optString("title");
+                    x.session = session;
+                    out.add(x);
                 }
                 last = Math.max(1, r.optInt("last_page", 1));
                 page++;
             } while (page <= last && page < 60);
         } catch (JSONException e) { throw new IOException("AnimePahe sent an unexpected answer"); }
-        if (out.isEmpty()) throw new IOException("AnimePahe returned no episodes");
+        if (baseOut != null) baseOut[0] = b;
+        return out;
+    }
+
+    /** The dubbed copy of a title (its id), found by asking the site for the same name; null when there is none. */
+    private static String dubTwin(Entry series, String base) {
+        try {
+            if (isDubTitle(series.title)) return null;
+            String want = plain(series.title);
+            for (String q : new String[]{series.title, series.title + " dub"}) {
+                Page p = fetchPath("/api?m=search&q=" + AnimeNet.enc(q.trim()), null, base);
+                JSONArray data = new JSONObject(p.body).optJSONArray("data");
+                if (data != null) for (int i = 0; i < data.length(); i++) {
+                    JSONObject o = data.optJSONObject(i);
+                    if (o == null) continue;
+                    String t = o.optString("title"), id = o.optString("session");
+                    if (!id.isEmpty() && isDubTitle(t) && plain(t).equals(want)) return id;
+                }
+            }
+        } catch (Exception e) { /* no dub */ }
+        return null;
+    }
+
+    @Override public List<Ep> episodes(Entry series) throws IOException {
+        Matcher m = SESSION.matcher(series.url);
+        if (!m.find()) throw new IOException("Bad AnimePahe URL");
+        String animeId = m.group(1);
+        String[] bo = new String[1];
+        List<Raw> main = release(animeId, series.url, AnimeNet.origin(series.url), bo);
+        if (main.isEmpty()) throw new IOException("AnimePahe returned no episodes");
+        String b = bo[0];
+        java.util.Map<Integer, String> dub = new java.util.HashMap<>();
+        String twin = dubTwin(series, b);
+        if (twin != null) {
+            try { for (Raw r : release(twin, b + "/anime/" + twin, b, null)) dub.put(Math.round(r.number * 100), twin + "/" + r.session); }
+            catch (IOException e) { if (String.valueOf(e.getMessage()).toLowerCase().contains("verif")) throw e; /* sub only */ }
+        }
+        List<Ep> out = new ArrayList<>();
+        for (Raw r : main) {
+            String num = r.number % 1f == 0f ? String.valueOf((int) r.number) : String.valueOf(r.number);
+            String d = dub.get(Math.round(r.number * 100));
+            out.add(new Ep(r.title.isEmpty() ? "Episode " + num : r.title, b + "/play/" + animeId + "/" + r.session + (d != null ? DUB_MARK + d : ""), r.number));
+        }
         Collections.sort(out, new Comparator<Ep>() { @Override public int compare(Ep a, Ep c) { return Float.compare(a.number, c.number); } });
         return out;
     }
 
-    @Override public List<Option> options(Ep ep) throws IOException {
-        String path = ep.url.substring(AnimeNet.origin(ep.url).length());
-        Page p = fetchPath(path, ep.url, AnimeNet.origin(ep.url));
+    /** Reads the server buttons of one play page. forceDub marks all of them as dubbed (the page of the dubbed copy). */
+    private static void readServers(String url, String referer, boolean forceDub, List<Option> found, List<Integer> heights) throws IOException {
+        String path = url.substring(AnimeNet.origin(url).length());
+        Page p = fetchPath(path, referer, AnimeNet.origin(url));
         Document doc = Jsoup.parse(p.body, p.base + "/");
-        final List<Option> found = new ArrayList<>();
-        final List<Integer> heights = new ArrayList<>();
-        for (Element e : doc.select("#resolutionMenu button, #resolutionMenu [data-src]")) {
+        int before = found.size();
+        for (Element e : doc.select("[data-src]")) {
             String src = e.attr("data-src").trim();
             if (src.isEmpty()) continue;
-            String url = e.absUrl("data-src");
-            if (url.isEmpty()) url = src;
+            String u = e.absUrl("data-src");
+            if (u.isEmpty()) u = src;
+            if (!u.startsWith("http") || u.equals(p.base + "/")) continue;
+            String text = e.text().trim();
             String res = e.attr("data-resolution").trim();
+            if (res.isEmpty()) res = e.attr("data-quality").trim();
+            int h = 0;
+            Matcher hm = HEIGHT.matcher(res.isEmpty() ? text : res);
+            if (hm.find()) h = Integer.parseInt(hm.group(1));
+            else { try { h = Integer.parseInt(res); } catch (NumberFormatException x) { h = 0; } }
             String audio = e.attr("data-audio").trim().toLowerCase();
             String fan = e.attr("data-fansub").trim();
-            boolean dub = audio.equals("eng") || audio.equals("en") || e.text().toLowerCase().contains("dub");
-            String label = "Kwik" + (res.isEmpty() ? "" : " " + res + "p") + (fan.isEmpty() ? "" : " · " + fan);
-            int h; try { h = Integer.parseInt(res); } catch (NumberFormatException x) { h = 0; }
-            // keep the list sorted: highest resolution first
-            int at = 0; while (at < heights.size() && heights.get(at) >= h) at++;
+            boolean av1 = "1".equals(e.attr("data-av1").trim()) || text.toLowerCase().contains("av1");
+            boolean dub = forceDub || audio.equals("eng") || audio.equals("en") || audio.equals("english") || text.toLowerCase().contains("dub");
+            String label = "Kwik" + (h > 0 ? " " + h + "p" : "") + (fan.isEmpty() ? "" : " \u00B7 " + fan) + (av1 ? " \u00B7 AV1" : "");
+            boolean dup = false;
+            for (Option o : found) if (o.url.equals(u)) { dup = true; break; }
+            if (dup) continue;
+            // sub first, then dub; inside each, the highest resolution first
+            int at = 0;
+            while (at < found.size() && (found.get(at).dub == dub ? heights.get(at) >= h : (!found.get(at).dub && dub))) at++;
             heights.add(at, h);
-            found.add(at, new Option(label, dub, url, ep.url));
+            found.add(at, new Option(label, dub, u, referer));
         }
-        if (found.isEmpty()) {
+        if (found.size() == before) {
             Matcher m = Pattern.compile("https?://kwik\\.[a-z]+/e/[A-Za-z0-9]+").matcher(p.body.replace("\\/", "/"));
             Set<String> seen = new HashSet<>();
-            while (m.find()) if (seen.add(m.group())) found.add(new Option("Kwik", false, m.group(), ep.url));
+            while (m.find()) if (seen.add(m.group())) { found.add(new Option("Kwik", forceDub, m.group(), referer)); heights.add(0); }
+        }
+    }
+
+    @Override public List<Option> options(Ep ep) throws IOException {
+        String url = ep.url, dubPart = null;
+        int hash = url.indexOf(DUB_MARK);
+        if (hash >= 0) { dubPart = url.substring(hash + DUB_MARK.length()); url = url.substring(0, hash); }
+        final List<Option> found = new ArrayList<>();
+        final List<Integer> heights = new ArrayList<>();
+        readServers(url, url, false, found, heights);
+        if (dubPart != null) {
+            try { readServers(AnimeNet.origin(url) + "/play/" + dubPart, url, true, found, heights); }
+            catch (IOException e) { if (String.valueOf(e.getMessage()).toLowerCase().contains("verif")) throw e; /* the dub page is optional */ }
         }
         if (found.isEmpty()) throw new IOException("AnimePahe returned no servers");
         return found;

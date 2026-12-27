@@ -46,6 +46,11 @@ public class DownloadManager2 {
         return out;
     }
 
+    /** The download of one episode in any state (queued, running, paused, failed, finished), or null. Blocking. */
+    public static DownloadItem any(Context c, int tmdbId, String type, int season, int episode) {
+        return AppDatabase.get(c).downloadDao().find(tmdbId, type, norm(type, season), norm(type, episode));
+    }
+
     /** Bytes written so far for a running download (partial and joined files in its folder), or 0. */
     public static long partialBytes(Context c, DownloadItem d) {
         try {
