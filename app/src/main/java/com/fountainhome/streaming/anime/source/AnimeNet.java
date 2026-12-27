@@ -65,7 +65,10 @@ public final class AnimeNet {
             if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) rb.header(e.getKey(), e.getValue());
             try (Response r = HTTP.newCall(rb.build()).execute()) {
                 String body = r.body() != null ? r.body().string() : "";
-                if (r.isSuccessful()) return body;
+                if (r.isSuccessful()) {
+                    if (gateOn && SiteGate.looksLikeCheck(body)) { SiteGate.log(app, "check-looking page (200) from " + url); SiteGate.markGated(app, url); return viaGate(url, headers, form); }
+                    return body;
+                }
                 if (r.code() == 429 && waits < 3) {          // too many requests: wait a little and ask again (this is not a check)
                     waits++;
                     long ms = 1500L * waits;
@@ -74,6 +77,7 @@ public final class AnimeNet {
                     continue;
                 }
                 if (gateOn && SiteGate.isBlocked(r.code(), r.header("cf-mitigated"), body)) {
+                    SiteGate.log(app, "blocked " + r.code() + " from " + url);
                     SiteGate.markGated(app, url);
                     return viaGate(url, headers, form);
                 }

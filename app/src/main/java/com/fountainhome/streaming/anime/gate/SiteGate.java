@@ -125,11 +125,25 @@ public final class SiteGate {
     /** A page of the site said "a human is needed" (or refused a plain request in the way checks do). */
     public static boolean isBlocked(int code, String mitigated, String body) {
         if (code != 403 && code != 503 && code != 429) return false;
+        if (code != 429) return true;                 // a 403/503 from a site we could not read is sent to the gate, which settles it
         if (mitigated != null && mitigated.toLowerCase(Locale.ROOT).contains("challenge")) return true;
         if (code == 429) return false;               // plain "too many requests" is waited out, never a check
         String b = body == null ? "" : body.substring(0, Math.min(body.length(), 6000)).toLowerCase(Locale.ROOT);
         return b.contains("just a moment") || b.contains("cf-chl") || b.contains("challenge-platform") || b.contains("attention required")
             || b.contains("checking your browser") || b.contains("ddos-guard") || b.contains("enable javascript and cookies");
+    }
+
+    /** A 200 answer that is really a check or "redirecting" page (small HTML with the usual words). */
+    public static boolean looksLikeCheck(String body) {
+        if (body == null || body.length() > 8000) return false;
+        String b = body.toLowerCase(Locale.ROOT);
+        if (!b.contains("<html") && !b.contains("<!doctype")) return false;
+        return b.contains("just a moment") || b.contains("cf-chl") || b.contains("challenge-platform") || b.contains("ddos-guard")
+            || b.contains("checking your browser") || (b.contains("redirecting") && body.length() < 3000);
+    }
+
+    public static void log(Context c, String line) {
+        try { com.fountainhome.streaming.CrashLogger.append(c, "=== SITE GATE ===\n" + line); } catch (Throwable ignored) { }
     }
 
     /** The identity of the gate's browser, for the few requests (video pieces) that must match the page's cookies. */
@@ -196,6 +210,7 @@ public final class SiteGate {
             }
             throw new IOException("The check was passed but " + last);
         } catch (IOException e) {
+            log(s.app, "failed for " + url + ": " + e.getMessage());
             if (s.windowShown && s.phase != VERIFIED) {
                 status(s, FAILED, e.getMessage() == null ? "The check did not finish" : e.getMessage());
             }
@@ -392,6 +407,7 @@ public final class SiteGate {
 
     private static void openWindow(Session s) {
         s.windowShown = true;
+        log(s.app, "window opened for " + s.host);
         Intent i = new Intent(s.app, GateActivity.class).putExtra("site", s.site).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try { s.app.startActivity(i); } catch (Exception ignored) { }
         if (!inForeground(s.app)) notice(s.app, i);
