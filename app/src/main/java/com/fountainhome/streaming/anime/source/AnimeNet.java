@@ -48,17 +48,9 @@ public final class AnimeNet {
     }
 
     /**
-     * One request. When the site answers with a "prove you are human" page the check opens once and the request is repeated;
-     * if the site still refuses the app's own connection, the request is made by a background page of the site (Challenge.relay)
-     * and that way is used first for that site from then on.
+     * One request. When the site answers with a "prove you are human" page the check opens once and the request is repeated.
      */
     private static String run(String url, Map<String, String> headers, okhttp3.RequestBody form) throws IOException {
-        url = Challenge.rewrite(url);       // a mirror the check window saw redirect goes straight to the real address
-        if (form == null && Challenge.preferRelay(app, url)) {
-            try { return Challenge.relay(app, url, headers); }
-            catch (IOException ignored) { /* the app's own connection is tried below */ }
-        }
-        final long began = System.currentTimeMillis();
         int waits = 0;
         for (int attempt = 0; ; attempt++) {
             pace(url);
@@ -70,7 +62,7 @@ public final class AnimeNet {
             try (Response r = HTTP.newCall(rb.build()).execute()) {
                 String body = r.body() != null ? r.body().string() : "";
                 if (r.isSuccessful()) return body;
-                if (r.code() == 429 && waits < 3) {          // too many requests: wait a little and ask again (no check window)
+                if (r.code() == 429 && waits < 3) {          // too many requests: wait a little and ask again (this is not a check)
                     waits++;
                     long ms = 1500L * waits;
                     try { ms = Math.max(ms, Math.min(10_000L, Long.parseLong(String.valueOf(r.header("Retry-After")).trim()) * 1000L)); } catch (NumberFormatException ignored) { }
@@ -78,10 +70,9 @@ public final class AnimeNet {
                     attempt--;
                     continue;
                 }
-                if (Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body) && Challenge.enabled(app)) {
-                    if (attempt == 0) { Challenge.solve(app, url, began); continue; }
-                    if (form == null) { Challenge.markRelayOnly(url); return Challenge.relay(app, url, headers); }
-                }
+                // the check, as first built: it opens once, then the request is repeated
+                if (attempt == 0 && Challenge.isBlocked(r.code(), r.header("cf-mitigated"), body)
+                    && com.fountainhome.streaming.service.AppPreferences.getSiteCheck(app)) { Challenge.solve(app, url); continue; }
                 throw new IOException("HTTP " + r.code() + " for " + url);
             }
         }

@@ -316,6 +316,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6zg: 429 is not a check (2.00)
 - [x] `Challenge.isBlocked` ignores 429 (unless the site says "challenge"); `AnimeNet.run` waits (Retry-After / 1.5 s steps, 3 times) and `pace()` spaces requests per host (350 ms); window pass needs cf_clearance or 3 real-page polls (no `__ddg` shortcut); `Challenge.solve` opens at most 2 windows per site per 10 min; dub search asks at most twice.
 
+### Phase 6zh: Site check back to the first version (2.01)
+- [x] `Challenge`/`ChallengeActivity` restored to the 1.90 files (the 1.56 check + setting gate); `AnimeNet.run` keeps the 429 wait and per-host pacing before the original "open once, repeat the request" hook.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
