@@ -71,7 +71,6 @@ public final class SiteGate {
         final String site;
         final Context app;
         final ReentrantLock lock = new ReentrantLock();
-        final Map<Integer, BlockingQueue<String[]>> pending = new ConcurrentHashMap<>();
         MutableContextWrapper ctx;
         WebView web;
         boolean ready;
@@ -82,6 +81,7 @@ public final class SiteGate {
         volatile String host = "";
         volatile int progress;
         volatile boolean windowShown;
+        volatile boolean reloadOnAttach;
         volatile boolean cancelled;
         volatile long pausedUntil;
 
@@ -90,7 +90,7 @@ public final class SiteGate {
         public int phase() { return phase; }
         public String status() { return status; }
         public String host() { return host; }
-        public int progress() { return progress; }
+        public int progress() { return web != null ? web.getProgress() : progress; }
         public WebView web() { return web; }
     }
 
@@ -257,7 +257,8 @@ public final class SiteGate {
             int len = st.optInt("n");
             boolean human = st.optBoolean("i") || text.contains("verify you are human") || text.contains("verify you are a human") || text.contains("not a robot");
             boolean checking = human || text.contains("just a moment") || text.contains("checking your browser") || text.contains("ddos-guard")
-                || text.contains("attention required") || text.contains("security check") || text.contains("one more step")
+                || text.contains("attention required") || text.contains("security verification") || text.contains("verifying you are human")
+                || text.contains("verifying...") || text.contains("security service to protect") || text.contains("security check") || text.contains("one more step")
                 || text.contains("enable javascript and cookies") || text.contains("checking if the site connection")
                 || (len < 160 && (text.contains("redirecting") || text.contains("please wait")));
             if (checking) {
@@ -279,14 +280,16 @@ public final class SiteGate {
         + "var i=!!document.querySelector('iframe[src*=\"challenges.cloudflare\"],iframe[src*=\"turnstile\"],.cf-turnstile,#challenge-stage,#cf-challenge-running,#challenge-form');"
         + "return JSON.stringify({t:document.title||'',x:b.substring(0,700),n:b.length,r:document.readyState,i:i,o:location.origin});}catch(e){return '';}})()";
 
-    private static JSONObject readState(final Session s) {
+    private static JSONObject readState(final Session s) { return evalJson(s, STATE_JS); }
+
+    private static JSONObject evalJson(final Session s, final String script) {
         final String[] out = new String[1];
         final CountDownLatch l = new CountDownLatch(1);
         MAIN.post(new Runnable() {
             public void run() {
                 try {
                     if (s.web == null) { l.countDown(); return; }
-                    s.web.evaluateJavascript(STATE_JS, new android.webkit.ValueCallback<String>() {
+                    s.web.evaluateJavascript(script, new android.webkit.ValueCallback<String>() {
                         public void onReceiveValue(String v) { out[0] = v; l.countDown(); }
                     });
                 } catch (Exception e) { l.countDown(); }
@@ -319,49 +322,39 @@ public final class SiteGate {
     // ---------------------------------------------------------------- the real request, made by the page
 
     private static String[] pageFetch(Session s, String method, String url, Map<String, String> headers, String form) throws IOException {
-        int id;
-        BlockingQueue<String[]> q = new ArrayBlockingQueue<>(1);
+        final int id;
         synchronized (s) { id = s.nextId++; }
-        s.pending.put(id, q);
+        JSONObject h = new JSONObject();
         try {
-            JSONObject h = new JSONObject();
-            try {
-                if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) {
-                    String k = e.getKey().toLowerCase(Locale.ROOT);
-                    if (k.equals("user-agent") || k.equals("referer") || k.equals("cookie") || k.equals("origin") || k.equals("host")) continue;
-                    h.put(e.getKey(), e.getValue());
-                }
-                if (form != null && !h.has("Content-Type")) h.put("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-            } catch (Exception ignored) { }
-            final String js = "(function(){var o={method:" + JSONObject.quote(method) + ",credentials:'include',headers:" + h.toString() + "};"
-                + (form != null ? "o.body=" + JSONObject.quote(form) + ";" : "")
-                + "fetch(" + JSONObject.quote(url) + ",o).then(function(r){return r.text().then(function(t){FHGate.done(" + id + ",r.status,t);});})"
-                + ".catch(function(e){FHGate.fail(" + id + ",String(e));});})()";
-            final Session fs = s;
-            main(new Runnable() { public void run() { fs.web.evaluateJavascript(js, null); } });
-            String[] r;
-            try { r = q.poll(60, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
-            if (r == null) throw new IOException("The site did not answer in time");
-            if ("err".equals(r[0])) throw new IOException("The page could not reach " + hostOf(url) + " (" + r[1] + ")");
-            return r;
-        } finally { s.pending.remove(id); }
-    }
-
-    private static final class Bridge {
-        private final Session s;
-        Bridge(Session s) { this.s = s; }
-        @JavascriptInterface public void done(int id, int status, String body) {
-            BlockingQueue<String[]> q = s.pending.get(id);
-            if (q != null) q.offer(new String[]{String.valueOf(status), body == null ? "" : body});
+            if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) {
+                String k = e.getKey().toLowerCase(Locale.ROOT);
+                if (k.equals("user-agent") || k.equals("referer") || k.equals("cookie") || k.equals("origin") || k.equals("host")) continue;
+                h.put(e.getKey(), e.getValue());
+            }
+            if (form != null && !h.has("Content-Type")) h.put("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+        } catch (Exception ignored) { }
+        // no script bridge is added to the page (sites look for one); the answer is left in a page variable and read back by polling
+        final String js = "(function(){window.__fh=window.__fh||{};var o={method:" + JSONObject.quote(method) + ",credentials:'include',headers:" + h.toString() + "};"
+            + (form != null ? "o.body=" + JSONObject.quote(form) + ";" : "")
+            + "fetch(" + JSONObject.quote(url) + ",o).then(function(r){return r.text().then(function(t){window.__fh[" + id + "]={s:r.status,t:t};});})"
+            + ".catch(function(e){window.__fh[" + id + "]={e:String(e)};});})()";
+        final String read = "(function(){var r=window.__fh&&window.__fh[" + id + "];if(!r)return '';delete window.__fh[" + id + "];return JSON.stringify(r);})()";
+        final Session fs = s;
+        main(new Runnable() { public void run() { fs.web.evaluateJavascript(js, null); } });
+        long end = System.currentTimeMillis() + 60_000L;
+        while (System.currentTimeMillis() < end) {
+            sleep(250);
+            JSONObject r = evalJson(s, read);
+            if (r == null) continue;
+            if (r.has("e")) throw new IOException("The page could not reach " + hostOf(url) + " (" + r.optString("e") + ")");
+            return new String[]{String.valueOf(r.optInt("s")), r.optString("t")};
         }
-        @JavascriptInterface public void fail(int id, String msg) {
-            BlockingQueue<String[]> q = s.pending.get(id);
-            if (q != null) q.offer(new String[]{"err", msg == null ? "" : msg});
-        }
+        throw new IOException("The site did not answer in time");
     }
 
     // ---------------------------------------------------------------- the page
 
+    /** A plain WebView, set up the way the first (working) check was: default identity, no script bridge, no custom clients. */
     private static void ensureWeb(final Session s) {
         if (s.web != null) return;
         s.ctx = new MutableContextWrapper(s.app);
@@ -369,27 +362,10 @@ public final class SiteGate {
         WebSettings ws = w.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setUserAgentString(cleanUa(s.app));
-        ws.setSupportMultipleWindows(false);
-        ws.setJavaScriptCanOpenWindowsAutomatically(false);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(w, true);
-        w.addJavascriptInterface(new Bridge(s), "FHGate");
-        w.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl();
-                String sc = u.getScheme();
-                if (!"http".equals(sc) && !"https".equals(sc)) return true;
-                return !siteOf(u.toString()).equals(s.site);     // stay on the site; nothing else may take the window over
-            }
-            @Override public void onPageStarted(WebView v, String url, Bitmap f) { s.progress = 5; }
-        });
-        w.setWebChromeClient(new WebChromeClient() {
-            @Override public void onProgressChanged(WebView v, int p) { s.progress = p; }
-            @Override public boolean onCreateWindow(WebView v, boolean d, boolean g, android.os.Message m) { return false; }
-        });
+        w.setWebViewClient(new WebViewClient());
         s.web = w;
     }
 
@@ -398,6 +374,7 @@ public final class SiteGate {
         s.ctx.setBaseContext(a);
         if (s.web.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) s.web.getParent()).removeView(s.web);
         holder.addView(s.web, new android.view.ViewGroup.LayoutParams(-1, -1));
+        if (s.reloadOnAttach) { s.reloadOnAttach = false; s.web.reload(); }   // a check begun out of sight is restarted in view
     }
 
     public static void detach(Session s) {
@@ -416,6 +393,7 @@ public final class SiteGate {
 
     private static void openWindow(Session s) {
         s.windowShown = true;
+        s.reloadOnAttach = true;
         log(s.app, "window opened for " + s.host);
         Intent i = new Intent(s.app, GateActivity.class).putExtra("site", s.site).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try { s.app.startActivity(i); } catch (Exception ignored) { }
