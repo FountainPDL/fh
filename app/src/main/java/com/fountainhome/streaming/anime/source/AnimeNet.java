@@ -53,6 +53,7 @@ public final class AnimeNet {
      * and that way is used first for that site from then on.
      */
     private static String run(String url, Map<String, String> headers, okhttp3.RequestBody form) throws IOException {
+        url = Challenge.rewrite(url);       // a mirror the check window saw redirect goes straight to the real address
         if (form == null && Challenge.preferRelay(app, url)) {
             try { return Challenge.relay(app, url, headers); }
             catch (IOException ignored) { /* the app's own connection is tried below */ }

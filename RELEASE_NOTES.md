@@ -1,4 +1,3 @@
-What's new in 1.98
-## New
-- Dub helper: when the site you chose has no dub for an episode, the other sites are asked for the dub (only the dub; the sub always comes from your chosen site). It works whatever the "Use the next site automatically" setting is, for playing and downloading. The player says where it came from ("Dub taken from AniPM (AnimePahe has none)") and keeps the quality you asked for.
-- The Subbed / Dubbed choice when downloading one episode also counts a dub another site has.
+What's new in 1.99
+## Fixed
+- The site check window no longer opens and closes again and again for AnimePahe. Since 1.97 the window could follow AnimePahe's move from one address to another (.com to .pw), but the pass was then saved for the address you asked for, not the one the page ended on, so the next request was refused and asked again. The pass is now saved for the address the page ended on, and later requests for the other address go straight there.

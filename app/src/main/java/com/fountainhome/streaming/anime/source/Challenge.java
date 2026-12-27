@@ -171,11 +171,29 @@ public final class Challenge {
     }
 
     /** Called by the window when it is done (ok) or closed (not ok; why says what happened, e.g. a blocked redirect). */
-    static void finished(Context c, String url, boolean ok, String ua, String why) {
+    static void finished(Context c, String url, boolean ok, String ua, String why) { finished(c, url, ok, ua, why, null); }
+
+    /** Addresses of one site that sent the check window on to another (mirrors): asked-for host -> host the page ended on. */
+    private static final Map<String, String> HOP = new ConcurrentHashMap<>();
+
+    /** Sends a request for a mirror that the check window found redirecting to the real address straight to that address. */
+    public static String rewrite(String url) {
+        String h = host(url);
+        String to = h == null ? null : HOP.get(h);
+        if (to == null || to.equals(h)) return url;
+        return url.replaceFirst("^(https?://)" + java.util.regex.Pattern.quote(h), "$1" + to);
+    }
+
+    static void finished(Context c, String url, boolean ok, String ua, String why, String landedUrl) {
         String h = host(url);
         if (ok) {
             prefs(c).edit().putBoolean("passed", true).putString("ua", ua).apply();
             if (h != null) PASSED.put(h, System.currentTimeMillis());
+            String lh = landedUrl == null ? null : host(landedUrl);
+            if (h != null && lh != null && !lh.equals(h) && sameSite(url, landedUrl)) {
+                HOP.put(h, lh);                                  // the pass belongs to the address the page ended on
+                PASSED.put(lh, System.currentTimeMillis());
+            }
             try { CookieManager.getInstance().flush(); } catch (Exception ignored) { }
         } else if (h != null && why == null) CANCELLED.put(h, System.currentTimeMillis());
         Check ch;

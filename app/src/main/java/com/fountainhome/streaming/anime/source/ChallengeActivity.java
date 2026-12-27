@@ -41,7 +41,8 @@ public class ChallengeActivity extends Activity {
             web.evaluateJavascript("(document.title||'')+' '+(document.body?document.body.innerText.substring(0,600):'')", value -> {
                 if (ended || value == null || web == null) return;
                 boolean check = Challenge.looksLikeCheck(value);
-                String ck = CookieManager.getInstance().getCookie(url);
+                String here = String.valueOf(web.getUrl());
+                String ck = CookieManager.getInstance().getCookie(here.startsWith("http") && Challenge.sameSite(url, here) ? here : url);
                 boolean pass = ck != null && (ck.contains("cf_clearance") || ck.contains("__ddg"));
                 boolean real = !check && web.getProgress() >= 100 && value.length() > 40 && Challenge.sameSite(url, String.valueOf(web.getUrl()));
                 okPolls = (pass && !check) || real ? okPolls + 1 : 0;
@@ -121,7 +122,7 @@ public class ChallengeActivity extends Activity {
         ui.removeCallbacks(poll);
         // closed with a blocked redirect on the way: say so, instead of looking like a plain cancel
         String why = !ok && foreignHost != null ? "The site sent the browser to " + foreignHost + " (blocked)" : null;
-        Challenge.finished(getApplicationContext(), url, ok, web != null ? web.getSettings().getUserAgentString() : null, why);
+        Challenge.finished(getApplicationContext(), url, ok, web != null ? web.getSettings().getUserAgentString() : null, why, web != null ? web.getUrl() : null);
         finish();
     }
 

@@ -310,6 +310,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6ze: Dub helper across sites (1.98)
 - [x] `AnimeLookup.dubFromOtherSite`: dub wanted, chosen site has none -> other sites asked for the dub only; `languages()` counts a dub on another site.
 
+### Phase 6zf: Check window loop after mirror hops (1.99)
+- [x] `Challenge.finished(..., landedUrl)` records the pass for the host the window ended on and a HOP map (`Challenge.rewrite`, applied in `AnimeNet.run`) sends later requests for the mirror to that host; the window's cookie test reads the cookie of the page it is on.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases
