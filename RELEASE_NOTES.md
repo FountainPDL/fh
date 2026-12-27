@@ -1,6 +1,7 @@
-What's new in 1.95
+What's new in 1.96
 ## Fixed
-- AnimePahe dubs: the old saved episode lists (kept for 3 hours) and the old Subbed/Dubbed count (6 hours) were made before dubs were read, so they hid the dub. They are rebuilt now. The dub is also matched more loosely (it no longer has to have exactly the same title), and when no dub is found the "Skipped" line says which dubbed titles the site had.
-- When there is no dub and the sub plays instead, it now keeps the quality you asked for (it used to take the site's first server, usually 1080p).
-## New
-- Downloading one episode now asks Subbed or Dubbed first, then the quality. A version the episode does not have yet is greyed out.
+- AnimeHeaven: episodes were numbered wrongly (it read the "3 days ago" part of each link as the number, which gave 84 episodes and the wrong episode on play). Times and dates are now ignored; if the numbers still do not run in order the episodes are numbered by position.
+- AnimeHeaven: a separate "(Dub)" title of the show is now found and its episodes are added as the dubbed versions.
+- Saved episode lists and Subbed/Dubbed counts made by earlier versions are not reused.
+## Error log
+- New entry "ANIMEHEAVEN EPISODE LIST" shows how many links were read and the first three (to fix the site if it still misreads). When AnimePahe has no dub, the "Skipped" line in the player says which dubbed titles the site had.

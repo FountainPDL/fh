@@ -190,7 +190,7 @@ public final class AnimeLookup {
         // lives with the app's data, not the cache folder: Android empties cache folders when space is low
         File d = new File(c.getFilesDir(), "anime_eps");
         if (!d.exists()) d.mkdirs();
-        return new File(d, id + "_v2.json");   // v2: episode urls can carry a dubbed twin (older lists did not)
+        return new File(d, id + "_v3.json");   // v3: lists made before dub twins / AnimeHeaven numbering fixes are not reused
     }
 
     private static Series readCache(Context c, int id) {
@@ -484,7 +484,7 @@ public final class AnimeLookup {
 
     /** This show's episodes on one specific site (cached per site for 3 hours). */
     private static Series seriesOn(Context c, Ref ref, AnimeSource src) throws IOException {
-        File f = new File(cacheFile(c, ref.id).getParentFile(), ref.id + "_" + src.id() + "_v2.json");
+        File f = new File(cacheFile(c, ref.id).getParentFile(), ref.id + "_" + src.id() + "_v3.json");
         Series stale = null;
         if (f.isFile()) {
             try (Reader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
@@ -593,7 +593,7 @@ public final class AnimeLookup {
 
     /** Cached result of an earlier count (6 hours), or null. {sub, dub, total}. */
     public static int[] cachedCount(Context c, int id) {
-        String v = c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).getString("k2_" + id, null);
+        String v = c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).getString("k3_" + id, null);
         if (v == null) return null;
         try {
             String[] a = v.split(",");
@@ -630,6 +630,6 @@ public final class AnimeLookup {
         try { pool.awaitTermination(10, java.util.concurrent.TimeUnit.MINUTES); } catch (InterruptedException ignored) { }
         if (stop.get()) return;
         c.getSharedPreferences("fh_subdub", Context.MODE_PRIVATE).edit()
-            .putString("k2_" + id, sub.get() + "," + dub.get() + "," + total + "," + System.currentTimeMillis()).apply();
+            .putString("k3_" + id, sub.get() + "," + dub.get() + "," + total + "," + System.currentTimeMillis()).apply();
     }
 }

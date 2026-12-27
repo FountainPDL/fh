@@ -301,6 +301,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - [x] `AnimeLookup.stream` fallback to the other language keeps the asked quality (byQuality + resolveWanted) instead of options.get(0).
 - [x] Single download: language dialog (`AnimeLookup.languages`), unavailable one greyed; chosen language stored per download (`AppPreferences.setDlLang/effectiveLang`, used by DownloadService).
 
+### Phase 6zc: AnimeHeaven numbering and dub twin (1.96)
+- [x] AnimeHeaven episode number = first number after removing "N days ago"/dates/times; unsteady numbers -> numbered by position (newest first); dub twin title read as dub links; ANIMEHEAVEN EPISODE LIST entry in the Error log. Series/count caches bumped again (_v3, k3_).
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

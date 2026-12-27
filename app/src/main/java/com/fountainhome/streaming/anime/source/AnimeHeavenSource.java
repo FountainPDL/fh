@@ -76,44 +76,122 @@ public class AnimeHeavenSource extends AnimeSource {
 
     // ------------------------------------------------------------------ episodes
 
-    @Override public List<Ep> episodes(Entry series) throws IOException {
-        String html = AnimeNet.get(series.url, page(BASE + "/"));
+    private static final Pattern AGO = Pattern.compile("(\\d+\\s*(sec|min|hour|hr|day|week|month|year)\\w*(\\s*ago)?)|(\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4})|(\\d{1,2}:\\d{2})", Pattern.CASE_INSENSITIVE);
+
+    private static final class Link { String key, text; boolean dub; float num = -1; }
+
+    /** The episode links of one anime page, newest first as the page lists them. */
+    private static List<Link> readLinks(String url, boolean forceDub, List<String> shape) throws IOException {
+        String html = AnimeNet.get(url, page(BASE + "/"));
         Document doc = Jsoup.parse(html, BASE + "/");
-        // number -> [key:dub, key:dub...]
-        Map<Float, List<String>> byNumber = new LinkedHashMap<>();
-        List<Element> links = doc.select(".linetitle2 > a, .linetitle2 a[id]");
-        int index = 0;
-        for (Element a : links) {
+        List<Link> out = new ArrayList<>();
+        for (Element a : doc.select(".linetitle2 > a, .linetitle2 a[id]")) {
             String key = a.id().trim();
             if (key.isEmpty()) continue;
-            index++;
-            String text = a.text();
-            float num = -1;
-            Matcher m = NUM.matcher(text);
-            String last = null;
-            while (m.find()) last = m.group(1);
-            if (last != null) try { num = Float.parseFloat(last); } catch (NumberFormatException ignored) { }
-            if (num < 0) num = -index;                         // numbered by position below
-            String low = (text + " " + a.parent().text() + " " + a.className()).toLowerCase(Locale.ROOT);
-            boolean dub = low.contains("dub");
-            List<String> l = byNumber.get(num);
-            if (l == null) { l = new ArrayList<>(); byNumber.put(num, l); }
-            l.add(key + ":" + (dub ? "1" : "0"));
+            Link l = new Link();
+            l.key = key;
+            l.text = a.text().trim();
+            String low = (l.text + " " + a.parent().text() + " " + a.className()).toLowerCase(Locale.ROOT);
+            l.dub = forceDub || low.contains("dub");
+            // the number is the first one left once "3 days ago", dates and times are taken out of the text
+            String clean = AGO.matcher(l.text).replaceAll(" ");
+            Matcher m = NUM.matcher(clean);
+            if (m.find()) { try { l.num = Float.parseFloat(m.group(1)); } catch (NumberFormatException ignored) { } }
+            out.add(l);
+            if (shape != null && shape.size() < 3) shape.add(a.outerHtml().replaceAll("\\s+", " "));
         }
-        if (byNumber.isEmpty()) throw new IOException("AnimeHeaven showed no episodes for this title");
-        // the page lists the newest first; links without a readable number are numbered from the oldest
-        List<Float> nums = new ArrayList<>(byNumber.keySet());
+        return out;
+    }
+
+    /** True when the numbers read from the links go steadily one way (the page lists newest first, so downwards). */
+    private static boolean steady(List<Link> links) {
+        float prev = Float.NaN; int dir = 0;
+        for (Link l : links) {
+            if (l.num < 0) return false;
+            if (!Float.isNaN(prev) && l.num != prev) {
+                int d = l.num > prev ? 1 : -1;
+                if (dir == 0) dir = d; else if (d != dir) return false;
+            }
+            prev = l.num;
+        }
+        return true;
+    }
+
+    /** The dubbed copy of a title, if the site lists it as its own title: its address, or null. */
+    private String dubTwin(Entry series) {
+        try {
+            if (series.title != null && series.title.toLowerCase(Locale.ROOT).contains("dub")) return null;
+            String want = words(series.title);
+            String bestUrl = null; double best = 0;
+            for (String q : new String[]{series.title + " dub", series.title}) {
+                for (Entry e : search(q)) {
+                    if (e.title == null || !e.title.toLowerCase(Locale.ROOT).contains("dub") || e.url.equals(series.url)) continue;
+                    double sc = overlap(words(e.title), want);
+                    if (sc > best) { best = sc; bestUrl = e.url; }
+                }
+                if (best >= 0.99) break;
+            }
+            return best >= 0.6 ? bestUrl : null;
+        } catch (IOException e) { return null; }
+    }
+
+    private static String words(String t) { return t == null ? "" : t.toLowerCase(Locale.ROOT).replaceAll("\\(dub\\)|\\bdub(bed)?\\b", " ").replaceAll("[^a-z0-9]+", " ").trim(); }
+    private static double overlap(String a, String b) {
+        java.util.Set<String> x = new java.util.HashSet<>(java.util.Arrays.asList(a.split(" "))), y = new java.util.HashSet<>(java.util.Arrays.asList(b.split(" ")));
+        java.util.Set<String> both = new java.util.HashSet<>(x); both.retainAll(y);
+        java.util.Set<String> all = new java.util.HashSet<>(x); all.addAll(y);
+        return all.isEmpty() ? 0 : (double) both.size() / all.size();
+    }
+
+    /** Gives each link its episode number: as read when they run steadily, otherwise by position (the oldest is episode 1). */
+    private static void number(List<Link> links, String note[]) {
+        if (links.isEmpty()) return;
+        if (steady(links)) return;
+        int n = links.size();
+        for (int i = 0; i < n; i++) links.get(i).num = n - i;      // listed newest first
+        note[0] = "numbers could not be read from the links; numbered by position";
+    }
+
+    @Override public List<Ep> episodes(Entry series) throws IOException {
+        List<String> shape = new ArrayList<>();
+        List<Link> sub = readLinks(series.url, false, shape);
+        if (sub.isEmpty()) throw new IOException("AnimeHeaven showed no episodes for this title");
+        String[] note = new String[1];
+        // links the site marks as dub inside one page stay in the same list; a separate "(Dub)" title is read as its own list
+        boolean own = false;
+        for (Link l : sub) if (l.dub) own = true;
+        List<Link> main = new ArrayList<>(), mixedDub = new ArrayList<>();
+        for (Link l : sub) (l.dub ? mixedDub : main).add(l);
+        if (main.isEmpty()) { main = sub; mixedDub.clear(); }
+        number(main, note);
+        if (!mixedDub.isEmpty()) number(mixedDub, new String[1]);
+        List<Link> dubs = new ArrayList<>(mixedDub);
+        String twin = own ? null : dubTwin(series);
+        if (twin != null) {
+            try {
+                List<Link> d = readLinks(twin, true, null);
+                number(d, new String[1]);
+                dubs.addAll(d);
+            } catch (IOException ignored) { /* sub only */ }
+        }
+        // number -> [key:dub, ...]
+        Map<Float, List<String>> byNumber = new java.util.TreeMap<>();
+        for (Link l : main) { List<String> v = byNumber.get(l.num); if (v == null) { v = new ArrayList<>(); byNumber.put(l.num, v); } v.add(l.key + ":0"); }
+        for (Link l : dubs) { List<String> v = byNumber.get(l.num); if (v != null) v.add(l.key + ":1"); }
         List<Ep> out = new ArrayList<>();
-        int unnamed = 0, total = nums.size();
-        for (Float n : nums) {
-            float number = n;
-            if (n < 0) { unnamed++; number = total - (nums.indexOf(n)); }
+        for (Map.Entry<Float, List<String>> e : byNumber.entrySet()) {
             StringBuilder v = new StringBuilder();
-            for (String s : byNumber.get(n)) { if (v.length() > 0) v.append(','); v.append(s); }
+            for (String x : e.getValue()) { if (v.length() > 0) v.append(','); v.append(x); }
+            float number = e.getKey();
             String label = number == (int) number ? String.valueOf((int) number) : String.valueOf(number);
             out.add(new Ep("Episode " + label, series.url + "#v=" + v, number));
         }
-        java.util.Collections.sort(out, (a, b) -> Float.compare(a.number, b.number));
+        android.content.Context c = AnimeNet.context();
+        if (c != null) try {
+            com.fountainhome.streaming.CrashLogger.append(c, "=== ANIMEHEAVEN EPISODE LIST ===\n" + series.title + " (" + series.url + "): " + main.size() + " links, "
+                + dubs.size() + " dub links" + (twin != null ? " (dub title " + twin + ")" : "") + ", " + out.size() + " episodes"
+                + (note[0] != null ? "; " + note[0] : "") + "\nFirst links:\n" + android.text.TextUtils.join("\n", shape));
+        } catch (Throwable ignored) { }
         return out;
     }
 
