@@ -437,7 +437,19 @@ public final class AnimeLookup {
                 if (ep == null) continue;
                 boolean sub = false, dub = false;
                 for (AnimeSource.Option o : src.options(ep)) { if (o.dub) dub = true; else sub = true; }
-                if (sub || dub) return new boolean[]{sub, dub};
+                if (sub || dub) {
+                    if (!dub) {      // the dub helper: another site may have it
+                        for (AnimeSource other : otherSites(ordered(c))) {
+                            try {
+                                AnimeSource.Ep oe = pick(seriesOn(c, ref, other), episode);
+                                if (oe == null) continue;
+                                for (AnimeSource.Option o : other.options(oe)) if (o.dub) { dub = true; break; }
+                                if (dub) break;
+                            } catch (IOException ignored) { }
+                        }
+                    }
+                    return new boolean[]{sub, dub};
+                }
             } catch (IOException ignored) { }
         }
         return null;
@@ -566,6 +578,10 @@ public final class AnimeLookup {
             } catch (IOException e) { last = e; skipped.add(src.name() + ": " + shortWhy(e)); }
         }
         if (tooBig != null) return tooBig;
+        if (dub && !(ref.pinSource != null && ref.pinUrl != null)) {
+            Result h = dubFromOtherSite(c, ref, episode, quality, label, order, skipped);
+            if (h != null) return h;
+        }
         if (fbSrc != null) {
             try {
                 // the other language, in the quality that was asked for (not just the site's first server)
@@ -585,6 +601,37 @@ public final class AnimeLookup {
             } catch (IOException e) { last = e; }
         }
         throw last != null ? last : new IOException("No playable stream found");
+    }
+
+    /** Sites other than the ones already tried, in the usual order (the "use the next site" setting does not apply to this). */
+    private static List<AnimeSource> otherSites(List<AnimeSource> tried) {
+        List<AnimeSource> out = new ArrayList<>();
+        for (AnimeSource s : ALL) if (!s.adult() && !tried.contains(s) && !"animestream".equals(s.id())) out.add(s);
+        return out;
+    }
+
+    /**
+     * Dub helper: the chosen site has no dub for this episode, so the other sites are asked for the dub (and only for the dub:
+     * the sub is never taken from another site). The result says where the dub came from.
+     */
+    private static Result dubFromOtherSite(Context c, Ref ref, int episode, String quality, String label, List<AnimeSource> tried, List<String> skipped) {
+        for (AnimeSource src : otherSites(tried)) {
+            try {
+                AnimeSource.Ep ep = pick(seriesOn(c, ref, src), episode);
+                if (ep == null) { skipped.add(src.name() + ": no episode " + episode); continue; }
+                List<AnimeSource.Option> wanted = new ArrayList<>();
+                for (AnimeSource.Option o : src.options(ep)) if (o.dub) wanted.add(o);
+                wanted = byQuality(wanted, quality, label);
+                if (wanted.isEmpty()) { skipped.add(src.name() + ": no dub"); continue; }
+                Result got = resolveWanted(src, wanted, quality, true, skipped);
+                if (got != null) {
+                    got.note = "Dub taken from " + src.name() + (tried.isEmpty() ? "" : " (" + tried.get(0).name() + " has none)");
+                    return got;
+                }
+                skipped.add(src.name() + ": " + shortWhy(lastResolveError != null ? lastResolveError : new IOException("no server worked")));
+            } catch (IOException e) { skipped.add(src.name() + ": " + shortWhy(e)); }
+        }
+        return null;
     }
 
     // ---- how many episodes exist subbed / dubbed on the site in use
