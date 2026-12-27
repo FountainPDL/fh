@@ -8,6 +8,7 @@ public class FountainApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         SafeDns.init(this);
+        com.fountainhome.streaming.anime.gate.SiteGate.reset(this);
         new Thread(() -> { com.fountainhome.streaming.anime.source.AniPmProxy.clearCache(); com.fountainhome.streaming.stream.StreamGateway.clearCache(); }, "fh-stream-cache").start();
         ThemeManager.applyNightMode(this);
         com.fountainhome.streaming.api.TMDBClient.init(this);

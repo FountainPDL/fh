@@ -96,6 +96,12 @@ public final class SiteGate {
 
     // ---------------------------------------------------------------- public helpers
 
+    /** A new start of the app begins with no check passed and no site cookies: nothing survives the app being closed. */
+    public static void reset(Context c) {
+        try { prefs(c).edit().clear().apply(); } catch (Throwable ignored) { }
+        try { CookieManager cm = CookieManager.getInstance(); cm.removeAllCookies(null); cm.flush(); } catch (Throwable ignored) { }
+    }
+
     public static boolean enabled(Context c) { return com.fountainhome.streaming.service.AppPreferences.getSiteCheck(c); }
 
     public static String siteOf(String url) {
@@ -169,7 +175,7 @@ public final class SiteGate {
         if (cleanUa == null) {
             String ua;
             try { ua = WebSettings.getDefaultUserAgent(c); } catch (Exception e) { ua = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"; }
-            cleanUa = ua.replace("; wv", "").replace("Version/4.0 ", "");
+            cleanUa = ua;   // the browser's own identity, untouched: a changed one no longer matches its other headers and the site keeps re-checking
         }
         return cleanUa;
     }

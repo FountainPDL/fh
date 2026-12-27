@@ -1,3 +1,4 @@
-What's new in 2.06
+What's new in 2.07
 ## Fixed
-- Site check: the log showed it waiting 4 minutes with the window never opening (the hidden page was never drawn, so it never finished). The window now opens after 8 seconds whatever state the page is in, so the page is drawn and the check can finish.
+- Check cookies and "passed" marks are wiped every time the app starts, so closing it from recent apps starts clean.
+- Check loop (tap the box, it reloads, the box comes back): the check browser no longer changes its identity string. A changed one does not match the browser's other headers, which makes the site distrust the pass and ask again.
