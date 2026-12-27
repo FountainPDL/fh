@@ -333,6 +333,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6zl: Continue watching + gate window on refusal (2.05)
 - [x] Home "Continue watching" uses the built-in player; gate opens its window on a refusal and loads the refused address.
 
+### Phase 6zm: Gate window always opens after 8 s (2.06)
+- [x] Hidden page that never finished ("The check took too long", no window) now gets the window after 8 s.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

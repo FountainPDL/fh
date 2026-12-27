@@ -243,6 +243,8 @@ public final class SiteGate {
             long now = System.currentTimeMillis();
             if (now - start > TOTAL_MS) throw new IOException("The check took too long");
             sleep(600);
+            // a page nobody can see may never finish (no window, nothing drawn): after a few seconds the window opens whatever the state is
+            if (!s.windowShown && System.currentTimeMillis() - start > SILENT_MS) openWindow(s);
             JSONObject st = readState(s);
             if (st == null) continue;
             String text = (st.optString("t") + " " + st.optString("x")).toLowerCase(Locale.ROOT);
