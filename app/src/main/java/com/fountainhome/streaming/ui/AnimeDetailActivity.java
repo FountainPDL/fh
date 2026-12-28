@@ -472,11 +472,12 @@ public class AnimeDetailActivity extends BaseActivity {
         final AnimeLookup.Ref r = ref;
         new Thread(() -> {
             final boolean[] lang = AnimeLookup.languages(app, r, ep);
+            final java.util.List<String> dubSites = lang != null && !lang[1] ? AnimeLookup.dubElsewhere(app, r, ep) : new java.util.ArrayList<String>();
             runOnUiThread(() -> {
                 if (isDestroyed() || !wait.isShowing()) return;
                 wait.dismiss();
                 final boolean hasSub = lang == null || lang[0], hasDub = lang == null || lang[1];
-                final String[] names = {"Subbed" + (hasSub ? "" : " \u2014 not available"), "Dubbed" + (hasDub ? "" : " \u2014 not available yet")};
+                final String[] names = {"Subbed" + (hasSub ? "" : " \u2014 not available"), "Dubbed" + (hasDub ? "" : dubSites.isEmpty() ? " \u2014 not available yet" : " \u2014 not on this source; on " + android.text.TextUtils.join(", ", dubSites))};
                 android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, names) {
                     @Override public boolean isEnabled(int pos) { return pos == 0 ? hasSub : hasDub; }
                     @Override public android.view.View getView(int pos, android.view.View v, android.view.ViewGroup parent) {

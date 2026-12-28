@@ -79,10 +79,7 @@ public final class PickBar {
                 final List<Runnable> run = new ArrayList<>();
                 if (!notDone.isEmpty()) {
                     names.add("Download" + (notDone.size() < picked.size() ? " (" + notDone.size() + " not yet downloaded)" : ""));
-                    run.add(() -> QualityPicker.choose(a, q -> {
-                        DownloadManager2.enqueueMany(a, item, season, notDone, q);
-                        adapter.clearPicked();
-                    }));
+                    run.add(() -> askLanguage(a, adapter, item, season, notDone));
                 }
                 if (!hasDownload.isEmpty()) {
                     names.add("Delete download" + (hasDownload.size() > 1 ? "s (" + hasDownload.size() + ")" : ""));
@@ -119,5 +116,44 @@ public final class PickBar {
         v.setPadding((int) (14 * dp), 0, (int) (14 * dp), 0);
         v.setLayoutParams(new LinearLayout.LayoutParams(-2, (int) (52 * dp)));
         return v;
+    }
+
+    /** Subbed or Dubbed for the whole selection: a language with none of the picked episodes is greyed out; episodes lacking it are left out. */
+    private static void askLanguage(final android.app.Activity a, final EpisodeAdapter adapter, final ContentItem item, final int season, final List<Integer> eps) {
+        final android.app.AlertDialog wait = new android.app.AlertDialog.Builder(a).setMessage("Checking which languages " + eps.size() + " episodes have\u2026").setCancelable(true).create();
+        wait.show();
+        final android.content.Context app = a.getApplicationContext();
+        final com.fountainhome.streaming.anime.source.AnimeLookup.Ref r = com.fountainhome.streaming.anime.source.AnimeLookup.recall(app, item.id, item.displayTitle());
+        new Thread(() -> {
+            final List<Integer> subs = new ArrayList<>(), dubs = new ArrayList<>();
+            boolean asked = false;
+            for (int e : eps) {
+                boolean[] l = null;
+                try { l = com.fountainhome.streaming.anime.source.AnimeLookup.languages(app, r, e); } catch (Throwable ignored) { }
+                if (l == null) { subs.add(e); dubs.add(e); continue; }      // could not ask: leave both open
+                if (l[0]) subs.add(e);
+                if (l[1]) dubs.add(e);
+            }
+            a.runOnUiThread(() -> {
+                if (a.isDestroyed() || !wait.isShowing()) return;
+                wait.dismiss();
+                final String[] names = {"Subbed \u2014 " + subs.size() + " of " + eps.size() + " available", "Dubbed \u2014 " + dubs.size() + " of " + eps.size() + " available"};
+                android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(a, android.R.layout.simple_list_item_1, names) {
+                    @Override public boolean isEnabled(int pos) { return pos == 0 ? !subs.isEmpty() : !dubs.isEmpty(); }
+                    @Override public android.view.View getView(int pos, android.view.View v, android.view.ViewGroup parent) {
+                        android.view.View row = super.getView(pos, v, parent);
+                        row.setAlpha(isEnabled(pos) ? 1f : 0.35f);
+                        return row;
+                    }
+                };
+                new androidx.appcompat.app.AlertDialog.Builder(a).setTitle(eps.size() + " episodes \u2014 which version?")
+                    .setAdapter(ad, (d, which) -> {
+                        final List<Integer> use = which == 0 ? subs : dubs;
+                        if (use.isEmpty()) return;
+                        final String lang = which == 0 ? "sub" : "dub";
+                        QualityPicker.choose(a, q -> { DownloadManager2.enqueueMany(a, item, season, use, q, lang); adapter.clearPicked(); });
+                    }).setNegativeButton("Cancel", null).show();
+            });
+        }, "fh-pick-lang").start();
     }
 }

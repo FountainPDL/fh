@@ -345,14 +345,20 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6zp: Gate per address, 90 s check limit (2.09)
 - [x] Sessions, cookies and passed marks keyed by address; stuck check fails after 90 s so other mirrors are tried; cancel pause stays site-wide.
 
+### Phase 6zq: Gate window stays for slow passes, dub choice, multi-select language, tick delete, About buttons (2.10)
+- [x] Window up to 4 min, "Other address" button, gentler polling.
+- [x] Dub only from the source in hand for downloads; greyed Dubbed names the sources that have it.
+- [x] Language choice for multi-select downloads; tap the downloaded tick to delete.
+- [x] About buttons consistent.
+
 ### Queued by the user on 2026-12-28 (not started, waiting for "go")
-- 🔜 Site check: window must close by itself once the check really passed (it stayed open showing "Check did not finish" although the pass happened later); its buttons were unresponsive while the check page ran; the check on animepahe.pw loops for a long time before it passes.
-- 🔜 Dub helper: never switch to another site's dub on its own for downloads; keep Dubbed greyed when the current source has none and list the sources that do have it.
-- 🔜 Language choice (Subbed/Dubbed) for multi-select downloads.
-- 🔜 Tap the "downloaded" tick on an episode to be asked whether to delete that download.
+- ✅ Site check: window must close by itself once the check really passed (it stayed open showing "Check did not finish" although the pass happened later); its buttons were unresponsive while the check page ran; the check on animepahe.pw loops for a long time before it passes.
+- ✅ Dub helper: never switch to another site's dub on its own for downloads; keep Dubbed greyed when the current source has none and list the sources that do have it.
+- ✅ Language choice (Subbed/Dubbed) for multi-select downloads.
+- ✅ Tap the "downloaded" tick on an episode to be asked whether to delete that download.
 - 🔜 App UI lift inspired by Netflix (keep the current look, add what is missing).
 - 🔜 Dynamic theme option that takes its colours from the phone wallpaper.
-- 🔜 About page: make all buttons consistent.
+- ✅ About page: make all buttons consistent.
 - 🔜 Settings audit: what works, what does not, what is missing.
 
 ### Phase 6: Real-device test pass (next, before any new feature)

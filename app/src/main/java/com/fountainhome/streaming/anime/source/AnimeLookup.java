@@ -438,21 +438,26 @@ public final class AnimeLookup {
                 boolean sub = false, dub = false;
                 for (AnimeSource.Option o : src.options(ep)) { if (o.dub) dub = true; else sub = true; }
                 if (sub || dub) {
-                    if (!dub) {      // the dub helper: another site may have it
-                        for (AnimeSource other : otherSites(ordered(c))) {
-                            try {
-                                AnimeSource.Ep oe = pick(seriesOn(c, ref, other), episode);
-                                if (oe == null) continue;
-                                for (AnimeSource.Option o : other.options(oe)) if (o.dub) { dub = true; break; }
-                                if (dub) break;
-                            } catch (IOException ignored) { }
-                        }
-                    }
                     return new boolean[]{sub, dub};
                 }
             } catch (IOException ignored) { }
         }
         return null;
+    }
+
+    /** Other sites that have a dub of this episode (the current source does not). Blocking; names only. */
+    public static List<String> dubElsewhere(Context c, Ref ref, int episode) {
+        List<String> out = new ArrayList<>();
+        try {
+            for (AnimeSource other : otherSites(ordered(c))) {
+                try {
+                    AnimeSource.Ep oe = pick(seriesOn(c, ref, other), episode);
+                    if (oe == null) continue;
+                    for (AnimeSource.Option o : other.options(oe)) if (o.dub) { out.add(other.name()); break; }
+                } catch (IOException ignored) { }
+            }
+        } catch (Throwable ignored) { }
+        return out;
     }
 
     /** The quality labels of the first site that has this episode in the wanted language, as {site, label, label...}. Empty when none. */
@@ -538,7 +543,10 @@ public final class AnimeLookup {
     public static Result stream(Context c, Ref ref, int episode, boolean dub) throws IOException { return stream(c, ref, episode, dub, "best", null); }
 
     /** Same, preferring a quality ("best", "720p", ...) or one exact server label. */
-    public static Result stream(Context c, Ref ref, int episode, boolean dub, String quality, String label) throws IOException {
+    public static Result stream(Context c, Ref ref, int episode, boolean dub, String quality, String label) throws IOException { return stream(c, ref, episode, dub, quality, label, true); }
+
+    /** allowOtherSiteDub false (downloads): a dub is only taken from the site the episode was found on, never silently from another one. */
+    public static Result stream(Context c, Ref ref, int episode, boolean dub, String quality, String label, boolean allowOtherSiteDub) throws IOException {
         List<String> skipped = new ArrayList<>();
         IOException last = null;
         AnimeSource fbSrc = null; List<AnimeSource.Option> fbOpts = null;
@@ -578,7 +586,7 @@ public final class AnimeLookup {
             } catch (IOException e) { last = e; skipped.add(src.name() + ": " + shortWhy(e)); }
         }
         if (tooBig != null) return tooBig;
-        if (dub && !(ref.pinSource != null && ref.pinUrl != null)) {
+        if (allowOtherSiteDub && dub && !(ref.pinSource != null && ref.pinUrl != null)) {
             Result h = dubFromOtherSite(c, ref, episode, quality, label, order, skipped);
             if (h != null) return h;
         }

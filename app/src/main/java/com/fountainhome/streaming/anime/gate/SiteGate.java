@@ -59,7 +59,7 @@ public final class SiteGate {
     private static final long CANCEL_PAUSE = 60_000L;
     private static final long FAIL_PAUSE = 30_000L;
     private static final long SILENT_MS = 8_000L;
-    private static final long CHECK_MS = 90_000L;
+    private static final long CHECK_MS = 4L * 60_000L;   // the window stays open for a slow pass; "Other address" / Cancel leave sooner
     private static final long TOTAL_MS = 4L * 60_000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<String, Session> SESSIONS = new HashMap<>();
@@ -83,6 +83,7 @@ public final class SiteGate {
         volatile int progress;
         volatile boolean windowShown;
         volatile boolean reloadOnAttach;
+        volatile boolean skipped;
         volatile boolean cancelled;
         volatile long pausedUntil;
 
@@ -234,7 +235,7 @@ public final class SiteGate {
             if (s.windowShown && s.phase != VERIFIED) {
                 status(s, FAILED, e.getMessage() == null ? "The check did not finish" : e.getMessage());
             }
-            if (!"Cancelled".equals(e.getMessage())) s.pausedUntil = System.currentTimeMillis() + FAIL_PAUSE;
+            if (!"Cancelled".equals(e.getMessage()) && !"Skipped".equals(e.getMessage())) s.pausedUntil = System.currentTimeMillis() + FAIL_PAUSE;
             throw e;
         } finally {
             if (ok && s.windowShown) { status(s, VERIFIED, "Verified"); try { CookieManager.getInstance().flush(); } catch (Exception ignored) { } }
@@ -259,9 +260,10 @@ public final class SiteGate {
         int good = 0;
         while (true) {
             if (s.cancelled) { s.cancelled = false; s.pausedUntil = System.currentTimeMillis() + CANCEL_PAUSE; synchronized (CANCELLED) { CANCELLED.put(siteOf(url), System.currentTimeMillis() + CANCEL_PAUSE); } throw new IOException("Cancelled"); }
+            if (s.skipped) { s.skipped = false; s.pausedUntil = System.currentTimeMillis() + 5 * 60_000L; throw new IOException("Skipped"); }
             long now = System.currentTimeMillis();
             if (now - start > CHECK_MS) throw new IOException("The check did not finish on " + s.host);
-            sleep(600);
+            sleep(s.windowShown ? 1500 : 600);   // a busy check page is polled gently so the window stays responsive
             // a page nobody can see may never finish (no window, nothing drawn): after a few seconds the window opens whatever the state is
             if (!s.windowShown && System.currentTimeMillis() - start > SILENT_MS) openWindow(s);
             JSONObject st = readState(s);
@@ -397,6 +399,9 @@ public final class SiteGate {
     }
 
     public static void reload(final Session s) { MAIN.post(new Runnable() { public void run() { if (s.web != null) s.web.reload(); } }); }
+
+    /** "Other address": give up on this address only, so the next mirror is tried. */
+    public static void skip(Session s) { s.skipped = true; }
 
     public static void cancel(Session s) { s.cancelled = true; s.pausedUntil = System.currentTimeMillis() + CANCEL_PAUSE; }
 

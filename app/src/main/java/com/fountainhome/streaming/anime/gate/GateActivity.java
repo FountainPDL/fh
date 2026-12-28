@@ -27,7 +27,7 @@ public class GateActivity extends Activity {
     private TextView[] steps = new TextView[3];
     private ProgressBar bar;
     private FrameLayout holder;
-    private boolean closing;
+    private boolean closing, skipping;
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -112,14 +112,19 @@ public class GateActivity extends Activity {
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         TextView reload = button("Reload", IDLE);
+        TextView other = button("Other address", IDLE);
         cancel = button("Cancel", 0xFF3A2226);
         reload.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { SiteGate.reload(s); } });
+        other.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { skipping = true; SiteGate.skip(s); finish(); } });
         cancel.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { leave(); } });
         LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, -2, 1f);
         LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, -2, 1f);
-        l2.setMargins(dp(10), 0, 0, 0);
+        l2.setMargins(dp(8), 0, 0, 0);
+        LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(0, -2, 1f);
+        l3.setMargins(dp(8), 0, 0, 0);
         btns.addView(reload, l1);
-        btns.addView(cancel, l2);
+        btns.addView(other, l2);
+        btns.addView(cancel, l3);
         root.addView(btns);
 
         setContentView(root);
@@ -171,7 +176,7 @@ public class GateActivity extends Activity {
         if (s != null) {
             SiteGate.detach(s);
             int p = s.phase();
-            if (isFinishing() && !closing && p != SiteGate.VERIFIED && p != SiteGate.FAILED && p != SiteGate.CLOSED) SiteGate.cancel(s);
+            if (isFinishing() && !closing && !skipping && p != SiteGate.VERIFIED && p != SiteGate.FAILED && p != SiteGate.CLOSED) SiteGate.cancel(s);
         }
         super.onDestroy();
     }

@@ -192,8 +192,11 @@ public class EpisodeAdapter extends RecyclerView.Adapter<EpisodeAdapter.VH> {
             if (dl == null) return;
             if (picking) { togglePick(num); return; }
             if (downloadedSet.contains(num)) {
-                DownloadItem got = DownloadManager2.completed(ctx, tmdbId, type, season, num);
-                if (got != null) com.fountainhome.streaming.download.ExternalPlayers.play(ctx, got);
+                final DownloadItem got = DownloadManager2.completed(ctx, tmdbId, type, season, num);
+                if (got == null) return;
+                new androidx.appcompat.app.AlertDialog.Builder(ctx).setMessage(movie ? "Delete this downloaded movie?" : "Delete the downloaded episode " + num + "?")
+                    .setPositiveButton("Delete", (x, y) -> { final android.content.Context app = ctx.getApplicationContext(); new Thread(() -> { DownloadManager2.delete(app, got); }, "fh-dl-del").start(); })
+                    .setNegativeButton("Keep", null).show();
                 return;
             }
             DownloadItem busy = states.get(movie ? 0 : num);

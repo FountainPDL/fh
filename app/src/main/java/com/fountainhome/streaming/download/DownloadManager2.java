@@ -108,6 +108,13 @@ public class DownloadManager2 {
         return n;
     }
 
+    public static int enqueueMany(Context ctx, ContentItem item, int season, java.util.List<Integer> episodes, String quality, String lang) {
+        int n = 0;
+        for (int ep : episodes) if (enqueueOne(ctx, item, season, ep, quality, lang, true)) n++;
+        Toast.makeText(ctx.getApplicationContext(), n > 0 ? n + ("dub".equals(lang) ? " dubbed" : " subbed") + " episodes queued \u2014 see More \u203a Downloads" : "Nothing new to download", Toast.LENGTH_LONG).show();
+        return n;
+    }
+
     private static boolean enqueueOne(Context ctx, ContentItem item, int season, int episode, String quality, String lang, boolean quiet) {
         Context app = ctx.getApplicationContext();
         DownloadDao dao = AppDatabase.get(app).downloadDao();
