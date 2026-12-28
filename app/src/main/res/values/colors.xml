@@ -201,4 +201,9 @@
     <color name="accent_h27_on">#FFFFFFFF</color>
     <color name="accent_h28_on">#FFFFFFFF</color>
     <color name="accent_h29_on">#FFFFFFFF</color>
+    <!-- wallpaper theme (Android 12+ overrides these) -->
+    <color name="dyn_bg">#FF0F0F14</color>
+    <color name="dyn_bg_clear">#000F0F14</color>
+    <color name="dyn_surface">#FF181820</color>
+    <color name="dyn_alt">#FF22222C</color>
 </resources>

@@ -55,6 +55,9 @@ public class HomeRowAdapter extends RecyclerView.Adapter<HomeRowAdapter.VH> {
             h.progress.setVisibility(pct > 0 ? View.VISIBLE : View.INVISIBLE);
         }
         h.itemView.setOnClickListener(v -> click.onClick(c));
+        com.fountainhome.streaming.ui.view.Press.round(h.img, 8);
+        com.fountainhome.streaming.ui.view.Press.attach(h.itemView);
+        com.fountainhome.streaming.ui.view.Press.appear(h.itemView, pos);
     }
 
     @Override public int getItemCount() { return items.size(); }

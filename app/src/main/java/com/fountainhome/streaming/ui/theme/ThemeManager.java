@@ -123,9 +123,12 @@ public final class ThemeManager {
 
     /** Call at the very start of every activity's onCreate, before super.onCreate. */
     public static void apply(Activity a) {
-        a.getTheme().applyStyle(overlayFor(AppPreferences.getThemeAccent(a)), true);
+        final boolean wall = dynamicAvailable() && AppPreferences.getDynamicTheme(a);
+        a.getTheme().applyStyle(overlayFor(wall ? "dynamic" : AppPreferences.getThemeAccent(a)), true);
         String bg = AppPreferences.getThemeBg(a);
-        if (isNight(a)) {
+        if (wall) {
+            a.getTheme().applyStyle(R.style.ThemeOverlay_Bg_Wallpaper, true);
+        } else if (isNight(a)) {
             int i = indexIn(BG_DARK, bg);
             if (i >= 0) a.getTheme().applyStyle(BG_DARK_OVERLAY[i], true);
         } else {
@@ -135,6 +138,9 @@ public final class ThemeManager {
         if (MODE_AMOLED.equals(AppPreferences.getThemeMode(a)) && isNight(a))
             a.getTheme().applyStyle(R.style.ThemeOverlay_Amoled, true);
     }
+
+    /** Colours taken from the phone wallpaper need Android 12 or newer. */
+    public static boolean dynamicAvailable() { return android.os.Build.VERSION.SDK_INT >= 31; }
 
     /** Status and navigation bar icons must be dark on a light theme and light on a dark one. */
     public static void styleBars(Activity a) {

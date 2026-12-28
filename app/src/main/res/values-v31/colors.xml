@@ -2,4 +2,8 @@
 <resources>
     <color name="accent_dynamic">@android:color/system_accent1_600</color>
     <color name="accent_dynamic_soft">#33808080</color>
+    <color name="dyn_bg">@android:color/system_neutral1_50</color>
+    <color name="dyn_bg_clear">@android:color/system_neutral1_50</color>
+    <color name="dyn_surface">@android:color/system_neutral1_10</color>
+    <color name="dyn_alt">@android:color/system_neutral2_100</color>
 </resources>

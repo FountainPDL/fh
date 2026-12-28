@@ -134,6 +134,12 @@ public class SettingsFragment extends Fragment {
                 ThemeManager.applyNightMode(ctx());
                 requireActivity().recreate();
             });
+        toggle("Dynamic theme", ThemeManager.dynamicAvailable() ? "Takes the accent and background colours from your phone wallpaper. Turns the colour pickers below off while on" : "Needs Android 12 or newer",
+            ThemeManager.dynamicAvailable() && AppPreferences.getDynamicTheme(c), v -> {
+                if (!ThemeManager.dynamicAvailable()) { Toast.makeText(ctx(), "Needs Android 12 or newer", Toast.LENGTH_SHORT).show(); return; }
+                AppPreferences.setDynamicTheme(ctx(), v);
+                requireActivity().recreate();
+            });
         swatches();
         backgrounds();
         choice("Text size", "Makes everything in the app bigger or smaller", ThemeManager.TEXT_SCALE_LABELS,
@@ -254,6 +260,10 @@ public class SettingsFragment extends Fragment {
         section("PRIVACY");
         toggle("Site check window", "When a site asks to prove you are human, a page opens so you can pass it. Off: it never opens and that site may fail",
             AppPreferences.getSiteCheck(c), v -> AppPreferences.setSiteCheck(ctx(), v));
+        action("Clear site checks", "Forgets passed checks and site cookies, so the next visit to a protected site is checked again", false, () -> {
+            com.fountainhome.streaming.anime.gate.SiteGate.reset(ctx());
+            Toast.makeText(ctx(), "Site checks cleared", Toast.LENGTH_SHORT).show();
+        });
         toggle("Block ads with AdGuard DNS", "The app looks up web addresses through AdGuard's DNS, which blocks advertising and tracking hosts. If AdGuard cannot be reached the normal DNS is used. Turn off if a source stops loading",
             AppPreferences.getAdGuardDns(c), v -> AppPreferences.setAdGuardDns(ctx(), v));
 

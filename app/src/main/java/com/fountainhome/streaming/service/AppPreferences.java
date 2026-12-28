@@ -12,6 +12,8 @@ public class AppPreferences {
     public static void    setThemeBg(Context c, String v)     { p(c).edit().putString("theme_bg", v).apply(); }
     public static float   getTextScale(Context c)             { return p(c).getFloat("text_scale", 1f); }
     public static void    setTextScale(Context c, float v)    { p(c).edit().putFloat("text_scale", v).apply(); }
+    public static boolean getDynamicTheme(Context c)          { return p(c).getBoolean("dynamic_theme", false); }
+    public static void    setDynamicTheme(Context c, boolean v) { p(c).edit().putBoolean("dynamic_theme", v).apply(); }
     public static String  getThemeAccent(Context c)           { return p(c).getString("theme_accent", "purple"); }
     public static void    setThemeAccent(Context c, String v) { p(c).edit().putString("theme_accent", v).apply(); }
     public static int     getAccentColor(Context c)           { return com.fountainhome.streaming.ui.theme.ThemeManager.accent(c); }

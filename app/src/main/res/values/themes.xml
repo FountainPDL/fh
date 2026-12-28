@@ -260,6 +260,12 @@
         <item name="fhSurface">@color/bgx_midnight_surface</item>
         <item name="fhSurfaceAlt">@color/bgx_midnight_alt</item>
     </style>
+    <style name="ThemeOverlay.Bg.Wallpaper" parent="">
+        <item name="fhBg">@color/dyn_bg</item>
+        <item name="fhBgClear">@color/dyn_bg_clear</item>
+        <item name="fhSurface">@color/dyn_surface</item>
+        <item name="fhSurfaceAlt">@color/dyn_alt</item>
+    </style>
     <style name="ThemeOverlay.Bg.Ocean" parent="">
         <item name="fhBg">@color/bgx_ocean</item>
         <item name="fhBgClear">@color/bgx_ocean_clear</item>
