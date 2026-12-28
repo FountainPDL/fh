@@ -260,8 +260,10 @@ public class SettingsFragment extends Fragment {
         section("PRIVACY");
         toggle("Site check window", "When a site asks to prove you are human, a page opens so you can pass it. Off: it never opens and that site may fail",
             AppPreferences.getSiteCheck(c), v -> AppPreferences.setSiteCheck(ctx(), v));
+        toggle("Forget site checks when the app closes", "Off (recommended): a passed check is remembered, so the check window appears far less often. On: every start of the app asks again",
+            AppPreferences.getForgetChecks(c), v -> AppPreferences.setForgetChecks(ctx(), v));
         action("Clear site checks", "Forgets passed checks and site cookies, so the next visit to a protected site is checked again", false, () -> {
-            com.fountainhome.streaming.anime.gate.SiteGate.reset(ctx());
+            com.fountainhome.streaming.anime.gate.SiteGate.wipe(ctx());
             Toast.makeText(ctx(), "Site checks cleared", Toast.LENGTH_SHORT).show();
         });
         toggle("Block ads with AdGuard DNS", "The app looks up web addresses through AdGuard's DNS, which blocks advertising and tracking hosts. If AdGuard cannot be reached the normal DNS is used. Turn off if a source stops loading",

@@ -1,7 +1,7 @@
-What's new in 2.11
-## Theme
-- New "Dynamic theme" switch (Settings > Appearance, Android 12+): the accent and the background/surface colours come from your phone wallpaper, light or dark. The colour pickers are ignored while it is on.
-## Look and feel
-- Posters and cards now dip slightly when pressed and slide/fade in when a row first appears; home-row pictures have rounded corners. Colours, layout and content are unchanged.
-## Settings
-- Checked every setting against the code: all 59 options that read a saved value are used by the app. Added "Clear site checks" (Privacy) to forget passed checks and site cookies on demand.
+What's new in 2.12
+## Fixed
+- Blank spaces in the Movies / TV / Anime grids (introduced in 2.11): the new "slide in" animation left some posters invisible. It is removed; cards only dip when pressed now.
+## Site check — much faster to give up waiting
+- A request no longer waits minutes for a check. After about 20 seconds it stops waiting and the other sources are used straight away; the check window stays open and keeps working on its own. When the check finally passes it closes by itself and the site works from then on.
+- Only one check window opens at a time (no more one window per AnimePahe address).
+- Passed checks are now remembered between app starts again (the check appears far less often). A new switch, Settings > Privacy > "Forget site checks when the app closes", brings back the clean start if you want it. "Clear site checks" forgets them right now.

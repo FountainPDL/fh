@@ -31,7 +31,7 @@ public class ContentAdapter extends ListAdapter<ContentItem,ContentAdapter.VH> {
             .centerCrop().into(h.b.posterImage);
         h.itemView.setOnClickListener(v->l.onClick(item));
         com.fountainhome.streaming.ui.view.Press.attach(h.itemView);
-        com.fountainhome.streaming.ui.view.Press.appear(h.itemView,pos);
+        h.itemView.setAlpha(1f);
         h.itemView.setOnLongClickListener(v->{
             android.content.Context ctx=v.getContext();
             boolean fav=LibraryManager.isIn(ctx,item.id,item.mediaType,LibraryManager.FAVORITES);

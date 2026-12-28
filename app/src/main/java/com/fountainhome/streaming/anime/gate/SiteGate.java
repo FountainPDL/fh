@@ -58,7 +58,9 @@ public final class SiteGate {
     private static final long READY_FOR = 20L * 60_000L;
     private static final long CANCEL_PAUSE = 60_000L;
     private static final long FAIL_PAUSE = 30_000L;
-    private static final long SILENT_MS = 8_000L;
+    private static final long SILENT_MS = 6_000L;
+    private static final long WAIT_MS = 20_000L;      // how long one request waits for a check that needs a person; the window stays and keeps trying
+    private static Session active;                     // the one session whose window is open
     private static final long CHECK_MS = 4L * 60_000L;   // the window stays open for a slow pass; "Other address" / Cancel leave sooner
     private static final long TOTAL_MS = 4L * 60_000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -66,6 +68,9 @@ public final class SiteGate {
     private static String cleanUa;
 
     private SiteGate() { }
+
+    /** The check is waiting for a person (or for Cloudflare); the window stays open and finishes it in the background. */
+    static final class Pending extends IOException { Pending(String m) { super(m); } }
 
     /** State of one protected site: one live page, one request at a time. */
     public static final class Session {
@@ -84,6 +89,8 @@ public final class SiteGate {
         volatile boolean windowShown;
         volatile boolean reloadOnAttach;
         volatile boolean skipped;
+        volatile boolean watching;
+        volatile long windowAt;
         volatile boolean cancelled;
         volatile long pausedUntil;
 
@@ -100,6 +107,11 @@ public final class SiteGate {
 
     /** A new start of the app begins with no check passed and no site cookies: nothing survives the app being closed. */
     public static void reset(Context c) {
+        if (com.fountainhome.streaming.service.AppPreferences.getForgetChecks(c)) wipe(c);
+    }
+
+    /** Forgets every passed check and every site cookie now. */
+    public static void wipe(Context c) {
         try { prefs(c).edit().clear().apply(); } catch (Throwable ignored) { }
         try { CookieManager cm = CookieManager.getInstance(); cm.removeAllCookies(null); cm.flush(); } catch (Throwable ignored) { }
     }
@@ -223,13 +235,17 @@ public final class SiteGate {
                 if (isBlocked(code, null, r[1])) {
                     last = "the site still refused the request (" + code + ")";
                     s.ready = false;
-                    if (!s.windowShown) openWindow(s);
+                    if (!s.windowShown && !openWindow(s)) throw new Pending("Another check is open");
                     status(s, WAITING, "The site asked again — checking once more…");
                     continue;
                 }
                 throw new IOException("HTTP " + code + " for " + url);
             }
             throw new IOException("The check was passed but " + last);
+        } catch (Pending e) {
+            pending = true;
+            log(s.app, "waiting: " + e.getMessage() + " (" + url + ")");
+            throw e;
         } catch (IOException e) {
             log(s.app, "failed for " + url + ": " + e.getMessage());
             if (s.windowShown && s.phase != VERIFIED) {
@@ -240,7 +256,7 @@ public final class SiteGate {
         } finally {
             if (ok && s.windowShown) { status(s, VERIFIED, "Verified"); try { CookieManager.getInstance().flush(); } catch (Exception ignored) { } }
             if (ok) { markGated(s.app, url); s.pausedUntil = 0; }
-            if (s.windowShown) { s.windowShown = false; clearNotice(s.app); }
+            if (s.windowShown && !pending) { s.windowShown = false; clearNotice(s.app); }
             s.lock.unlock();
         }
     }
@@ -249,11 +265,17 @@ public final class SiteGate {
 
     private static void ensureReady(final Session s, final String url, int round, boolean direct) throws IOException {
         if (s.ready && round == 0 && System.currentTimeMillis() - s.readyAt < READY_FOR) return;
+        s.host = hostOf(url);
+        if (!s.ready && s.watching) {                      // a window for this address is already working on it
+            long until = System.currentTimeMillis() + 1500L;
+            while (System.currentTimeMillis() < until && !s.ready) sleep(250);
+            if (s.ready) return;
+            throw new Pending("The check on " + s.host + " is still waiting");
+        }
         s.ready = false;
         s.cancelled = false;
-        s.host = hostOf(url);
         s.progress = 0;
-        if (!s.windowShown) status(s, LOADING, "Opening " + s.host + "…");
+        if (!s.windowShown) status(s, LOADING, "Opening " + s.host + "\u2026");
         final String home = direct ? url : origin(url) + "/";   // after a refusal the refused address itself is opened, so its own check shows
         main(new Runnable() { public void run() { ensureWeb(s); s.web.loadUrl(home); } });
         long start = System.currentTimeMillis();
@@ -262,33 +284,40 @@ public final class SiteGate {
             if (s.cancelled) { s.cancelled = false; s.pausedUntil = System.currentTimeMillis() + CANCEL_PAUSE; synchronized (CANCELLED) { CANCELLED.put(siteOf(url), System.currentTimeMillis() + CANCEL_PAUSE); } throw new IOException("Cancelled"); }
             if (s.skipped) { s.skipped = false; s.pausedUntil = System.currentTimeMillis() + 5 * 60_000L; throw new IOException("Skipped"); }
             long now = System.currentTimeMillis();
+            if (s.windowShown && now - s.windowAt > WAIT_MS) throw new Pending("The check on " + s.host + " is still waiting");
             if (now - start > CHECK_MS) throw new IOException("The check did not finish on " + s.host);
-            sleep(s.windowShown ? 1500 : 600);   // a busy check page is polled gently so the window stays responsive
+            sleep(s.windowShown ? 1000 : 500);
             // a page nobody can see may never finish (no window, nothing drawn): after a few seconds the window opens whatever the state is
-            if (!s.windowShown && System.currentTimeMillis() - start > SILENT_MS) openWindow(s);
+            if (!s.windowShown && System.currentTimeMillis() - start > SILENT_MS && !openWindow(s)) throw new Pending("Another check is open");
             JSONObject st = readState(s);
             if (st == null) continue;
-            String text = (st.optString("t") + " " + st.optString("x")).toLowerCase(Locale.ROOT);
-            int len = st.optInt("n");
-            boolean human = st.optBoolean("i") || text.contains("verify you are human") || text.contains("verify you are a human") || text.contains("not a robot");
-            boolean checking = human || text.contains("just a moment") || text.contains("checking your browser") || text.contains("ddos-guard")
-                || text.contains("attention required") || text.contains("security verification") || text.contains("verifying you are human")
-                || text.contains("verifying...") || text.contains("security service to protect") || text.contains("security check") || text.contains("one more step")
-                || text.contains("enable javascript and cookies") || text.contains("checking if the site connection")
-                || (len < 160 && (text.contains("redirecting") || text.contains("please wait")));
-            if (checking) {
+            boolean[] c = classify(st);
+            if (c[0]) {
                 good = 0;
-                if (!s.windowShown && (human || now - start > SILENT_MS)) openWindow(s);
-                status(s, human ? TAP : WAITING, human ? "Tap the box if it shows" : "Waiting for the check to finish…");
+                if (!s.windowShown && c[1] && !openWindow(s)) throw new Pending("Another check is open");
+                status(s, c[1] ? TAP : WAITING, c[1] ? "Tap the box if it shows" : "Waiting for the check to finish\u2026");
                 continue;
             }
-            if ("complete".equals(st.optString("r")) && len > 40) {
+            if ("complete".equals(st.optString("r")) && st.optInt("n") > 40) {
                 if (++good >= 2) break;
             } else good = 0;
-            if (s.phase != TAP) status(s, LOADING, "Loading " + s.host + "…");
+            if (s.phase != TAP) status(s, LOADING, "Loading " + s.host + "\u2026");
         }
         s.ready = true;
         s.readyAt = System.currentTimeMillis();
+    }
+
+    /** {checking, human}: what the page in the gate says about itself. */
+    private static boolean[] classify(JSONObject st) {
+        String text = (st.optString("t") + " " + st.optString("x")).toLowerCase(Locale.ROOT);
+        int len = st.optInt("n");
+        boolean human = st.optBoolean("i") || text.contains("verify you are human") || text.contains("verify you are a human") || text.contains("not a robot");
+        boolean checking = human || text.contains("just a moment") || text.contains("checking your browser") || text.contains("ddos-guard")
+            || text.contains("attention required") || text.contains("security verification") || text.contains("verifying you are human")
+            || text.contains("verifying...") || text.contains("security service to protect") || text.contains("security check") || text.contains("one more step")
+            || text.contains("enable javascript and cookies") || text.contains("checking if the site connection")
+            || (len < 160 && (text.contains("redirecting") || text.contains("please wait")));
+        return new boolean[]{checking, human};
     }
 
     private static final String STATE_JS = "(function(){try{var b=document.body?(document.body.innerText||''):'';"
@@ -409,13 +438,55 @@ public final class SiteGate {
 
     private static void status(Session s, int phase, String text) { s.phase = phase; s.status = text; }
 
-    private static void openWindow(Session s) {
+    /** Opens the check window. Only one window at a time: false when another address already has one open. */
+    private static boolean openWindow(Session s) {
+        synchronized (SiteGate.class) {
+            if (active != null && active != s && active.windowShown && active.phase != VERIFIED && active.phase != FAILED && active.phase != CLOSED) return false;
+            active = s;
+        }
         s.windowShown = true;
+        s.windowAt = System.currentTimeMillis();
         s.reloadOnAttach = true;
         log(s.app, "window opened for " + s.host);
         Intent i = new Intent(s.app, GateActivity.class).putExtra("site", s.site).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try { s.app.startActivity(i); } catch (Exception ignored) { }
         if (!inForeground(s.app)) notice(s.app, i);
+        watch(s);
+        return true;
+    }
+
+    /** Keeps working on an open check after the request that started it has stopped waiting: a late pass makes the address ready and closes the window. */
+    private static void watch(final Session s) {
+        if (s.watching) return;
+        s.watching = true;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    int good = 0;
+                    long end = System.currentTimeMillis() + TOTAL_MS;
+                    while (System.currentTimeMillis() < end && !s.cancelled && !s.skipped) {
+                        sleep(1500);
+                        if (s.ready) break;
+                        JSONObject st = readState(s);
+                        if (st == null) continue;
+                        boolean[] c = classify(st);
+                        if (c[0]) { good = 0; status(s, c[1] ? TAP : WAITING, c[1] ? "Tap the box if it shows" : "Waiting for the check to finish\u2026"); continue; }
+                        if ("complete".equals(st.optString("r")) && st.optInt("n") > 40) { if (++good >= 2) { s.ready = true; s.readyAt = System.currentTimeMillis(); break; } } else good = 0;
+                    }
+                    if (s.ready) {
+                        markGated(s.app, "https://" + s.site + "/");
+                        status(s, VERIFIED, "Verified");
+                        try { CookieManager.getInstance().flush(); } catch (Exception ignored) { }
+                        log(s.app, "check passed late on " + s.host);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    s.watching = false;
+                    s.windowShown = false;
+                    clearNotice(s.app);
+                }
+            }
+        }, "fh-gate-watch").start();
     }
 
     private static boolean inForeground(Context c) {
