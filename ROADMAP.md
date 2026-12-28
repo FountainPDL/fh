@@ -342,6 +342,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 ### Phase 6zo: Gate recognises "security verification" pages, plain browser (2.08)
 - [x] New check wording recognised; no JS bridge/clients on the gate WebView; results polled; reload on window attach.
 
+### Phase 6zp: Gate per address, 90 s check limit (2.09)
+- [x] Sessions, cookies and passed marks keyed by address; stuck check fails after 90 s so other mirrors are tried; cancel pause stays site-wide.
+
 ### Phase 6: Real-device test pass (next, before any new feature)
 - 🔜 Test list covering: movie and TV streaming, anime streaming, downloads (pause/resume, Wi-Fi only), MP4 conversion with sound sync, subtitles (movie, TV, anime, manual file), notifications, auto-download, widget, private library, backup and restore, every settings sub-page, light and dark themes
 - 🔜 Record each failure with title, source and steps; fix in small releases

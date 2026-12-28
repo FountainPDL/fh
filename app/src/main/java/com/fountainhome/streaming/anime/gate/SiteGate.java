@@ -59,6 +59,7 @@ public final class SiteGate {
     private static final long CANCEL_PAUSE = 60_000L;
     private static final long FAIL_PAUSE = 30_000L;
     private static final long SILENT_MS = 8_000L;
+    private static final long CHECK_MS = 90_000L;
     private static final long TOTAL_MS = 4L * 60_000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<String, Session> SESSIONS = new HashMap<>();
@@ -116,15 +117,27 @@ public final class SiteGate {
         } catch (Exception e) { return ""; }
     }
 
+    /** One gate (page, cookies, passed mark) per ADDRESS: a mirror that cannot pass must not hold up the other mirrors. */
+    public static String hostKey(String url) {
+        try { String h = new URI(url).getHost(); if (h == null) return ""; h = h.toLowerCase(Locale.ROOT); return h.startsWith("www.") ? h.substring(4) : h; }
+        catch (Exception e) { return ""; }
+    }
+
+    private static final Map<String, Long> CANCELLED = new HashMap<>();
+
+    private static boolean cancelledRecently(String url) {
+        synchronized (CANCELLED) { Long u = CANCELLED.get(siteOf(url)); return u != null && System.currentTimeMillis() < u; }
+    }
+
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     public static boolean isGated(Context c, String url) {
-        String s = siteOf(url);
+        String s = hostKey(url);
         return !s.isEmpty() && System.currentTimeMillis() - prefs(c).getLong("g_" + s, 0L) < GATED_FOR;
     }
 
     public static void markGated(Context c, String url) {
-        String s = siteOf(url);
+        String s = hostKey(url);
         if (!s.isEmpty()) prefs(c).edit().putLong("g_" + s, System.currentTimeMillis()).apply();
     }
 
@@ -163,7 +176,7 @@ public final class SiteGate {
     }
 
     public static synchronized Session sessionFor(Context app, String url) {
-        String site = siteOf(url);
+        String site = hostKey(url);
         Session s = SESSIONS.get(site);
         if (s == null) { s = new Session(app.getApplicationContext(), site); SESSIONS.put(site, s); }
         return s;
@@ -186,7 +199,7 @@ public final class SiteGate {
     public static String fetch(Context ctx, String method, String url, Map<String, String> headers, String form) throws IOException {
         final Context app = ctx.getApplicationContext();
         final Session s = sessionFor(app, url);
-        if (System.currentTimeMillis() < s.pausedUntil) throw new IOException("The site check was closed — try again in a moment");
+        if (System.currentTimeMillis() < s.pausedUntil || cancelledRecently(url)) throw new IOException("The site check was closed — try again in a moment");
         try {
             if (!s.lock.tryLock(TOTAL_MS, TimeUnit.MILLISECONDS)) throw new IOException("The site check is busy");
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
@@ -245,9 +258,9 @@ public final class SiteGate {
         long start = System.currentTimeMillis();
         int good = 0;
         while (true) {
-            if (s.cancelled) { s.cancelled = false; s.pausedUntil = System.currentTimeMillis() + CANCEL_PAUSE; throw new IOException("Cancelled"); }
+            if (s.cancelled) { s.cancelled = false; s.pausedUntil = System.currentTimeMillis() + CANCEL_PAUSE; synchronized (CANCELLED) { CANCELLED.put(siteOf(url), System.currentTimeMillis() + CANCEL_PAUSE); } throw new IOException("Cancelled"); }
             long now = System.currentTimeMillis();
-            if (now - start > TOTAL_MS) throw new IOException("The check took too long");
+            if (now - start > CHECK_MS) throw new IOException("The check did not finish on " + s.host);
             sleep(600);
             // a page nobody can see may never finish (no window, nothing drawn): after a few seconds the window opens whatever the state is
             if (!s.windowShown && System.currentTimeMillis() - start > SILENT_MS) openWindow(s);
