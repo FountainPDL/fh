@@ -507,6 +507,7 @@ public final class SiteGate {
             active = s;
         }
         s.windowShown = true;
+        status(s, WAITING, "Waiting for the check to finish\u2026");   // never open on a stale "closed"/"verified" state of an earlier window
         s.windowAt = System.currentTimeMillis();
         s.reloadOnAttach = true;
         log(s.app, "window opened for " + s.host);

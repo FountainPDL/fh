@@ -156,9 +156,6 @@ public class GateActivity extends Activity {
                 cancel.setText("Close");
                 hint.setText("Close this window and try again from the app. It will not reopen by itself.");
                 return;
-            } else if (p == SiteGate.CLOSED) {
-                finish();
-                return;
             }
             h.postDelayed(this, 350);
         }
@@ -175,8 +172,6 @@ public class GateActivity extends Activity {
         h.removeCallbacksAndMessages(null);
         if (s != null) {
             SiteGate.detach(s);
-            int p = s.phase();
-            if (isFinishing() && !closing && !skipping && p != SiteGate.VERIFIED && p != SiteGate.FAILED && p != SiteGate.CLOSED) SiteGate.cancel(s);
         }
         super.onDestroy();
     }
