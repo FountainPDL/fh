@@ -201,7 +201,7 @@ public final class SiteGate {
         if (cleanUa == null) {
             String ua;
             try { ua = WebSettings.getDefaultUserAgent(c); } catch (Exception e) { ua = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"; }
-            cleanUa = ua;   // the browser's own identity, untouched: a changed one no longer matches its other headers and the site keeps re-checking
+            cleanUa = ua.replace("; wv", "").replace("Version/4.0 ", "");   // what Chrome itself says; the matching client hints are set in ensureWeb
         }
         return cleanUa;
     }
@@ -406,11 +406,40 @@ public final class SiteGate {
         WebSettings ws = w.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        looksLikeChrome(s, w, ws);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(w, true);
         w.setWebViewClient(new WebViewClient());
         s.web = w;
+    }
+
+    private static final String CHROME_SHIM = "if(!window.chrome){window.chrome={runtime:{},app:{isInstalled:false},loadTimes:function(){return {};},csi:function(){return {};}};}";
+
+    /**
+     * Cloudflare treats an embedded WebView differently from Chrome (the "wv" tag, the "Android WebView" client-hint brand, no window.chrome),
+     * and its check then never completes. Make the gate's page say what Chrome says, all of it consistently.
+     */
+    private static void looksLikeChrome(Session s, WebView w, WebSettings ws) {
+        try {
+            String ua = cleanUa(s.app);
+            ws.setUserAgentString(ua);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Chrome/((\\d+)[\\d.]*)").matcher(ua);
+            if (m.find() && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.USER_AGENT_METADATA)) {
+                String full = m.group(1), major = m.group(2);
+                java.util.List<androidx.webkit.UserAgentMetadata.BrandVersion> brands = new java.util.ArrayList<>();
+                brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand("Chromium").setMajorVersion(major).setFullVersion(full).build());
+                brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome").setMajorVersion(major).setFullVersion(full).build());
+                brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand("Not_A Brand").setMajorVersion("99").setFullVersion("99.0.0.0").build());
+                androidx.webkit.UserAgentMetadata md = new androidx.webkit.UserAgentMetadata.Builder()
+                    .setBrandVersionList(brands).setFullVersion(full).setPlatform("Android").setMobile(true).build();
+                androidx.webkit.WebSettingsCompat.setUserAgentMetadata(ws, md);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w, CHROME_SHIM, java.util.Collections.singleton("*"));
+        } catch (Throwable ignored) { }
     }
 
     public static void attach(Session s, android.app.Activity a, android.view.ViewGroup holder) {

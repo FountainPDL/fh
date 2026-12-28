@@ -360,6 +360,9 @@ Everything up to 1.41 builds in CI. Nothing has been run on a device by the assi
 - [x] Removed the card entrance animation (invisible posters).
 - [x] Gate: requests wait at most ~20 s, window keeps trying in the background (watcher), single window, cookies kept unless "Forget site checks when the app closes" is on.
 
+### Phase 6zt: Gate browser looks like Chrome (2.13)
+- [x] androidx.webkit: Chrome UA + client-hint brands + window.chrome shim on the gate WebView.
+
 ### Queued by the user on 2026-12-28 (not started, waiting for "go")
 - ✅ Site check: window must close by itself once the check really passed (it stayed open showing "Check did not finish" although the pass happened later); its buttons were unresponsive while the check page ran; the check on animepahe.pw loops for a long time before it passes.
 - ✅ Dub helper: never switch to another site's dub on its own for downloads; keep Dubbed greyed when the current source has none and list the sources that do have it.
