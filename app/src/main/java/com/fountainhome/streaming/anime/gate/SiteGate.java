@@ -216,7 +216,7 @@ public final class SiteGate {
         try {
             if (!s.lock.tryLock(TOTAL_MS, TimeUnit.MILLISECONDS)) throw new IOException("The site check is busy");
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Interrupted"); }
-        boolean ok = false;
+        boolean ok = false, pending = false;
         try {
             if (System.currentTimeMillis() < s.pausedUntil) throw new IOException("The site check was closed — try again in a moment");
             String last = "";
