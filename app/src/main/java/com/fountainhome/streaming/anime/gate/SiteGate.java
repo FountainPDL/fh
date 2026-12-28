@@ -316,7 +316,7 @@ public final class SiteGate {
             || text.contains("attention required") || text.contains("security verification") || text.contains("verifying you are human")
             || text.contains("verifying...") || text.contains("security service to protect") || text.contains("security check") || text.contains("one more step")
             || text.contains("enable javascript and cookies") || text.contains("checking if the site connection")
-            || (len < 160 && (text.contains("redirecting") || text.contains("please wait")));
+            || text.contains("redirecting") || text.contains("please wait");
         return new boolean[]{checking, human};
     }
 
@@ -324,7 +324,35 @@ public final class SiteGate {
         + "var i=!!document.querySelector('iframe[src*=\"challenges.cloudflare\"],iframe[src*=\"turnstile\"],.cf-turnstile,#challenge-stage,#cf-challenge-running,#challenge-form');"
         + "return JSON.stringify({t:document.title||'',x:b.substring(0,700),n:b.length,r:document.readyState,i:i,o:location.origin});}catch(e){return '';}})()";
 
-    private static JSONObject readState(final Session s) { return evalJson(s, STATE_JS); }
+    /**
+     * What the page says about itself WITHOUT running any script in it: title, address and load progress come from the WebView itself.
+     * (Injecting script into a page while its bot check runs is one of the things such checks notice.)
+     */
+    private static JSONObject readState(final Session s) {
+        final JSONObject[] out = new JSONObject[1];
+        final CountDownLatch l = new CountDownLatch(1);
+        MAIN.post(new Runnable() {
+            public void run() {
+                try {
+                    if (s.web != null) {
+                        String url = s.web.getUrl() == null ? "" : s.web.getUrl();
+                        boolean http = url.startsWith("http");
+                        JSONObject o = new JSONObject();
+                        o.put("t", s.web.getTitle() == null ? "" : s.web.getTitle());
+                        o.put("x", "");
+                        o.put("n", http && s.web.getProgress() >= 100 ? 100 : 0);
+                        o.put("r", http && s.web.getProgress() >= 100 ? "complete" : "loading");
+                        o.put("i", false);
+                        o.put("o", http ? origin(url) : "");
+                        out[0] = o;
+                    }
+                } catch (Exception ignored) { }
+                l.countDown();
+            }
+        });
+        try { if (!l.await(3, TimeUnit.SECONDS)) return null; } catch (InterruptedException e) { Thread.currentThread().interrupt(); return null; }
+        return out[0];
+    }
 
     private static JSONObject evalJson(final Session s, final String script) {
         final String[] out = new String[1];
@@ -407,6 +435,11 @@ public final class SiteGate {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         looksLikeChrome(s, w, ws);
+        // Android WebView adds "X-Requested-With: <this app's package>" to its requests; Cloudflare's Turnstile fails whenever it is present
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+                androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(ws, java.util.Collections.<String>emptySet());
+        } catch (Throwable ignored) { }
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(w, true);
