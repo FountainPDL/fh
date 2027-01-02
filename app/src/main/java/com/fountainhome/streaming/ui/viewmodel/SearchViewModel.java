@@ -31,7 +31,7 @@ public class SearchViewModel extends AndroidViewModel {
 
     public void search(String q) {
         if (q.equals(query) && (busy || !all.isEmpty())) return;
-        query = q; gen++; page = 0; tmdbMore = true; animeMore = false;   // general search is movies and TV only; anime is searched in the Anime tab busy = false;
+        query = q; gen++; page = 0; tmdbMore = true; animeMore = false; busy = false;   // general search is movies and TV only (anime: Anime tab)
         all.clear(); seen.clear();
         loadMore();
         results.setValue(new ArrayList<>());
