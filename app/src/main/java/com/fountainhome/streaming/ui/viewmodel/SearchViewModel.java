@@ -7,7 +7,7 @@ import com.fountainhome.streaming.api.*;
 import java.util.*;
 import retrofit2.*;
 
-/** Search that keeps going: every call to loadMore() fetches the next page of movies/TV and of anime. */
+/** Search that keeps going: every call to loadMore() fetches the next page of movies and TV (anime is left to the Anime tab). */
 public class SearchViewModel extends AndroidViewModel {
     private final MutableLiveData<List<ContentItem>> results = new MutableLiveData<>();
     private final MutableLiveData<Boolean> loading = new MutableLiveData<>(false);
@@ -31,7 +31,7 @@ public class SearchViewModel extends AndroidViewModel {
 
     public void search(String q) {
         if (q.equals(query) && (busy || !all.isEmpty())) return;
-        query = q; gen++; page = 0; tmdbMore = true; animeMore = true; busy = false;
+        query = q; gen++; page = 0; tmdbMore = true; animeMore = false;   // general search is movies and TV only; anime is searched in the Anime tab busy = false;
         all.clear(); seen.clear();
         loadMore();
         results.setValue(new ArrayList<>());

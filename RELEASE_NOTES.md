@@ -1,3 +1,3 @@
-What's new in 2.15
-## Fixed
-- Check window flashing shut / never really opening (log: "window opened" then "Cancelled"): a new window started on the leftover "closed" state of an earlier one, closed itself at once, and that counted as you cancelling. A new window now always starts on "waiting", and the window closing by itself no longer counts as a cancel; only the Cancel button or Back does.
+What's new in 2.16
+## Changed
+- The general search (Home, Movies, TV) now shows only movies and TV shows. Anime results are no longer mixed in; search anime from the Anime tab.
